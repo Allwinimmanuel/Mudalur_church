@@ -1,0 +1,56 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import dotenv from 'dotenv';
+
+import authRoutes from './routes/auth.routes';
+import mediaRoutes from './routes/media.routes';
+import membersRoutes from './routes/members.routes';
+import songsRoutes from './routes/songs.routes';
+import eventsRoutes from './routes/events.routes';
+import communityRoutes from './routes/community.routes';
+import adminRoutes from './routes/admin.routes';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+app.use(helmet());
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: '5mb' }));
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api', apiLimiter);
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', service: 'CSI Mudalur Church API' });
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api', mediaRoutes);
+app.use('/api/members', membersRoutes);
+app.use('/api/songs', songsRoutes);
+app.use('/api', eventsRoutes);
+app.use('/api', communityRoutes);
+app.use('/api', adminRoutes);
+
+app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('Unhandled error:', err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+app.listen(PORT, () => {
+  console.log(`CSI Mudalur Church API running on port ${PORT}`);
+});
