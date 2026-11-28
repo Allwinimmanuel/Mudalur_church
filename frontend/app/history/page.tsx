@@ -1,30 +1,38 @@
+'use client';
+
 import React from 'react';
 import { ChurchImage, VERIFIED_MUDALUR_PHOTOS } from '@/lib/churchMedia';
 
 const HISTORICAL_MILESTONES = [
   {
     year: '1797',
+    title: 'Early Christian Movement in Tirunelveli',
+    detail:
+      'In March 1797, local converts in southeastern Tirunelveli placed themselves under Christian instruction with the support of the Society for Promoting Christian Knowledge (SPCK), guided by catechist Sundaranandam David (trained by C.F. Schwarz in Thanjavur) and native missionary Satyanathan.',
+  },
+  {
+    year: 'August 1799',
     title: 'Founding of Mudalur — "The First Village"',
     detail:
-      'Mudalur (literally "First Village" in Tamil) was established as the first Christian settlement in the Tirunelveli region, providing a safe haven and spiritual home for early Tamil Protestant converts.',
+      'Under the leadership of Sundaranandam David, land was purchased in August 1799 in the name of Rev. J.C. Jeanaicke (with support including a donation from Captain Everest) to form a "Village of Refuge". Named Mudalur ("First Town" or "First Village" in Tamil), it became the first purely Christian settlement in South India, with its first palm-leaf church built soon after.',
   },
   {
-    year: '1800s',
-    title: 'Early Missionary & Parish Growth',
+    year: '1816',
+    title: 'Brick-and-Mortar Church & Parish Growth',
     detail:
-      'Under the care of the Society for the Propagation of the Gospel (SPG) and Church Missionary Society (CMS) missionaries, Mudalur grew into a thriving centre of Christian education, Tamil hymnody, and church planting across southern Tamil Nadu.',
+      'As the congregation grew, sturdier structures replaced the early palm-leaf church—including a brick-and-mortar sanctuary built around 1816—while Mudalur flourished as a centre of Christian education and Tamil hymnody.',
   },
   {
-    year: '19th–20th Century',
-    title: 'Construction of the Gothic Sanctuary & Bell Tower',
+    year: 'Nov 30, 1883',
+    title: 'Dedication of St. Michael & All Angels Church',
     detail:
-      'The congregation built the grand Gothic-style C.S.I. St. Michael and All Angels Church, distinguished by its towering spire, four-faced clock tower, pointed lancet windows, and spacious nave.',
+      'The present grand Gothic-style Church of St. Michael and All Angels was constructed under the guidance of Rev. H.B. Norman and dedicated on November 30, 1883, featuring its iconic towering spire, four-faced clock tower, and spacious nave.',
   },
   {
     year: '1947 – Present',
     title: 'Church of South India (Tirunelveli Diocese)',
     detail:
-      'With the formation of the Church of South India in 1947, the parish became part of the C.S.I. Tirunelveli Diocese. Today it continues to celebrate its annual St. Michael & All Angels Festival with vibrant worship and community fellowship.',
+      'With the formation of the Church of South India in 1947, the parish became part of the C.S.I. Tirunelveli Diocese (now in Thoothukudi District, Tamil Nadu). Today it continues to celebrate its annual St. Michael & All Angels Festival with vibrant worship and community fellowship.',
   },
 ];
 

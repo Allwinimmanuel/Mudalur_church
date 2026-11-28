@@ -10,7 +10,23 @@ datasource db {
 enum RoleType {
   SUPER_ADMIN
   CHURCH_ADMIN
+  PASTOR
+  CHURCH_ELDER
+  EVENT_COORDINATOR
   CHURCH_MEMBER
+}
+
+enum PosterFormat {
+  PORTRAIT
+  LANDSCAPE
+  SOCIAL
+}
+
+enum VisitStatus {
+  PENDING
+  SCHEDULED
+  COMPLETED
+  RESCHEDULED
 }
 
 enum Gender {
@@ -84,7 +100,8 @@ model User {
 
 model OtpVerification {
   id        Int      @id @default(autoincrement())
-  phone     String   @db.VarChar(20)
+  phone     String?  @db.VarChar(20)
+  email     String?  @db.VarChar(150)
   otpHash   String   @map("otp_hash") @db.VarChar(255)
   expiresAt DateTime @map("expires_at")
   attempts  Int      @default(0)
@@ -92,6 +109,7 @@ model OtpVerification {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([phone, expiresAt])
+  @@index([email, expiresAt])
   @@map("otp_verifications")
 }
 
@@ -102,8 +120,9 @@ model Family {
   headName    String?  @map("head_name") @db.VarChar(150)
   address     String?  @db.Text
   village     String?  @db.VarChar(100)
-  members     Member[]
-  createdAt   DateTime @default(now()) @map("created_at")
+  members        Member[]
+  pastoralVisits PastoralVisit[]
+  createdAt      DateTime        @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("families")
@@ -144,16 +163,30 @@ model Member {
   occupation         String?             @db.VarChar(120)
   baptismDate        DateTime?           @map("baptism_date") @db.Date
   confirmationDate   DateTime?           @map("confirmation_date") @db.Date
+  membershipDate     DateTime?           @map("membership_date") @db.Date
+  locality           String?             @db.VarChar(120)
+  childrenDetails    String?             @map("children_details") @db.Text
+  notes              String?             @db.Text
   ministryId         Int?                @map("ministry_id")
   ministry           Ministry?           @relation(fields: [ministryId], references: [id], onDelete: SetNull)
   status             MembershipStatus    @default(ACTIVE)
   registrationDate   DateTime            @default(now()) @map("registration_date")
-  showBirthdayPublic Boolean             @default(true) @map("show_birthday_public")
-  birthday           Birthday?
-  anniversary        Anniversary?
-  attendances        Attendance[]
-  donations          Donation[]
-  eventRegistrations EventRegistration[]
+  showBirthdayPublic         Boolean             @default(true) @map("show_birthday_public")
+  showAnniversaryPublic      Boolean             @default(false) @map("show_anniversary_public")
+  birthdayGreetingConsent    Boolean             @default(true) @map("birthday_greeting_consent")
+  anniversaryGreetingConsent Boolean             @default(true) @map("anniversary_greeting_consent")
+  pendingDob                 DateTime?           @map("pending_dob") @db.Date
+  birthdayApprovalStatus     ApprovalStatus      @default(APPROVED) @map("birthday_approval_status")
+  pendingAnniversary         DateTime?           @map("pending_anniversary") @db.Date
+  anniversaryApprovalStatus  ApprovalStatus      @default(APPROVED) @map("anniversary_approval_status")
+  birthday                   Birthday?
+  anniversary                Anniversary?
+  attendances                Attendance[]
+  donations                  Donation[]
+  eventRegistrations         EventRegistration[]
+  pastoralVisits             PastoralVisit[]
+  greetingLogs               GreetingLog[]
+  membershipCard             MembershipCard?
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
 
@@ -260,11 +293,18 @@ model Event {
   time               String?             @db.VarChar(80)
   venue              String?             @db.VarChar(200)
   imageUrl           String?             @map("image_url") @db.VarChar(500)
+  posterUrl          String?             @map("poster_url") @db.VarChar(500)
+  mapUrl             String?             @map("map_url") @db.VarChar(500)
+  latitude           Float?
+  longitude          Float?
   category           String              @db.VarChar(100)
+  categoryGroup      String?             @map("category_group") @db.VarChar(100)
   responsiblePerson  String?             @map("responsible_person") @db.VarChar(150)
   requiresReg        Boolean             @default(false) @map("requires_registration")
+  isPublished        Boolean             @default(true) @map("is_published")
   status             EventStatus         @default(UPCOMING)
   registrations      EventRegistration[]
+  posters            EventPoster[]
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
 
@@ -280,13 +320,24 @@ model Festival {
   startDate         DateTime    @map("start_date")
   endDate           DateTime?   @map("end_date")
   time              String?     @db.VarChar(80)
-  venue             String?     @db.VarChar(200)
-  posterUrl         String?     @map("poster_url") @db.VarChar(500)
-  responsiblePerson String?     @map("responsible_person") @db.VarChar(150)
-  status            EventStatus @default(UPCOMING)
+  venue             String?       @db.VarChar(200)
+  posterUrl         String?       @map("poster_url") @db.VarChar(500)
+  mapUrl            String?       @map("map_url") @db.VarChar(500)
+  latitude          Float?
+  longitude         Float?
+  categoryGroup     String?       @map("category_group") @db.VarChar(100)
+  bibleReference    String?       @map("bible_reference") @db.VarChar(200)
+  observanceKey     String?       @map("observance_key") @db.VarChar(80)
+  calendarYear      Int?          @map("calendar_year")
+  isCalculated      Boolean       @default(false) @map("is_calculated")
+  isPublished       Boolean       @default(true) @map("is_published")
+  responsiblePerson String?       @map("responsible_person") @db.VarChar(150)
+  status            EventStatus   @default(UPCOMING)
+  posters           EventPoster[]
   createdAt         DateTime    @default(now()) @map("created_at")
   updatedAt         DateTime    @updatedAt @map("updated_at")
 
+  @@unique([observanceKey, calendarYear])
   @@index([startDate])
   @@map("festivals")
 }
@@ -465,4 +516,112 @@ model AppSetting {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("app_settings")
+}
+
+model PastoralVisit {
+  id          Int         @id @default(autoincrement())
+  familyId    Int?        @map("family_id")
+  family      Family?     @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  memberId    Int?        @map("member_id")
+  member      Member?     @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  assignedTo  String      @map("assigned_to") @db.VarChar(150)
+  visitDate   DateTime    @map("visit_date") @db.Date
+  visitTime   String?     @map("visit_time") @db.VarChar(40)
+  purpose     String      @db.VarChar(255)
+  notes       String?     @db.Text
+  status      VisitStatus @default(PENDING)
+  completedBy String?     @map("completed_by") @db.VarChar(150)
+  completedAt DateTime?   @map("completed_at")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  @@index([visitDate])
+  @@index([status])
+  @@map("pastoral_visits")
+}
+
+model ImportHistory {
+  id            Int           @id @default(autoincrement())
+  fileName      String        @map("file_name") @db.VarChar(255)
+  uploadedBy    String        @map("uploaded_by") @db.VarChar(150)
+  totalRows     Int           @map("total_rows")
+  importedCount Int           @map("imported_count")
+  duplicateCount Int          @map("duplicate_count")
+  invalidCount  Int           @map("invalid_count")
+  failedCount   Int           @map("failed_count")
+  errors        ImportError[]
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("import_histories")
+}
+
+model ImportError {
+  id              Int           @id @default(autoincrement())
+  importHistoryId Int           @map("import_history_id")
+  importHistory   ImportHistory @relation(fields: [importHistoryId], references: [id], onDelete: Cascade)
+  rowNumber       Int           @map("row_number")
+  identifier      String?       @db.VarChar(150)
+  errorType       String        @map("error_type") @db.VarChar(50)
+  message         String        @db.Text
+
+  @@index([importHistoryId])
+  @@map("import_errors")
+}
+
+model EventPoster {
+  id            Int          @id @default(autoincrement())
+  title         String       @db.VarChar(200)
+  categoryGroup String       @map("category_group") @db.VarChar(100)
+  format        PosterFormat @default(PORTRAIT)
+  imageUrl      String       @map("image_url") @db.VarChar(500)
+  templateName  String?      @map("template_name") @db.VarChar(100)
+  overlayText   String?      @map("overlay_text") @db.Text
+  isPublished   Boolean      @default(false) @map("is_published")
+  isArchived    Boolean      @default(false) @map("is_archived")
+  eventId       Int?         @map("event_id")
+  event         Event?       @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  festivalId    Int?         @map("festival_id")
+  festival      Festival?    @relation(fields: [festivalId], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  @@index([categoryGroup])
+  @@index([eventId])
+  @@index([festivalId])
+  @@map("event_posters")
+}
+
+model GreetingLog {
+  id           Int      @id @default(autoincrement())
+  memberId     Int      @map("member_id")
+  member       Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  occasionType String   @map("occasion_type") @db.VarChar(30)
+  occasionYear Int      @map("occasion_year")
+  language     String   @default("EN") @db.VarChar(10)
+  channel      String   @default("EMAIL") @db.VarChar(30)
+  status       String   @default("PENDING") @db.VarChar(20)
+  message      String   @db.Text
+  errorMessage String?  @map("error_message") @db.Text
+  sentAt       DateTime? @map("sent_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([memberId, occasionType, occasionYear])
+  @@index([occasionYear, status])
+  @@map("greeting_logs")
+}
+
+model MembershipCard {
+  id        Int       @id @default(autoincrement())
+  memberId  Int       @unique @map("member_id")
+  member    Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @map("token_hash") @db.VarChar(128)
+  isRevoked Boolean   @default(false) @map("is_revoked")
+  issuedAt  DateTime  @default(now()) @map("issued_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@map("membership_cards")
 }

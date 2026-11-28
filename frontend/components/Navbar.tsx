@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Menu, X, Cross, LogIn } from 'lucide-react';
+import { Menu, X, LogIn } from 'lucide-react';
 
 const NAV_LINKS = [
   { href: '/', label: 'Home' },
@@ -21,23 +21,27 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 bg-[#0B1F3A]/95 backdrop-blur border-b border-[#D4AF37]/30 text-white shadow-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37]">
-              <Cross className="w-5 h-5" />
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-6 h-16">
+          <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+            <div className="w-10 h-10 shrink-0 rounded-full bg-gradient-to-br from-[#D4AF37]/25 to-[#D4AF37]/5 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shadow-inner">
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2v20" />
+                <path d="M7 8h10" />
+                <circle cx="12" cy="8" r="3.5" strokeOpacity="0.45" />
+              </svg>
             </div>
             <div className="leading-tight">
-              <div className="text-sm font-serif font-bold tracking-wide text-white">
+              <div className="text-sm font-serif font-bold tracking-wide text-white whitespace-nowrap">
                 C.S.I. ST. MICHAEL &amp; ALL ANGELS
               </div>
-              <div className="text-[11px] uppercase tracking-widest text-[#D4AF37]">
+              <div className="text-[11px] uppercase tracking-widest text-[#D4AF37] whitespace-nowrap">
                 Mudalur, Tamil Nadu
               </div>
             </div>
           </Link>
 
-          <nav className="hidden xl:flex items-center gap-5 text-sm font-medium">
+          <nav className="hidden xl:flex items-center gap-5 text-[13px] font-medium">
             {NAV_LINKS.map((item) => (
               <Link
                 key={item.href}

@@ -1,8 +1,9 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import dotenv from 'dotenv';
+
 
 import authRoutes from './routes/auth.routes';
 import mediaRoutes from './routes/media.routes';
@@ -11,8 +12,9 @@ import songsRoutes from './routes/songs.routes';
 import eventsRoutes from './routes/events.routes';
 import communityRoutes from './routes/community.routes';
 import adminRoutes from './routes/admin.routes';
+import pastoralRoutes from './routes/pastoral.routes';
 
-dotenv.config();
+
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -45,6 +47,7 @@ app.use('/api/songs', songsRoutes);
 app.use('/api', eventsRoutes);
 app.use('/api', communityRoutes);
 app.use('/api', adminRoutes);
+app.use('/api/pastoral', pastoralRoutes);
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('Unhandled error:', err);

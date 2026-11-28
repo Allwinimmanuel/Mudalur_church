@@ -25,7 +25,22 @@ export default function MemberDashboard() {
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [prayers, setPrayers] = useState<PrayerRequest[]>([]);
-  const [birthdays, setBirthdays] = useState<{ id: number; member: { fullName: string } }[]>([]);
+  const [birthdayData, setBirthdayData] = useState<{
+    todaysBirthdays: { id: number; fullName: string; profilePhoto?: string; month: number; day: number; daysUntil: number }[];
+    upcoming7: { id: number; fullName: string; profilePhoto?: string; month: number; day: number; daysUntil: number }[];
+    upcoming30: { id: number; fullName: string; profilePhoto?: string; month: number; day: number; daysUntil: number }[];
+    monthBirthdays: { id: number; fullName: string; profilePhoto?: string; month: number; day: number; daysUntil: number }[];
+  } | null>(null);
+  const [showAll30, setShowAll30] = useState(false);
+  const [calMonth, setCalMonth] = useState(11);
+  const [calYear, setCalYear] = useState(2026);
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [card, setCard] = useState<{ memberCode: string; fullName: string; status: string; verifyToken: string; family?: { familyName: string } | null } | null>(null);
+  const [selfDob, setSelfDob] = useState('');
+  const [selfAnniv, setSelfAnniv] = useState('');
+  const [showBdayPub, setShowBdayPub] = useState(true);
+  const [showAnnivPub, setShowAnnivPub] = useState(false);
+  const [selfMsg, setSelfMsg] = useState('');
   const [prayerText, setPrayerText] = useState('');
   const [isPrivate, setIsPrivate] = useState(true);
 
@@ -37,7 +52,8 @@ export default function MemberDashboard() {
     }
     api.get('/auth/me').then((r) => setProfile(r.data)).catch(() => router.push('/login'));
     api.get('/prayer-requests').then((r) => setPrayers(r.data)).catch(() => {});
-    api.get('/birthdays/today').then((r) => setBirthdays(r.data)).catch(() => {});
+    api.get('/pastoral/member-birthdays').then((r) => setBirthdayData(r.data)).catch(() => {});
+    api.get('/members/me/card').then((r) => setCard(r.data)).catch(() => {});
   }, [router]);
 
   const submitPrayer = async (e: React.FormEvent) => {
@@ -130,21 +146,205 @@ export default function MemberDashboard() {
           </div>
 
           <div className="space-y-6">
-            <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30">
-              <h2 className="text-lg font-serif font-bold text-[#0B1F3A] flex items-center gap-2 mb-3">
-                <Cake className="w-5 h-5 text-[#B8860B]" /> Today&apos;s Birthdays
-              </h2>
-              {birthdays.length === 0 ? (
-                <p className="text-xs text-[#0B1F3A]/65">No public birthdays today.</p>
-              ) : (
-                <ul className="space-y-2 text-sm">
-                  {birthdays.map((b) => (
-                    <li key={b.id} className="font-medium text-[#0B1F3A]">
-                      {b.member.fullName}
-                    </li>
+            <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-serif font-bold text-[#0B1F3A] flex items-center gap-2">
+                  <Cake className="w-5 h-5 text-[#B8860B]" /> Birthday Wishes
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowAll30(!showAll30)}
+                  className="text-xs font-semibold text-[#0B1F3A] underline"
+                >
+                  {showAll30 ? 'Show 7 Days' : 'View All (30 Days)'}
+                </button>
+              </div>
+
+              {birthdayData?.todaysBirthdays && birthdayData.todaysBirthdays.length > 0 && (
+                <div className="p-3 rounded-xl bg-[#F8F5EE] border border-[#D4AF37]/40 space-y-1.5">
+                  <div className="text-xs font-bold uppercase text-[#8B6508]">Today&apos;s Birthdays</div>
+                  {birthdayData.todaysBirthdays.map((b) => (
+                    <div key={b.id} className="text-sm font-medium text-[#0B1F3A]">
+                      🎂 Happy Birthday, {b.fullName}! May God bless you abundantly.
+                    </div>
                   ))}
-                </ul>
+                </div>
               )}
+
+              <div className="space-y-2">
+                <div className="text-xs font-bold uppercase text-[#0B1F3A]/60">
+                  Upcoming Birthdays ({showAll30 ? 'Next 30 Days' : 'Next 7 Days'})
+                </div>
+                {(!birthdayData || (showAll30 ? birthdayData.upcoming30 : birthdayData.upcoming7).length === 0) ? (
+                  <p className="text-xs text-[#0B1F3A]/65">No upcoming birthdays in this period.</p>
+                ) : (
+                  (showAll30 ? birthdayData.upcoming30 : birthdayData.upcoming7).map((b) => (
+                    <div key={b.id} className="flex items-center justify-between gap-3 text-sm border-b pb-2 last:border-0">
+                      <div className="flex items-center gap-2.5">
+                        {b.profilePhoto ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={b.profilePhoto} alt={b.fullName} className="w-8 h-8 rounded-full object-cover border border-[#D4AF37]" />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-[#0B1F3A] text-[#D4AF37] flex items-center justify-center text-xs font-bold">
+                            {b.fullName.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <span className="font-semibold text-[#0B1F3A]">{b.fullName}</span>
+                      </div>
+                      <span className={`text-xs font-semibold ${b.daysUntil <= 1 ? 'text-[#B8860B]' : 'text-[#0B1F3A]/60'}`}>
+                        {b.daysUntil === 0 ? 'Today' : b.daysUntil === 1 ? 'Tomorrow' : `${b.day} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][b.month - 1]}`}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="pt-3 border-t space-y-2 text-xs text-[#0B1F3A]">
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const nextMonth = calMonth === 1 ? 12 : calMonth - 1;
+                      const nextYear = calMonth === 1 ? calYear - 1 : calYear;
+                      setCalMonth(nextMonth);
+                      setCalYear(nextYear);
+                      setSelectedDay(null);
+                      const res = await api.get(`/pastoral/member-birthdays?month=${nextMonth}`);
+                      setBirthdayData(res.data);
+                    }}
+                    className="font-semibold hover:underline"
+                  >
+                    ← Prev Month
+                  </button>
+                  <span className="font-serif font-bold">
+                    {['January','February','March','April','May','June','July','August','September','October','November','December'][calMonth - 1]} {calYear} ({birthdayData?.monthBirthdays?.length ?? 0})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const nextMonth = calMonth === 12 ? 1 : calMonth + 1;
+                      const nextYear = calMonth === 12 ? calYear + 1 : calYear;
+                      setCalMonth(nextMonth);
+                      setCalYear(nextYear);
+                      setSelectedDay(null);
+                      const res = await api.get(`/pastoral/member-birthdays?month=${nextMonth}`);
+                      setBirthdayData(res.data);
+                    }}
+                    className="font-semibold hover:underline"
+                  >
+                    Next Month →
+                  </button>
+                </div>
+                <div className="grid grid-cols-7 gap-1 text-center pt-1">
+                  {Array.from({ length: new Date(calYear, calMonth, 0).getDate() }, (_, i) => i + 1).map((d) => {
+                    const hasBday = birthdayData?.monthBirthdays?.some((b) => b.day === d);
+                    const now = new Date();
+                    const isToday = calYear === now.getFullYear() && calMonth === now.getMonth() + 1 && d === now.getDate();
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setSelectedDay(d)}
+                        className={`py-1 rounded text-[11px] font-semibold flex flex-col items-center justify-center ${
+                          selectedDay === d
+                            ? 'bg-[#0B1F3A] text-white'
+                            : hasBday
+                              ? 'bg-[#D4AF37]/30 text-[#0B1F3A] border border-[#D4AF37]'
+                              : 'text-[#0B1F3A]/60 hover:bg-[#F8F5EE]'
+                        } ${isToday ? 'ring-2 ring-[#B8860B]' : ''}`}
+                      >
+                        <span>{d}</span>
+                        {hasBday && <span className={`w-1 h-1 rounded-full mt-0.5 ${selectedDay === d ? 'bg-[#D4AF37]' : 'bg-[#B8860B]'}`} />}
+                      </button>
+                    );
+                  })}
+                </div>
+                {selectedDay !== null && (
+                  <div className="p-2.5 rounded bg-[#F8F5EE] text-xs space-y-1.5">
+                    <div className="font-bold">
+                      {selectedDay} {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][calMonth - 1]}:
+                    </div>
+                    {(birthdayData?.monthBirthdays?.filter((b) => b.day === selectedDay) || []).length === 0 ? (
+                      <div className="text-[#0B1F3A]/65">No birthdays on this date</div>
+                    ) : (
+                      birthdayData?.monthBirthdays
+                        ?.filter((b) => b.day === selectedDay)
+                        .map((b) => (
+                          <div key={b.id} className="flex items-center gap-2">
+                            {b.profilePhoto ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={b.profilePhoto} alt={b.fullName} className="w-6 h-6 rounded-full object-cover border border-[#D4AF37]" />
+                            ) : (
+                              <div className="w-6 h-6 rounded-full bg-[#0B1F3A] text-[#D4AF37] flex items-center justify-center text-[10px] font-bold">
+                                {b.fullName.charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            <span className="font-semibold">{b.fullName}</span>
+                          </div>
+                        ))
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {card && (
+              <div className="bg-[#0B1F3A] text-white p-5 rounded-xl border-2 border-[#D4AF37] space-y-3 shadow-md">
+                <div className="flex items-center justify-between border-b border-[#D4AF37]/30 pb-2">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-widest text-[#D4AF37] font-bold">Digital Membership Card</div>
+                    <div className="text-xs font-serif font-bold">C.S.I. St. Michael &amp; All Angels Church, Mudalur</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-green-600/20 text-green-300 text-[10px] font-bold">{card.status}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-base font-serif font-bold">{card.fullName}</div>
+                    <div className="text-xs font-mono text-[#D4AF37]">{card.memberCode}</div>
+                    {card.family && <div className="text-[11px] text-white/70 mt-0.5">Family: {card.family.familyName}</div>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="bg-[#D4AF37] text-[#0B1F3A] px-3 py-1.5 rounded text-xs font-bold shrink-0"
+                  >
+                    Print Card
+                  </button>
+                </div>
+                <div className="text-[10px] font-mono text-white/50 truncate">Verify ID: {card.verifyToken}</div>
+              </div>
+            )}
+
+            <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3 text-sm">
+              <h2 className="text-lg font-serif font-bold text-[#0B1F3A]">My Birthday &amp; Anniversary</h2>
+              <p className="text-xs text-[#0B1F3A]/70">Date changes are submitted for Admin approval.</p>
+              {selfMsg && <div className="p-2 rounded bg-green-50 text-green-800 text-xs">{selfMsg}</div>}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSelfMsg('');
+                  const res = await api.patch('/pastoral/me/celebrations', {
+                    ...(selfDob ? { dateOfBirth: selfDob } : {}),
+                    ...(selfAnniv ? { weddingAnniversary: selfAnniv } : {}),
+                    showBirthdayPublic: showBdayPub,
+                    showAnniversaryPublic: showAnnivPub,
+                  });
+                  setSelfMsg(res.data?.message || 'Preferences saved.');
+                }}
+                className="space-y-2.5 text-xs"
+              >
+                <div>
+                  <label className="block font-semibold mb-1">Date of Birth</label>
+                  <input type="date" value={selfDob} onChange={(e) => setSelfDob(e.target.value)} className="w-full px-3 py-1.5 border rounded bg-white text-[#0B1F3A]" />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Wedding Anniversary</label>
+                  <input type="date" value={selfAnniv} onChange={(e) => setSelfAnniv(e.target.value)} className="w-full px-3 py-1.5 border rounded bg-white text-[#0B1F3A]" />
+                </div>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={showBdayPub} onChange={(e) => setShowBdayPub(e.target.checked)} /> Show my birthday publicly</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={showAnnivPub} onChange={(e) => setShowAnnivPub(e.target.checked)} /> Show my anniversary publicly</label>
+                <button type="submit" className="w-full bg-[#0B1F3A] text-white py-2 rounded-lg font-semibold">Save Preferences</button>
+              </form>
             </div>
 
             <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-2 text-sm">

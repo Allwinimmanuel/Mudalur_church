@@ -3,22 +3,17 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Phone, ArrowRight, RefreshCw, ChevronDown, LogIn } from 'lucide-react';
-import { sendFirebaseOtp, verifyFirebaseOtp, formatPhone, validateIndianPhone } from '@/lib/firebaseAuth';
-import { ConfirmationResult } from 'firebase/auth';
+import { Mail, ArrowRight, RefreshCw, LogIn } from 'lucide-react';
 import { api } from '@/lib/api';
 
-type Step = 'PHONE' | 'OTP';
+type Step = 'EMAIL' | 'OTP';
 type Mode = 'MEMBER' | 'ADMIN';
 
 export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
   const router = useRouter();
-  const [step, setStep] = useState<Step>('PHONE');
-  const [countryCode, setCountryCode] = useState('+91');
-  const [rawPhone, setRawPhone] = useState('');
-  const [formattedPhone, setFormattedPhone] = useState('');
+  const [step, setStep] = useState<Step>('EMAIL');
+  const [email, setEmail] = useState('');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const [confirmResult, setConfirmResult] = useState<ConfirmationResult | null>(null);
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
@@ -26,13 +21,6 @@ export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
   const [countdown, setCountdown] = useState(0);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-
-  const isFirebaseConfigured = !!(
-    process.env.NEXT_PUBLIC_FIREBASE_API_KEY &&
-    process.env.NEXT_PUBLIC_FIREBASE_API_KEY !== '' &&
-    process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN &&
-    process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN !== ''
-  );
 
   const startCountdown = useCallback((sec = 60) => {
     setCountdown(sec);
@@ -50,41 +38,30 @@ export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const phone = formatPhone(rawPhone, countryCode);
+    setSuccess('');
 
-    if (!validateIndianPhone(phone)) {
-      setError('Please enter a valid 10-digit Indian mobile number.');
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Please enter a valid email address.');
       return;
     }
 
-    setFormattedPhone(phone);
     setSending(true);
-
     try {
-      if (isFirebaseConfigured) {
-        // Real Firebase SMS OTP
-        const result = await sendFirebaseOtp(phone, 'recaptcha-container');
-        setConfirmResult(result);
-        startCountdown(60);
-        setStep('OTP');
-        setSuccess(`OTP sent to ${phone}`);
-      } else {
-        // Fallback: backend mock OTP (dev only)
-        const res = await api.post('/auth/send-otp', { phone });
-        if (res.data.devOtp) {
-          setError('');
-          setSuccess(`[DEV MODE] OTP: ${res.data.devOtp} — Configure Firebase for real SMS.`);
-        }
-        startCountdown(60);
-        setStep('OTP');
-      }
+      const res = await api.post('/auth/email/send-otp', { email: cleanEmail });
+      setEmail(cleanEmail);
+      startCountdown(60);
+      setStep('OTP');
+      setSuccess(res.data?.message || `Verification code sent to ${cleanEmail}`);
     } catch (err: unknown) {
-      const msg = (err as { code?: string; message?: string })?.message || 'Failed to send OTP.';
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/invalid-phone-number') setError('Invalid phone number. Use a 10-digit Indian number.');
-      else if (code === 'auth/too-many-requests') setError('Too many OTP requests. Please try after 1 hour.');
-      else if (code === 'auth/quota-exceeded') setError('SMS quota exceeded. Please try later.');
-      else setError(msg);
+      const errObj = err as { code?: string; response?: { data?: { error?: string } } };
+      if (errObj?.response?.data?.error) {
+        setError(errObj.response.data.error);
+      } else if (errObj?.code === 'ERR_NETWORK') {
+        setError('Unable to connect to the server. Please check your connection and try again.');
+      } else {
+        setError('Failed to send verification email. Please try again.');
+      }
     } finally {
       setSending(false);
     }
@@ -115,35 +92,30 @@ export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
     e.preventDefault();
     setError('');
     const code = otp.join('');
-    if (code.length !== 6) { setError('Please enter all 6 digits.'); return; }
+    if (code.length !== 6) {
+      setError('Please enter all 6 digits.');
+      return;
+    }
 
     setVerifying(true);
     try {
-      let token: string;
-      let phone = formattedPhone;
-
-      if (isFirebaseConfigured && confirmResult) {
-        // Real Firebase verification → get ID token
-        token = await verifyFirebaseOtp(confirmResult, code);
-        // Send Firebase ID token to backend for secure MySQL session
-        const res = await api.post('/auth/firebase-verify', { idToken: token, loginType: mode });
-        localStorage.setItem('csim_token', res.data.token);
-        localStorage.setItem('csim_user', JSON.stringify(res.data.user));
-        router.push(mode === 'ADMIN' ? '/admin' : '/member');
-      } else {
-        // Backend mock OTP fallback
-        const res = await api.post('/auth/verify-otp', { phone, otp: code, loginType: mode });
-        localStorage.setItem('csim_token', res.data.token);
-        localStorage.setItem('csim_user', JSON.stringify(res.data.user));
-        router.push(res.data.redirectTo || (mode === 'ADMIN' ? '/admin' : '/member'));
-      }
+      const res = await api.post('/auth/email/verify-otp', {
+        email: email.trim().toLowerCase(),
+        otp: code,
+        loginType: mode,
+      });
+      localStorage.setItem('csim_token', res.data.token);
+      localStorage.setItem('csim_user', JSON.stringify(res.data.user));
+      router.push(res.data.redirectTo || (mode === 'ADMIN' ? '/admin' : '/member'));
     } catch (err: unknown) {
-      const code2 = (err as { code?: string })?.code || '';
-      const msg = (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data?.error
-        || (err as { message?: string })?.message || 'Verification failed.';
-      if (code2 === 'auth/invalid-verification-code') setError('Invalid OTP. Please try again.');
-      else if (code2 === 'auth/code-expired') setError('OTP expired. Please request a new OTP.');
-      else setError(msg);
+      const errObj = err as { code?: string; response?: { data?: { error?: string } } };
+      if (errObj?.response?.data?.error) {
+        setError(errObj.response.data.error);
+      } else if (errObj?.code === 'ERR_NETWORK') {
+        setError('Unable to connect to the server. Please check your connection and try again.');
+      } else {
+        setError('Verification failed. Please try again.');
+      }
     } finally {
       setVerifying(false);
     }
@@ -156,30 +128,24 @@ export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
     setSuccess('');
     setSending(true);
     try {
-      if (isFirebaseConfigured) {
-        const result = await sendFirebaseOtp(formattedPhone, 'recaptcha-container');
-        setConfirmResult(result);
-        startCountdown(60);
-        setSuccess('New OTP sent!');
-      } else {
-        const res = await api.post('/auth/send-otp', { phone: formattedPhone });
-        if (res.data.devOtp) setSuccess(`[DEV] New OTP: ${res.data.devOtp}`);
-        startCountdown(60);
-      }
-    } catch { setError('Resend failed. Please try again.'); }
-    finally { setSending(false); }
+      const res = await api.post('/auth/email/send-otp', { email: email.trim().toLowerCase() });
+      startCountdown(60);
+      setSuccess(res.data?.message || `New verification code sent to ${email}`);
+    } catch (err: unknown) {
+      const errObj = err as { response?: { data?: { error?: string } } };
+      setError(errObj?.response?.data?.error || 'Resend failed. Please try again.');
+    } finally {
+      setSending(false);
+    }
   };
 
   const isAdmin = mode === 'ADMIN';
 
   return (
     <div className={`min-h-[75vh] flex items-center justify-center px-4 py-12 ${isAdmin ? 'bg-[#071529]' : 'bg-[#F8F5EE]'}`}>
-      {/* Invisible reCAPTCHA container */}
-      <div id="recaptcha-container" />
-
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border-2 border-[#D4AF37]/40 overflow-hidden">
         {/* Header */}
-        <div className={`p-6 text-center ${isAdmin ? 'bg-[#0B1F3A]' : 'bg-[#0B1F3A]'}`}>
+        <div className="p-6 text-center bg-[#0B1F3A]">
           <div className="w-14 h-14 rounded-full bg-[#D4AF37]/20 border-2 border-[#D4AF37] flex items-center justify-center mx-auto mb-3 text-[#D4AF37]">
             {isAdmin ? (
               <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -213,50 +179,28 @@ export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
             </div>
           )}
 
-          {step === 'PHONE' ? (
+          {step === 'EMAIL' ? (
             <form onSubmit={handleSendOtp} className="space-y-5">
               <div>
                 <label className="block text-xs font-bold text-[#0B1F3A] mb-2 uppercase tracking-wider">
-                  Mobile Number
+                  Registered Email Address
                 </label>
-                <div className="flex gap-2">
-                  <div className="relative">
-                    <select
-                      value={countryCode}
-                      onChange={(e) => setCountryCode(e.target.value)}
-                      className="appearance-none h-full px-3 pr-7 py-2.5 border border-[#D4AF37]/50 rounded-lg text-sm bg-[#F8F5EE] font-semibold focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
-                    >
-                      <option value="+91">🇮🇳 +91</option>
-                      <option value="+1">🇺🇸 +1</option>
-                      <option value="+44">🇬🇧 +44</option>
-                      <option value="+65">🇸🇬 +65</option>
-                      <option value="+971">🇦🇪 +971</option>
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-3 pointer-events-none text-[#0B1F3A]/50" />
-                  </div>
-                  <div className="relative flex-1">
-                    <Phone className="w-4 h-4 absolute left-3 top-3 text-[#0B1F3A]/40" />
-                    <input
-                      type="tel"
-                      required
-                      placeholder="98765 43210"
-                      value={rawPhone}
-                      onChange={(e) => setRawPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      className="w-full pl-10 pr-4 py-2.5 border border-[#D4AF37]/50 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#D4AF37] font-mono tracking-wider"
-                    />
-                  </div>
+                <div className="relative">
+                  <Mail className="w-4 h-4 absolute left-3 top-3 text-[#0B1F3A]/40" />
+                  <input
+                    type="email"
+                    required
+                    placeholder="member@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 border border-[#D4AF37]/50 rounded-lg text-sm bg-white text-[#0B1F3A] placeholder:text-[#0B1F3A]/40 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
+                  />
                 </div>
-                {rawPhone.length > 0 && (
-                  <p className="text-[11px] text-[#0B1F3A]/60 mt-1.5 ml-1">
-                    OTP will be sent to: <strong>{formatPhone(rawPhone, countryCode)}</strong>
-                  </p>
-                )}
               </div>
 
               <button
                 type="submit"
-                id="recaptcha-container"
-                disabled={sending || rawPhone.length < 10}
+                disabled={sending || !email.trim()}
                 className="w-full flex items-center justify-center gap-2 bg-[#0B1F3A] text-white py-3 rounded-xl font-semibold hover:bg-[#132f57] transition-all disabled:opacity-50 shadow-md"
               >
                 {sending ? (
@@ -265,12 +209,6 @@ export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
                   <><ArrowRight className="w-4 h-4" /> Send OTP</>
                 )}
               </button>
-
-              {!isFirebaseConfigured && (
-                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-                  <strong>Dev Mode:</strong> Firebase not configured — using backend mock OTP. Configure Firebase to receive real SMS.
-                </div>
-              )}
             </form>
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-5">
@@ -279,7 +217,7 @@ export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
                   Enter 6-Digit OTP
                 </label>
                 <p className="text-xs text-[#0B1F3A]/60 mb-3">
-                  Sent to <strong>{formattedPhone}</strong>
+                  Sent to <strong>{email}</strong>
                 </p>
                 <div className="flex gap-2 justify-center" onPaste={handleOtpPaste}>
                   {otp.map((digit, idx) => (
@@ -313,10 +251,10 @@ export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
               <div className="flex items-center justify-between text-xs text-[#0B1F3A]/70">
                 <button
                   type="button"
-                  onClick={() => { setStep('PHONE'); setOtp(['','','','','','']); setError(''); setSuccess(''); }}
+                  onClick={() => { setStep('EMAIL'); setOtp(['', '', '', '', '', '']); setError(''); setSuccess(''); }}
                   className="hover:underline"
                 >
-                  ← Change number
+                  ← Change Email
                 </button>
                 <button
                   type="button"
@@ -331,7 +269,7 @@ export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
             </form>
           )}
 
-          <div className="mt-6 pt-5 border-t border-gray-100 text-center text-xs text-[#0B1F3A]/70">
+          <div className="mt-6 pt-5 border-t border-gray-100 text-center text-xs text-[#0B1F3A]/70 space-y-2">
             {isAdmin ? (
               <span>
                 Not an admin?{' '}
@@ -340,12 +278,20 @@ export function FirebaseOtpLogin({ mode = 'MEMBER' }: { mode?: Mode }) {
                 </Link>
               </span>
             ) : (
-              <span>
-                Admin?{' '}
-                <Link href="/admin/login" className="font-semibold text-[#0B1F3A] hover:text-[#B8860B] underline">
-                  Admin Login
-                </Link>
-              </span>
+              <>
+                <div>
+                  New member?{' '}
+                  <Link href="/register" className="font-semibold text-[#0B1F3A] hover:text-[#B8860B] underline">
+                    Register here
+                  </Link>
+                </div>
+                <div>
+                  Admin?{' '}
+                  <Link href="/admin/login" className="font-semibold text-[#0B1F3A] hover:text-[#B8860B] underline">
+                    Admin Login
+                  </Link>
+                </div>
+              </>
             )}
           </div>
         </div>

@@ -1,3 +1,5 @@
+'use client';
+
 import React from 'react';
 import { ChurchImage, VERIFIED_MUDALUR_PHOTOS } from '@/lib/churchMedia';
 

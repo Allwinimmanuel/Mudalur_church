@@ -1,28 +1,508 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import * as XLSX from 'xlsx';
+import multer from 'multer';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { logActivity } from '../utils/audit';
 
 const router = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
-// Admin: list & search members
+// Admin / Pastor / Elder: live database-driven member & family statistics
 router.get(
-  '/',
+  '/statistics',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (_req: Request, res: Response) => {
+    try {
+      const [members, totalFamilies] = await Promise.all([
+        prisma.member.findMany({
+          include: { family: { select: { familyCode: true, familyName: true } } },
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.family.count(),
+      ]);
+
+      const now = new Date();
+      let activeMembers = 0;
+      let inactiveMembers = 0;
+      let transferredMembers = 0;
+      let deceasedMembers = 0;
+      let maleMembers = 0;
+      let femaleMembers = 0;
+      let childrenCount = 0;
+      let youthCount = 0;
+      let adultCount = 0;
+      let seniorCount = 0;
+
+      for (const m of members) {
+        if (m.status === 'ACTIVE') activeMembers++;
+        else if (m.status === 'INACTIVE') inactiveMembers++;
+        else if (m.status === 'TRANSFERRED') transferredMembers++;
+        else if (m.status === 'DECEASED') deceasedMembers++;
+
+        if (m.gender === 'MALE') maleMembers++;
+        else if (m.gender === 'FEMALE') femaleMembers++;
+
+        if (m.dateOfBirth) {
+          let age = now.getUTCFullYear() - m.dateOfBirth.getUTCFullYear();
+          const md = now.getUTCMonth() - m.dateOfBirth.getUTCMonth();
+          if (md < 0 || (md === 0 && now.getUTCDate() < m.dateOfBirth.getUTCDate())) age--;
+          if (age <= 12) childrenCount++;
+          else if (age <= 35) youthCount++;
+          else if (age <= 59) adultCount++;
+          else seniorCount++;
+        }
+      }
+
+      res.json({
+        totalMembers: members.length,
+        activeMembers,
+        inactiveMembers,
+        transferredMembers,
+        deceasedMembers,
+        totalFamilies,
+        maleMembers,
+        femaleMembers,
+        childrenCount,
+        youthCount,
+        adultCount,
+        seniorCount,
+        recentMembers: members.slice(0, 6),
+      });
+    } catch (err) {
+      console.error('members/statistics error:', err);
+      res.status(500).json({ error: 'Failed to load member statistics.' });
+    }
+  }
+);
+
+function hashCardToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+// Public: verify Digital Membership Card QR token (no private DOB/phone/email/address)
+router.get('/verify/:token', async (req: Request, res: Response) => {
+  try {
+    const rawToken = String(req.params.token || '').trim();
+    if (!rawToken || rawToken.length < 16) {
+      res.status(400).json({ valid: false, reason: 'Invalid verification token.' });
+      return;
+    }
+
+    const tokenHash = hashCardToken(rawToken);
+    const card = await prisma.membershipCard.findUnique({
+      where: { tokenHash },
+      include: {
+        member: { select: { memberCode: true, fullName: true, status: true } },
+      },
+    });
+
+    if (!card) {
+      res.status(404).json({ valid: false, reason: 'Membership card not found.' });
+      return;
+    }
+
+    if (card.isRevoked) {
+      res.json({
+        valid: false,
+        reason: 'This membership card has been revoked.',
+        churchName: 'C.S.I. St. Michael & All Angels Church, Mudalur',
+        memberCode: card.member.memberCode,
+        fullName: card.member.fullName,
+        status: 'REVOKED',
+        issuedAt: card.issuedAt,
+      });
+      return;
+    }
+
+    const isActive = card.member.status === 'ACTIVE';
+    res.json({
+      valid: isActive,
+      reason: isActive ? 'Verified active church member.' : `Member status is ${card.member.status}.`,
+      churchName: 'C.S.I. St. Michael & All Angels Church, Mudalur',
+      memberCode: card.member.memberCode,
+      fullName: card.member.fullName,
+      status: card.member.status,
+      issuedAt: card.issuedAt,
+    });
+  } catch (err) {
+    console.error('verify card error:', err);
+    res.status(500).json({ valid: false, reason: 'Verification failed.' });
+  }
+});
+
+// Admin: list all membership cards
+router.get(
+  '/cards/all',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (_req: Request, res: Response) => {
+    try {
+      const cards = await prisma.membershipCard.findMany({
+        include: {
+          member: { select: { id: true, memberCode: true, fullName: true, status: true, profilePhoto: true } },
+        },
+        orderBy: { issuedAt: 'desc' },
+      });
+      res.json(cards);
+    } catch (err) {
+      console.error('get cards error:', err);
+      res.status(500).json({ error: 'Failed to load membership cards.' });
+    }
+  }
+);
+
+// Admin: generate or reissue a Digital Membership Card
+router.post(
+  '/:id/card/generate',
   requireAuth,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
-      const { search, status, village, familyId } = req.query as Record<string, string>;
+      const memberId = Number(req.params.id);
+      const member = await prisma.member.findUnique({ where: { id: memberId } });
+      if (!member) { res.status(404).json({ error: 'Member not found.' }); return; }
+
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = hashCardToken(rawToken);
+
+      const card = await prisma.membershipCard.upsert({
+        where: { memberId },
+        update: { tokenHash, isRevoked: false, revokedAt: null, issuedAt: new Date() },
+        create: { memberId, tokenHash, isRevoked: false },
+      });
+
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'GENERATE_MEMBERSHIP_CARD',
+        entity: 'MembershipCard',
+        entityId: String(card.id),
+        details: `Member ${member.memberCode}`,
+        ipAddress: req.ip,
+      });
+
+      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+      res.json({
+        card,
+        rawToken,
+        verifyUrl: `${frontendUrl}/verify-card/${rawToken}`,
+      });
+    } catch (err) {
+      console.error('generate card error:', err);
+      res.status(500).json({ error: 'Failed to generate membership card.' });
+    }
+  }
+);
+
+// Admin: revoke a Digital Membership Card
+router.patch(
+  '/:id/card/revoke',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const memberId = Number(req.params.id);
+      const card = await prisma.membershipCard.update({
+        where: { memberId },
+        data: { isRevoked: true, revokedAt: new Date() },
+      });
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'REVOKE_MEMBERSHIP_CARD',
+        entity: 'MembershipCard',
+        entityId: String(card.id),
+        ipAddress: req.ip,
+      });
+      res.json(card);
+    } catch (err) {
+      console.error('revoke card error:', err);
+      res.status(500).json({ error: 'Failed to revoke membership card.' });
+    }
+  }
+);
+
+// Authenticated Member: Digital Membership Card data (no private DOB/phone/email)
+router.get('/me/card', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const member = await prisma.member.findFirst({
+      where: { userId: req.user!.userId },
+      select: {
+        id: true,
+        memberCode: true,
+        fullName: true,
+        profilePhoto: true,
+        status: true,
+        family: { select: { familyCode: true, familyName: true } },
+      },
+    });
+    if (!member) {
+      res.status(404).json({ error: 'Member profile not found.' });
+      return;
+    }
+    res.json({
+      ...member,
+      churchName: 'C.S.I. St. Michael & All Angels Church, Mudalur',
+      verifyToken: `CSIM-VERIFY-${member.memberCode}-${member.id}`,
+    });
+  } catch (err) {
+    console.error('me/card error:', err);
+    res.status(500).json({ error: 'Failed to load membership card.' });
+  }
+});
+
+// Admin / Pastor / Elder: list families with members
+router.get(
+  '/families/all',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (_req: Request, res: Response) => {
+    try {
+      const families = await prisma.family.findMany({
+        include: {
+          members: {
+            select: { id: true, memberCode: true, fullName: true, relationship: true, status: true },
+          },
+        },
+        orderBy: { familyName: 'asc' },
+      });
+      res.json(families);
+    } catch (err) {
+      console.error('get families error:', err);
+      res.status(500).json({ error: 'Failed to fetch families.' });
+    }
+  }
+);
+
+// Admin / Pastor / Elder: get single family details
+router.get(
+  '/families/:id',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      if (Number.isNaN(id)) { res.status(400).json({ error: 'Invalid family ID' }); return; }
+      const family = await prisma.family.findUnique({
+        where: { id },
+        include: {
+          members: {
+            select: {
+              id: true,
+              memberCode: true,
+              fullName: true,
+              profilePhoto: true,
+              gender: true,
+              relationship: true,
+              status: true,
+            },
+            orderBy: { fullName: 'asc' },
+          },
+        },
+      });
+      if (!family) { res.status(404).json({ error: 'Family not found' }); return; }
+      res.json(family);
+    } catch (err) {
+      console.error('get family detail error:', err);
+      res.status(500).json({ error: 'Failed to load family details.' });
+    }
+  }
+);
+
+// Admin: update family details
+router.put(
+  '/families/:id',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const { familyName, headName, address, village } = req.body as {
+        familyName?: string;
+        headName?: string;
+        address?: string;
+        village?: string;
+      };
+      const updated = await prisma.family.update({
+        where: { id },
+        data: {
+          ...(familyName ? { familyName: familyName.trim() } : {}),
+          ...(headName !== undefined ? { headName: headName.trim() || null } : {}),
+          ...(address !== undefined ? { address: address.trim() || null } : {}),
+          ...(village !== undefined ? { village: village.trim() || null } : {}),
+        },
+      });
+      res.json(updated);
+    } catch (err) {
+      console.error('update family error:', err);
+      res.status(500).json({ error: 'Failed to update family.' });
+    }
+  }
+);
+
+// Admin: add existing member to family with relationship
+router.post(
+  '/families/:id/members',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const familyId = Number(req.params.id);
+      const { memberId, relationship = 'Member' } = req.body as { memberId?: number; relationship?: string };
+      if (!memberId) { res.status(400).json({ error: 'memberId is required' }); return; }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const m = await tx.member.update({
+          where: { id: Number(memberId) },
+          data: { familyId, relationship },
+        });
+        if (relationship === 'Head') {
+          await tx.family.update({
+            where: { id: familyId },
+            data: { headName: m.fullName },
+          });
+        }
+        return m;
+      });
+
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'ADD_FAMILY_MEMBER',
+        entity: 'Family',
+        entityId: String(familyId),
+        details: `Member ${memberId} -> ${relationship}`,
+        ipAddress: req.ip,
+      });
+      res.json(updated);
+    } catch (err) {
+      console.error('add family member error:', err);
+      res.status(500).json({ error: 'Failed to add member to family.' });
+    }
+  }
+);
+
+// Admin: remove member from family (does not delete member)
+router.delete(
+  '/families/:id/members/:memberId',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const familyId = Number(req.params.id);
+      const memberId = Number(req.params.memberId);
+      const updated = await prisma.member.update({
+        where: { id: memberId },
+        data: { familyId: null, relationship: null },
+      });
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'REMOVE_FAMILY_MEMBER',
+        entity: 'Family',
+        entityId: String(familyId),
+        details: `Removed member ${memberId}`,
+        ipAddress: req.ip,
+      });
+      res.json(updated);
+    } catch (err) {
+      console.error('remove family member error:', err);
+      res.status(500).json({ error: 'Failed to remove member from family.' });
+    }
+  }
+);
+
+// Admin: create a family
+router.post(
+  '/families',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const { familyCode, familyName, headName, address, village } = req.body as {
+        familyCode?: string;
+        familyName?: string;
+        headName?: string;
+        address?: string;
+        village?: string;
+      };
+      if (!familyName?.trim()) {
+        res.status(400).json({ error: 'Family name is required.' });
+        return;
+      }
+      const code = familyCode?.trim() || `FAM-${Date.now().toString().slice(-6)}`;
+      const family = await prisma.family.create({
+        data: {
+          familyCode: code,
+          familyName: familyName.trim(),
+          headName: headName?.trim() || null,
+          address: address?.trim() || null,
+          village: village?.trim() || null,
+        },
+      });
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'CREATE_FAMILY',
+        entity: 'Family',
+        entityId: String(family.id),
+        ipAddress: req.ip,
+      });
+      res.status(201).json(family);
+    } catch (err) {
+      console.error('create family error:', err);
+      res.status(500).json({ error: 'Failed to create family.' });
+    }
+  }
+);
+
+// Admin: update member status (soft deactivate / restore / transfer)
+router.patch(
+  '/:id/status',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const { status } = req.body as { status?: 'ACTIVE' | 'INACTIVE' | 'TRANSFERRED' | 'DECEASED' };
+      if (!status || !['ACTIVE', 'INACTIVE', 'TRANSFERRED', 'DECEASED'].includes(status)) {
+        res.status(400).json({ error: 'Valid membership status is required.' });
+        return;
+      }
+      const updated = await prisma.member.update({ where: { id }, data: { status } });
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'UPDATE_MEMBER_STATUS',
+        entity: 'Member',
+        entityId: String(id),
+        details: `Status -> ${status}`,
+        ipAddress: req.ip,
+      });
+      res.json(updated);
+    } catch (err) {
+      console.error('update member status error:', err);
+      res.status(500).json({ error: 'Failed to update member status.' });
+    }
+  }
+);
+
+// Admin: list & search members with combined filters
+router.get(
+  '/',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (req: Request, res: Response) => {
+    try {
+      const { search, status, village, gender, familyId, ageGroup } = req.query as Record<string, string>;
       const where: Record<string, unknown> = {};
       if (status) where.status = status;
       if (village) where.village = village;
+      if (gender) where.gender = gender;
       if (familyId) where.familyId = Number(familyId);
       if (search) {
         where.OR = [
           { fullName: { contains: search } },
           { memberCode: { contains: search } },
           { phone: { contains: search } },
+          { email: { contains: search } },
         ];
       }
 
@@ -31,10 +511,301 @@ router.get(
         include: { family: true, ministry: true },
         orderBy: { fullName: 'asc' },
       });
-      res.json(members);
+
+      const now = new Date();
+      const filtered = ageGroup
+        ? members.filter((m) => {
+            if (!m.dateOfBirth) return false;
+            let age = now.getUTCFullYear() - m.dateOfBirth.getUTCFullYear();
+            const md = now.getUTCMonth() - m.dateOfBirth.getUTCMonth();
+            if (md < 0 || (md === 0 && now.getUTCDate() < m.dateOfBirth.getUTCDate())) age--;
+            if (ageGroup === 'CHILDREN') return age <= 12;
+            if (ageGroup === 'YOUTH') return age >= 13 && age <= 35;
+            if (ageGroup === 'ADULTS') return age >= 36 && age <= 59;
+            if (ageGroup === 'SENIORS') return age >= 60;
+            return true;
+          })
+        : members;
+
+      res.json(filtered);
     } catch (err) {
       console.error('get members error:', err);
       res.status(500).json({ error: 'Failed to fetch members' });
+    }
+  }
+);
+
+// Admin: download official Excel import template
+router.get(
+  '/import/template',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  (_req: Request, res: Response) => {
+    const sample = [
+      {
+        'Member Code': 'CSIM-1001',
+        'Full Name': 'John Samuel',
+        Gender: 'MALE',
+        'Date of Birth': '1985-05-14',
+        Phone: '+919876543210',
+        Email: 'john.samuel@example.com',
+        'Family Code': 'FAM-001',
+        'Family Name': 'Samuel Family',
+        Locality: 'East Street',
+        Village: 'Mudalur',
+        Address: '12 East Street, Mudalur',
+        Status: 'ACTIVE',
+      },
+    ];
+    const ws = XLSX.utils.json_to_sheet(sample);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Members Template');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    res.setHeader('Content-Disposition', 'attachment; filename="mudalur-members-import-template.xlsx"');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(buf);
+  }
+);
+
+// Admin: download official CSV import template
+router.get(
+  '/import/template-csv',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  (_req: Request, res: Response) => {
+    const csv = [
+      'Member Code,Full Name,Gender,Date of Birth,Phone,Email,Family Code,Family Name,Locality,Village,Address,Status',
+      'CSIM-1001,John Samuel,MALE,1985-05-14,+919876543210,john.samuel@example.com,FAM-001,Samuel Family,East Street,Mudalur,"12 East Street, Mudalur",ACTIVE',
+    ].join('\n');
+    res.setHeader('Content-Disposition', 'attachment; filename="mudalur-members-import-template.csv"');
+    res.setHeader('Content-Type', 'text/csv');
+    res.send(csv);
+  }
+);
+
+// Admin: preview & validate Excel/CSV upload
+router.post(
+  '/import/preview',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  upload.single('file'),
+  async (req: Request, res: Response) => {
+    try {
+      if (!req.file) {
+        res.status(400).json({ error: 'Please upload an Excel (.xlsx) or CSV (.csv) file.' });
+        return;
+      }
+      const wb = XLSX.read(req.file.buffer, { type: 'buffer' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+
+      const existing = await prisma.member.findMany({
+        select: { memberCode: true, phone: true, email: true },
+      });
+      const existingCodes = new Set(existing.map((m) => m.memberCode.toLowerCase()));
+      const existingPhones = new Set(existing.map((m) => m.phone));
+      const existingEmails = new Set(existing.filter((m) => m.email).map((m) => m.email!.toLowerCase()));
+
+      const validRows: Record<string, unknown>[] = [];
+      const duplicateRows: { rowNumber: number; identifier: string; message: string }[] = [];
+      const invalidRows: { rowNumber: number; identifier: string; message: string }[] = [];
+
+      rawRows.forEach((row, idx) => {
+        const rowNumber = idx + 2;
+        const fullName = String(row['Full Name'] || row['fullName'] || '').trim();
+        const phone = String(row['Phone'] || row['phone'] || '').trim();
+        const email = String(row['Email'] || row['email'] || '').trim().toLowerCase();
+        const memberCode = String(row['Member Code'] || row['memberCode'] || '').trim() || `CSIM-${Date.now().toString().slice(-5)}-${idx + 1}`;
+
+        if (!fullName || !phone) {
+          invalidRows.push({
+            rowNumber,
+            identifier: fullName || phone || `Row ${rowNumber}`,
+            message: 'Full Name and Phone are required.',
+          });
+          return;
+        }
+
+        if (
+          existingCodes.has(memberCode.toLowerCase()) ||
+          existingPhones.has(phone) ||
+          (email && existingEmails.has(email))
+        ) {
+          duplicateRows.push({
+            rowNumber,
+            identifier: email || phone || memberCode,
+            message: 'Duplicate member (code, phone, or email already exists).',
+          });
+          return;
+        }
+
+        existingCodes.add(memberCode.toLowerCase());
+        existingPhones.add(phone);
+        if (email) existingEmails.add(email);
+
+        validRows.push({
+          rowNumber,
+          memberCode,
+          fullName,
+          phone,
+          email: email || null,
+          gender: String(row['Gender'] || row['gender'] || '').toUpperCase() || null,
+          dateOfBirth: String(row['Date of Birth'] || row['dateOfBirth'] || '').trim() || null,
+          familyCode: String(row['Family Code'] || row['familyCode'] || '').trim() || null,
+          familyName: String(row['Family Name'] || row['familyName'] || '').trim() || null,
+          locality: String(row['Locality'] || row['locality'] || '').trim() || null,
+          village: String(row['Village'] || row['village'] || '').trim() || null,
+          address: String(row['Address'] || row['address'] || '').trim() || null,
+        });
+      });
+
+      res.json({
+        fileName: req.file.originalname,
+        totalRows: rawRows.length,
+        validRows,
+        duplicateRows,
+        invalidRows,
+      });
+    } catch (err) {
+      console.error('import/preview error:', err);
+      res.status(500).json({ error: 'Failed to parse uploaded file.' });
+    }
+  }
+);
+
+// Admin: confirm & execute transactional bulk import
+router.post(
+  '/import/confirm',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const { fileName, validRows = [], duplicateRows = [], invalidRows = [] } = req.body as {
+        fileName?: string;
+        validRows?: Array<{
+          rowNumber: number;
+          memberCode: string;
+          fullName: string;
+          phone: string;
+          email?: string | null;
+          gender?: 'MALE' | 'FEMALE' | 'OTHER' | null;
+          dateOfBirth?: string | null;
+          familyCode?: string | null;
+          familyName?: string | null;
+          locality?: string | null;
+          village?: string | null;
+          address?: string | null;
+        }>;
+        duplicateRows?: Array<{ rowNumber: number; identifier: string; message: string }>;
+        invalidRows?: Array<{ rowNumber: number; identifier: string; message: string }>;
+      };
+
+      let importedCount = 0;
+      const failedRows: Array<{ rowNumber: number; identifier: string; message: string }> = [];
+
+      await prisma.$transaction(async (tx) => {
+        for (const r of validRows) {
+          try {
+            let familyId: number | null = null;
+            if (r.familyCode) {
+              const fam = await tx.family.upsert({
+                where: { familyCode: r.familyCode },
+                update: {},
+                create: {
+                  familyCode: r.familyCode,
+                  familyName: r.familyName || `${r.fullName} Family`,
+                  village: r.village || null,
+                  address: r.address || null,
+                },
+              });
+              familyId = fam.id;
+            }
+
+            await tx.member.create({
+              data: {
+                memberCode: r.memberCode,
+                fullName: r.fullName,
+                phone: r.phone,
+                email: r.email || null,
+                gender: r.gender === 'MALE' || r.gender === 'FEMALE' || r.gender === 'OTHER' ? r.gender : null,
+                dateOfBirth: r.dateOfBirth ? new Date(r.dateOfBirth) : null,
+                familyId,
+                locality: r.locality || null,
+                village: r.village || null,
+                address: r.address || null,
+                status: 'ACTIVE',
+              },
+            });
+            importedCount++;
+          } catch (e) {
+            failedRows.push({
+              rowNumber: r.rowNumber,
+              identifier: r.email || r.phone || r.memberCode,
+              message: e instanceof Error ? e.message : 'Insert failed',
+            });
+          }
+        }
+
+        const allErrors = [
+          ...duplicateRows.map((d) => ({ ...d, errorType: 'DUPLICATE' })),
+          ...invalidRows.map((i) => ({ ...i, errorType: 'INVALID' })),
+          ...failedRows.map((f) => ({ ...f, errorType: 'FAILED' })),
+        ];
+
+        await tx.importHistory.create({
+          data: {
+            fileName: fileName || 'bulk-import.xlsx',
+            uploadedBy: req.user?.fullName || 'Admin',
+            totalRows: validRows.length + duplicateRows.length + invalidRows.length,
+            importedCount,
+            duplicateCount: duplicateRows.length,
+            invalidCount: invalidRows.length,
+            failedCount: failedRows.length,
+            errors: {
+              create: allErrors.slice(0, 200),
+            },
+          },
+        });
+      });
+
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'BULK_IMPORT_MEMBERS',
+        entity: 'Member',
+        details: `Imported ${importedCount} members from ${fileName || 'file'}`,
+        ipAddress: req.ip,
+      });
+
+      res.json({
+        importedCount,
+        duplicateCount: duplicateRows.length,
+        invalidCount: invalidRows.length,
+        failedCount: failedRows.length,
+        failedRows,
+      });
+    } catch (err) {
+      console.error('import/confirm error:', err);
+      res.status(500).json({ error: 'Bulk import failed.' });
+    }
+  }
+);
+
+// Admin: get bulk import history
+router.get(
+  '/import/history',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (_req: Request, res: Response) => {
+    try {
+      const history = await prisma.importHistory.findMany({
+        include: { errors: true },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      });
+      res.json(history);
+    } catch (err) {
+      console.error('import/history error:', err);
+      res.status(500).json({ error: 'Failed to load import history.' });
     }
   }
 );
@@ -210,6 +981,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response) => {
       ? {
           fullName: body.fullName,
           gender: body.gender,
+          dateOfBirth: body.dateOfBirth ? new Date(body.dateOfBirth) : undefined,
           phone: body.phone,
           email: body.email,
           address: body.address,

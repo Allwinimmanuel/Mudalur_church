@@ -43,55 +43,54 @@ export default function HomePage() {
 
   return (
     <div>
-      {/* Hero Section: Full-Screen Professional Split Layout */}
-      <section className="relative min-h-[calc(100vh-4rem)] w-full bg-gradient-to-br from-[#071529] via-[#0B1F3A] to-[#112A4C] text-white grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-        <div className="lg:col-span-7 flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-14 z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-semibold uppercase tracking-widest w-fit mb-5">
-            Est. 1797 • Tirunelveli Diocese
-          </div>
-          <p className="text-xs sm:text-sm uppercase tracking-[0.28em] text-[#D4AF37] font-semibold mb-3">
-            Welcome to Our Church
-          </p>
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-serif font-bold tracking-tight leading-[1.12] mb-4">
-            C.S.I. ST. MICHAEL AND ALL ANGELS CHURCH
-          </h1>
-          <div className="flex items-center gap-3 mb-8">
-            <span className="h-[2px] w-10 bg-[#D4AF37]" />
-            <p className="text-xl sm:text-2xl font-serif text-[#F8F5EE] tracking-[0.25em]">
-              MUDALUR
+      {/* Hero Section: Full-Screen Church Photo Background */}
+      <section className="relative min-h-[calc(100vh-4rem)] w-full text-white flex items-center overflow-hidden bg-[#071529]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/mudalur-church-hero.jpg"
+          alt="C.S.I. St. Michael and All Angels Church, Mudalur"
+          className="absolute inset-0 w-full h-full object-cover object-[center_25%]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#071529]/85 via-[#0B1F3A]/55 to-[#071529]/30" />
+
+        <div className="relative z-10 max-w-7xl mx-auto w-full px-6 sm:px-12 lg:px-16 py-16">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-semibold uppercase tracking-widest w-fit mb-5">
+              Est. 1797 • Tirunelveli Diocese
+            </div>
+            <p className="text-xs sm:text-sm uppercase tracking-[0.28em] text-[#D4AF37] font-semibold mb-3">
+              Welcome to Our Church
             </p>
-          </div>
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-serif font-bold tracking-tight leading-[1.12] mb-4 drop-shadow-md">
+              C.S.I. ST. MICHAEL AND ALL ANGELS CHURCH
+            </h1>
+            <div className="flex items-center gap-3 mb-8">
+              <span className="h-[2px] w-10 bg-[#D4AF37]" />
+              <p className="text-xl sm:text-2xl font-serif text-[#F8F5EE] tracking-[0.25em]">
+                MUDALUR
+              </p>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-4">
-            <Link
-              href="/about"
-              className="bg-[#D4AF37] text-[#0B1F3A] px-6 py-3 rounded-md font-semibold hover:bg-[#e5c252] transition-all shadow-lg"
-            >
-              Explore Our Church
-            </Link>
-            <Link
-              href="/events"
-              className="bg-white/10 backdrop-blur border border-white/40 text-white px-6 py-3 rounded-md font-semibold hover:bg-white/20 transition-all"
-            >
-              Upcoming Events
-            </Link>
-            <Link
-              href="/login"
-              className="bg-[#0B1F3A] border border-[#D4AF37] text-[#D4AF37] px-6 py-3 rounded-md font-semibold hover:bg-[#132f57] transition-all"
-            >
-              Member Login
-            </Link>
-          </div>
-        </div>
-
-        <div className="lg:col-span-5 relative flex items-center justify-center p-6 lg:p-10">
-          <div className="relative rounded-2xl overflow-hidden shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)] border-2 border-[#D4AF37]/45 bg-[#071529]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={VERIFIED_MUDALUR_PHOTOS.HERO.imageUrl}
-              alt={VERIFIED_MUDALUR_PHOTOS.HERO.imageTitle}
-              className="block w-auto h-[62vh] lg:h-[78vh] object-contain"
-            />
+            <div className="flex flex-wrap items-center gap-4">
+              <Link
+                href="/about"
+                className="bg-[#D4AF37] text-[#0B1F3A] px-6 py-3 rounded-md font-semibold hover:bg-[#e5c252] transition-all shadow-lg"
+              >
+                Explore Our Church
+              </Link>
+              <Link
+                href="/events"
+                className="bg-white/10 backdrop-blur border border-white/40 text-white px-6 py-3 rounded-md font-semibold hover:bg-white/20 transition-all"
+              >
+                Upcoming Events
+              </Link>
+              <Link
+                href="/login"
+                className="bg-[#0B1F3A]/90 border border-[#D4AF37] text-[#D4AF37] px-6 py-3 rounded-md font-semibold hover:bg-[#132f57] transition-all"
+              >
+                Member Login
+              </Link>
+            </div>
           </div>
         </div>
       </section>

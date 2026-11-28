@@ -1,0 +1,547 @@
+import { Router, Request, Response } from 'express';
+import { prisma } from '../lib/prisma';
+import { requireAuth, requireRole } from '../middleware/auth';
+import { logActivity } from '../utils/audit';
+import { sendCelebrationEmail } from '../utils/emailOtp';
+
+const router = Router();
+
+function isLeapYear(y: number): boolean {
+  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+}
+
+function getOccurrenceInYear(date: Date, year: number): Date {
+  const m = date.getUTCMonth();
+  let d = date.getUTCDate();
+  if (m === 1 && d === 29 && !isLeapYear(year)) d = 28;
+  return new Date(Date.UTC(year, m, d));
+}
+
+function daysUntilNextOccurrence(date: Date, now: Date): number {
+  const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  let next = getOccurrenceInYear(date, now.getUTCFullYear());
+  if (next < todayUtc) {
+    next = getOccurrenceInYear(date, now.getUTCFullYear() + 1);
+  }
+  return Math.round((next.getTime() - todayUtc.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function calcAge(dob: Date, now: Date): number {
+  let age = now.getUTCFullYear() - dob.getUTCFullYear();
+  const mDiff = now.getUTCMonth() - dob.getUTCMonth();
+  if (mDiff < 0 || (mDiff === 0 && now.getUTCDate() < dob.getUTCDate())) age--;
+  return age;
+}
+
+// Public: today's consented birthday & anniversary wishes (names & photos only)
+router.get('/public-wishes', async (_req: Request, res: Response) => {
+  try {
+    const members = await prisma.member.findMany({
+      where: { status: 'ACTIVE' },
+      select: {
+        id: true,
+        fullName: true,
+        profilePhoto: true,
+        dateOfBirth: true,
+        weddingAnniversary: true,
+        showBirthdayPublic: true,
+        showAnniversaryPublic: true,
+      },
+    });
+    const now = new Date();
+    const birthdays = members
+      .filter((m) => m.showBirthdayPublic && m.dateOfBirth && daysUntilNextOccurrence(m.dateOfBirth, now) === 0)
+      .map((m) => ({ id: m.id, fullName: m.fullName, profilePhoto: m.profilePhoto }));
+    const anniversaries = members
+      .filter((m) => m.showAnniversaryPublic && m.weddingAnniversary && daysUntilNextOccurrence(m.weddingAnniversary, now) === 0)
+      .map((m) => ({ id: m.id, fullName: m.fullName, profilePhoto: m.profilePhoto }));
+
+    res.json({ birthdays, anniversaries });
+  } catch (err) {
+    console.error('public-wishes error:', err);
+    res.status(500).json({ error: 'Failed to load public wishes.' });
+  }
+});
+
+// Authenticated Member: consented church members' birthdays (no DOB/age/email/phone)
+router.get('/member-birthdays', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const monthParam = req.query.month !== undefined ? Number(req.query.month) : undefined;
+    const members = await prisma.member.findMany({
+      where: { status: 'ACTIVE', showBirthdayPublic: true, dateOfBirth: { not: null } },
+      select: {
+        id: true,
+        fullName: true,
+        profilePhoto: true,
+        dateOfBirth: true,
+      },
+    });
+
+    const now = new Date();
+    const mapped = members.map((m) => {
+      const dob = m.dateOfBirth!;
+      return {
+        id: m.id,
+        fullName: m.fullName,
+        profilePhoto: m.profilePhoto,
+        month: dob.getUTCMonth() + 1,
+        day: dob.getUTCDate(),
+        daysUntil: daysUntilNextOccurrence(dob, now),
+      };
+    });
+
+    const sorted = mapped.sort((a, b) => a.daysUntil - b.daysUntil);
+    const todaysBirthdays = sorted.filter((b) => b.daysUntil === 0);
+    const upcoming7 = sorted.filter((b) => b.daysUntil <= 7);
+    const upcoming30 = sorted.filter((b) => b.daysUntil <= 30);
+    const monthBirthdays =
+      monthParam !== undefined && !Number.isNaN(monthParam)
+        ? sorted.filter((b) => b.month === monthParam)
+        : sorted.filter((b) => b.month === now.getUTCMonth() + 1);
+
+    res.json({ todaysBirthdays, upcoming7, upcoming30, monthBirthdays });
+  } catch (err) {
+    console.error('member-birthdays error:', err);
+    res.status(500).json({ error: 'Failed to load member birthdays.' });
+  }
+});
+
+// Admin / Pastor / Elder: full celebrations calendar (Today, Tomorrow, 7d, 30d)
+router.get(
+  '/celebrations',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (req: Request, res: Response) => {
+    try {
+      const { locality, familyId, ageGroup } = req.query as Record<string, string>;
+      const where: Record<string, unknown> = { status: 'ACTIVE' };
+      if (locality) where.locality = locality;
+      if (familyId && !Number.isNaN(Number(familyId))) where.familyId = Number(familyId);
+
+      const members = await prisma.member.findMany({
+        where,
+        select: {
+          id: true,
+          memberCode: true,
+          fullName: true,
+          spouseName: true,
+          phone: true,
+          email: true,
+          profilePhoto: true,
+          dateOfBirth: true,
+          weddingAnniversary: true,
+          locality: true,
+          birthdayGreetingConsent: true,
+          anniversaryGreetingConsent: true,
+          family: { select: { id: true, familyName: true } },
+        },
+      });
+
+      const now = new Date();
+      const filtered = members.filter((m) => {
+        if (!ageGroup || ageGroup === 'ALL' || !m.dateOfBirth) return true;
+        const age = calcAge(m.dateOfBirth, now);
+        if (ageGroup === 'CHILDREN') return age < 18;
+        if (ageGroup === 'SENIORS') return age >= 60;
+        if (ageGroup === 'ADULTS') return age >= 18 && age < 60;
+        return true;
+      });
+
+      const birthdays = filtered
+        .filter((m) => m.dateOfBirth)
+        .map((m) => ({
+          ...m,
+          age: calcAge(m.dateOfBirth!, now),
+          daysUntil: daysUntilNextOccurrence(m.dateOfBirth!, now),
+        }))
+        .filter((m) => m.daysUntil <= 30)
+        .sort((a, b) => a.daysUntil - b.daysUntil);
+
+      const anniversaries = filtered
+        .filter((m) => m.weddingAnniversary)
+        .map((m) => ({
+          ...m,
+          daysUntil: daysUntilNextOccurrence(m.weddingAnniversary!, now),
+        }))
+        .filter((m) => m.daysUntil <= 30)
+        .sort((a, b) => a.daysUntil - b.daysUntil);
+
+      res.json({
+        todaysBirthdays: birthdays.filter((b) => b.daysUntil === 0),
+        tomorrowsBirthdays: birthdays.filter((b) => b.daysUntil === 1),
+        upcoming7Birthdays: birthdays.filter((b) => b.daysUntil <= 7),
+        upcoming30Birthdays: birthdays,
+        todaysAnniversaries: anniversaries.filter((a) => a.daysUntil === 0),
+        upcoming30Anniversaries: anniversaries,
+      });
+    } catch (err) {
+      console.error('pastoral/celebrations error:', err);
+      res.status(500).json({ error: 'Failed to load celebrations.' });
+    }
+  }
+);
+
+// Member self-service: submit own DOB / anniversary / privacy preferences
+router.patch('/me/celebrations', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const member = await prisma.member.findFirst({ where: { userId: req.user!.userId } });
+    if (!member) {
+      res.status(404).json({ error: 'Member profile not found.' });
+      return;
+    }
+
+    const b = req.body as {
+      dateOfBirth?: string;
+      weddingAnniversary?: string;
+      birthdayGreetingConsent?: boolean;
+      anniversaryGreetingConsent?: boolean;
+      showBirthdayPublic?: boolean;
+      showAnniversaryPublic?: boolean;
+    };
+
+    const data: Record<string, unknown> = {};
+    if (b.dateOfBirth) {
+      const d = new Date(b.dateOfBirth);
+      if (Number.isNaN(d.getTime())) { res.status(400).json({ error: 'Invalid dateOfBirth' }); return; }
+      data.pendingDob = d;
+      data.birthdayApprovalStatus = 'PENDING';
+    }
+    if (b.weddingAnniversary) {
+      const d = new Date(b.weddingAnniversary);
+      if (Number.isNaN(d.getTime())) { res.status(400).json({ error: 'Invalid weddingAnniversary' }); return; }
+      data.pendingAnniversary = d;
+      data.anniversaryApprovalStatus = 'PENDING';
+    }
+    if (b.birthdayGreetingConsent !== undefined) data.birthdayGreetingConsent = Boolean(b.birthdayGreetingConsent);
+    if (b.anniversaryGreetingConsent !== undefined) data.anniversaryGreetingConsent = Boolean(b.anniversaryGreetingConsent);
+    if (b.showBirthdayPublic !== undefined) data.showBirthdayPublic = Boolean(b.showBirthdayPublic);
+    if (b.showAnniversaryPublic !== undefined) data.showAnniversaryPublic = Boolean(b.showAnniversaryPublic);
+
+    const updated = await prisma.member.update({ where: { id: member.id }, data });
+    res.json({ message: 'Preferences saved. Date changes are pending admin approval.', member: updated });
+  } catch (err) {
+    console.error('me/celebrations error:', err);
+    res.status(500).json({ error: 'Failed to update celebration preferences.' });
+  }
+});
+
+// Admin: list pending birthday/anniversary updates
+router.get(
+  '/pending-updates',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (_req: Request, res: Response) => {
+    const pending = await prisma.member.findMany({
+      where: {
+        OR: [
+          { birthdayApprovalStatus: 'PENDING' },
+          { anniversaryApprovalStatus: 'PENDING' },
+        ],
+      },
+      select: {
+        id: true,
+        memberCode: true,
+        fullName: true,
+        dateOfBirth: true,
+        pendingDob: true,
+        birthdayApprovalStatus: true,
+        weddingAnniversary: true,
+        pendingAnniversary: true,
+        anniversaryApprovalStatus: true,
+      },
+    });
+    res.json(pending);
+  }
+);
+
+// Admin: approve or reject pending birthday/anniversary independently
+router.patch(
+  '/pending-updates/:memberId',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const memberId = Number(req.params.memberId);
+      const { type, action } = req.body as { type?: 'BIRTHDAY' | 'ANNIVERSARY'; action?: 'APPROVE' | 'REJECT' };
+      const member = await prisma.member.findUnique({ where: { id: memberId } });
+      if (!member) { res.status(404).json({ error: 'Member not found' }); return; }
+
+      const data: Record<string, unknown> = {};
+      if (type === 'BIRTHDAY') {
+        if (action === 'APPROVE' && member.pendingDob) {
+          data.dateOfBirth = member.pendingDob;
+          data.pendingDob = null;
+          data.birthdayApprovalStatus = 'APPROVED';
+        } else {
+          data.pendingDob = null;
+          data.birthdayApprovalStatus = 'REJECTED';
+        }
+      } else if (type === 'ANNIVERSARY') {
+        if (action === 'APPROVE' && member.pendingAnniversary) {
+          data.weddingAnniversary = member.pendingAnniversary;
+          data.pendingAnniversary = null;
+          data.anniversaryApprovalStatus = 'APPROVED';
+        } else {
+          data.pendingAnniversary = null;
+          data.anniversaryApprovalStatus = 'REJECTED';
+        }
+      }
+
+      const updated = await prisma.member.update({ where: { id: memberId }, data });
+      await logActivity({
+        userId: req.user?.userId,
+        action: `${action}_${type}_UPDATE`,
+        entity: 'Member',
+        entityId: String(memberId),
+        ipAddress: req.ip,
+      });
+      res.json(updated);
+    } catch (err) {
+      console.error('pending-updates PATCH error:', err);
+      res.status(500).json({ error: 'Failed to process pending update.' });
+    }
+  }
+);
+
+// Admin: send birthday or anniversary greeting (prevents duplicate SENT per year)
+router.post(
+  '/greetings/send',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const { memberId, occasionType, language = 'EN', message } = req.body as {
+        memberId?: number;
+        occasionType?: 'BIRTHDAY' | 'ANNIVERSARY';
+        language?: 'EN' | 'TA';
+        message?: string;
+      };
+      if (!memberId || !occasionType || !message?.trim()) {
+        res.status(400).json({ error: 'memberId, occasionType, and message are required.' });
+        return;
+      }
+
+      const member = await prisma.member.findUnique({ where: { id: Number(memberId) } });
+      if (!member) { res.status(404).json({ error: 'Member not found.' }); return; }
+
+      const year = new Date().getUTCFullYear();
+      const existing = await prisma.greetingLog.findUnique({
+        where: { memberId_occasionType_occasionYear: { memberId: member.id, occasionType, occasionYear: year } },
+      });
+      if (existing && existing.status === 'SENT') {
+        res.status(409).json({ error: `${occasionType} greeting already sent to this member in ${year}.` });
+        return;
+      }
+
+      const consented = occasionType === 'BIRTHDAY' ? member.birthdayGreetingConsent : member.anniversaryGreetingConsent;
+      const canEmail = Boolean(consented && member.email && process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL);
+      const subject =
+        occasionType === 'BIRTHDAY'
+          ? language === 'TA' ? 'பிறந்தநாள் வாழ்த்துக்கள் - CSI முதலூர் ஆலயம்' : 'Happy Birthday Wishes - CSI Mudalur Church'
+          : language === 'TA' ? 'திருமண நாள் வாழ்த்துக்கள் - CSI முதலூர் ஆலயம்' : 'Happy Wedding Anniversary - CSI Mudalur Church';
+
+      let status = 'SENT';
+      let errorMessage: string | null = null;
+      const channel = canEmail ? 'EMAIL' : 'IN_APP';
+
+      if (canEmail) {
+        try {
+          await sendCelebrationEmail(member.email!, subject, message.trim());
+        } catch (e) {
+          status = 'FAILED';
+          errorMessage = e instanceof Error ? e.message : 'Email delivery failed';
+        }
+      }
+
+      const log = await prisma.greetingLog.upsert({
+        where: { memberId_occasionType_occasionYear: { memberId: member.id, occasionType, occasionYear: year } },
+        update: { language, channel, status, message: message.trim(), errorMessage, sentAt: status === 'SENT' ? new Date() : null },
+        create: { memberId: member.id, occasionType, occasionYear: year, language, channel, status, message: message.trim(), errorMessage, sentAt: status === 'SENT' ? new Date() : null },
+      });
+
+      res.status(status === 'SENT' ? 200 : 502).json(log);
+    } catch (err) {
+      console.error('greetings/send error:', err);
+      res.status(500).json({ error: 'Failed to send greeting.' });
+    }
+  }
+);
+
+router.get(
+  '/greetings/history',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (_req: Request, res: Response) => {
+    const logs = await prisma.greetingLog.findMany({
+      include: { member: { select: { id: true, fullName: true, memberCode: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    res.json(logs);
+  }
+);
+
+// Admin / Pastor / Elder: upcoming birthdays & wedding anniversaries
+router.get(
+  '/birthdays',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (_req: Request, res: Response) => {
+    try {
+      const members = await prisma.member.findMany({
+        where: { status: 'ACTIVE' },
+        select: {
+          id: true,
+          memberCode: true,
+          fullName: true,
+          phone: true,
+          email: true,
+          dateOfBirth: true,
+          weddingAnniversary: true,
+          locality: true,
+          village: true,
+          family: { select: { id: true, familyName: true } },
+        },
+      });
+
+      const now = new Date();
+      const todayMonth = now.getMonth();
+      const todayDate = now.getDate();
+
+      const tomorrow = new Date(now);
+      tomorrow.setDate(now.getDate() + 1);
+
+      const todaysBirthdays = members.filter(
+        (m) => m.dateOfBirth && m.dateOfBirth.getMonth() === todayMonth && m.dateOfBirth.getDate() === todayDate
+      );
+      const tomorrowsBirthdays = members.filter(
+        (m) => m.dateOfBirth && m.dateOfBirth.getMonth() === tomorrow.getMonth() && m.dateOfBirth.getDate() === tomorrow.getDate()
+      );
+      const monthBirthdays = members.filter(
+        (m) => m.dateOfBirth && m.dateOfBirth.getMonth() === todayMonth
+      );
+      const monthAnniversaries = members.filter(
+        (m) => m.weddingAnniversary && m.weddingAnniversary.getMonth() === todayMonth
+      );
+
+      res.json({
+        todaysBirthdays,
+        tomorrowsBirthdays,
+        monthBirthdays,
+        monthAnniversaries,
+      });
+    } catch (err) {
+      console.error('pastoral/birthdays error:', err);
+      res.status(500).json({ error: 'Failed to load birthday and anniversary data.' });
+    }
+  }
+);
+
+// Admin / Pastor / Elder: list pastoral home visits
+router.get(
+  '/visits',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (req: Request, res: Response) => {
+    try {
+      const { status } = req.query as { status?: string };
+      const visits = await prisma.pastoralVisit.findMany({
+        where: status ? { status: status as 'PENDING' | 'SCHEDULED' | 'COMPLETED' | 'RESCHEDULED' } : {},
+        include: {
+          family: { select: { id: true, familyName: true, familyCode: true } },
+          member: { select: { id: true, fullName: true, memberCode: true, phone: true } },
+        },
+        orderBy: { visitDate: 'asc' },
+      });
+      res.json(visits);
+    } catch (err) {
+      console.error('pastoral/visits GET error:', err);
+      res.status(500).json({ error: 'Failed to load pastoral visits.' });
+    }
+  }
+);
+
+// Admin / Pastor / Elder: create pastoral home visit
+router.post(
+  '/visits',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (req: Request, res: Response) => {
+    try {
+      const { familyId, memberId, assignedTo, visitDate, visitTime, purpose, notes } = req.body as {
+        familyId?: number;
+        memberId?: number;
+        assignedTo?: string;
+        visitDate?: string;
+        visitTime?: string;
+        purpose?: string;
+        notes?: string;
+      };
+
+      if (!assignedTo?.trim() || !visitDate || !purpose?.trim()) {
+        res.status(400).json({ error: 'assignedTo, visitDate, and purpose are required.' });
+        return;
+      }
+
+      const visit = await prisma.pastoralVisit.create({
+        data: {
+          familyId: familyId ? Number(familyId) : null,
+          memberId: memberId ? Number(memberId) : null,
+          assignedTo: assignedTo.trim(),
+          visitDate: new Date(visitDate),
+          visitTime: visitTime?.trim() || null,
+          purpose: purpose.trim(),
+          notes: notes?.trim() || null,
+          status: 'SCHEDULED',
+        },
+      });
+
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'CREATE_PASTORAL_VISIT',
+        entity: 'PastoralVisit',
+        entityId: String(visit.id),
+        ipAddress: req.ip,
+      });
+
+      res.status(201).json(visit);
+    } catch (err) {
+      console.error('pastoral/visits POST error:', err);
+      res.status(500).json({ error: 'Failed to create pastoral visit.' });
+    }
+  }
+);
+
+// Admin / Pastor / Elder: update pastoral home visit status
+router.patch(
+  '/visits/:id',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const { status, notes } = req.body as {
+        status?: 'PENDING' | 'SCHEDULED' | 'COMPLETED' | 'RESCHEDULED';
+        notes?: string;
+      };
+
+      const visit = await prisma.pastoralVisit.update({
+        where: { id },
+        data: {
+          ...(status ? { status } : {}),
+          ...(notes !== undefined ? { notes } : {}),
+          ...(status === 'COMPLETED'
+            ? { completedBy: req.user?.fullName || 'Pastor/Admin', completedAt: new Date() }
+            : {}),
+        },
+      });
+
+      res.json(visit);
+    } catch (err) {
+      console.error('pastoral/visits PATCH error:', err);
+      res.status(500).json({ error: 'Failed to update pastoral visit.' });
+    }
+  }
+);
+
+export default router;

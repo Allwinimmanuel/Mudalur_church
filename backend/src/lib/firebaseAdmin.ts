@@ -13,7 +13,10 @@ export function getFirebaseAdminApp(): App | null {
   const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
 
   if (projectId && clientEmail && privateKey) {
-    adminApp = initializeApp({ credential: cert({ projectId, clientEmail, privateKey }) });
+    adminApp = initializeApp({
+      credential: cert({ projectId, clientEmail, privateKey }),
+      projectId,
+    });
     console.log('[Firebase Admin] Initialized with service account');
   } else {
     console.warn('[Firebase Admin] Credentials not configured — Firebase ID token verification disabled (dev mode)');
