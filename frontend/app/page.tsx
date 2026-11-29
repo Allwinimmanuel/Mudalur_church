@@ -44,49 +44,49 @@ export default function HomePage() {
   return (
     <div>
       {/* Hero Section: Full-Screen Church Photo Background */}
-      <section className="relative min-h-[calc(100vh-4rem)] w-full text-white flex items-center overflow-hidden bg-[#071529]">
+      <section className="relative min-h-[540px] sm:min-h-[calc(100vh-4rem)] w-full text-white flex items-center overflow-hidden bg-[#071529]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/images/mudalur-church-hero.jpg"
           alt="C.S.I. St. Michael and All Angels Church, Mudalur"
           className="absolute inset-0 w-full h-full object-cover object-[center_25%]"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#071529]/85 via-[#0B1F3A]/55 to-[#071529]/30" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#071529]/90 via-[#0B1F3A]/65 to-[#071529]/35" />
 
-        <div className="relative z-10 max-w-7xl mx-auto w-full px-6 sm:px-12 lg:px-16 py-16">
+        <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-12 lg:px-16 py-12 sm:py-16">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-semibold uppercase tracking-widest w-fit mb-5">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-[11px] sm:text-xs font-semibold uppercase tracking-widest w-fit mb-4 sm:mb-5">
               Est. 1797 • Tirunelveli Diocese
             </div>
-            <p className="text-xs sm:text-sm uppercase tracking-[0.28em] text-[#D4AF37] font-semibold mb-3">
+            <p className="text-xs sm:text-sm uppercase tracking-[0.2em] sm:tracking-[0.28em] text-[#D4AF37] font-semibold mb-2 sm:mb-3">
               Welcome to Our Church
             </p>
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-serif font-bold tracking-tight leading-[1.12] mb-4 drop-shadow-md">
+            <h1 className="text-2xl sm:text-5xl lg:text-6xl font-serif font-bold tracking-tight leading-[1.15] mb-3 sm:mb-4 drop-shadow-md">
               C.S.I. ST. MICHAEL AND ALL ANGELS CHURCH
             </h1>
-            <div className="flex items-center gap-3 mb-8">
-              <span className="h-[2px] w-10 bg-[#D4AF37]" />
-              <p className="text-xl sm:text-2xl font-serif text-[#F8F5EE] tracking-[0.25em]">
+            <div className="flex items-center gap-3 mb-6 sm:mb-8">
+              <span className="h-[2px] w-8 sm:w-10 bg-[#D4AF37]" />
+              <p className="text-lg sm:text-2xl font-serif text-[#F8F5EE] tracking-[0.2em] sm:tracking-[0.25em]">
                 MUDALUR
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4">
               <Link
                 href="/about"
-                className="bg-[#D4AF37] text-[#0B1F3A] px-6 py-3 rounded-md font-semibold hover:bg-[#e5c252] transition-all shadow-lg"
+                className="min-h-[44px] flex items-center justify-center bg-[#D4AF37] text-[#0B1F3A] px-6 py-3 rounded-lg font-semibold hover:bg-[#e5c252] transition-all shadow-lg text-sm sm:text-base"
               >
                 Explore Our Church
               </Link>
               <Link
                 href="/events"
-                className="bg-white/10 backdrop-blur border border-white/40 text-white px-6 py-3 rounded-md font-semibold hover:bg-white/20 transition-all"
+                className="min-h-[44px] flex items-center justify-center bg-white/10 backdrop-blur border border-white/40 text-white px-6 py-3 rounded-lg font-semibold hover:bg-white/20 transition-all text-sm sm:text-base"
               >
                 Upcoming Events
               </Link>
               <Link
                 href="/login"
-                className="bg-[#0B1F3A]/90 border border-[#D4AF37] text-[#D4AF37] px-6 py-3 rounded-md font-semibold hover:bg-[#132f57] transition-all"
+                className="min-h-[44px] flex items-center justify-center bg-[#0B1F3A]/90 border border-[#D4AF37] text-[#D4AF37] px-6 py-3 rounded-lg font-semibold hover:bg-[#132f57] transition-all text-sm sm:text-base"
               >
                 Member Login
               </Link>
@@ -96,7 +96,7 @@ export default function HomePage() {
       </section>
 
       {/* About Preview */}
-      <section className="py-16 bg-[#F8F5EE]">
+      <section className="py-12 sm:py-16 bg-[#F8F5EE]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
           <div>
             <span className="text-xs uppercase tracking-widest text-[#B8860B] font-semibold">
@@ -140,13 +140,24 @@ export default function HomePage() {
               Weekly Worship Schedule
             </h3>
             {schedules.length === 0 ? (
-              <p className="text-sm text-[#0B1F3A]/70">
-                Worship timings are managed by the church office. Visit the{' '}
-                <Link href="/worship" className="underline font-medium">
-                  Worship Services
-                </Link>{' '}
-                page for updates.
-              </p>
+              <ul className="space-y-2.5 text-sm text-[#0B1F3A]">
+                <li className="flex items-center justify-between border-b border-[#D4AF37]/20 pb-2">
+                  <span className="font-medium">Daily Morning Prayer</span>
+                  <span className="text-xs font-semibold text-[#B8860B]">5:15 AM</span>
+                </li>
+                <li className="flex items-center justify-between border-b border-[#D4AF37]/20 pb-2">
+                  <span className="font-medium">Daily Night Prayer</span>
+                  <span className="text-xs font-semibold text-[#B8860B]">7:00 PM</span>
+                </li>
+                <li className="flex items-center justify-between border-b border-[#D4AF37]/20 pb-2">
+                  <span className="font-medium">Sunday Worship</span>
+                  <span className="text-xs font-semibold text-[#B8860B]">10:30 AM</span>
+                </li>
+                <li className="flex items-center justify-between">
+                  <span className="font-medium">Holy Communion</span>
+                  <span className="text-xs font-semibold text-[#B8860B]">1st &amp; 3rd Sundays</span>
+                </li>
+              </ul>
             ) : (
               <div className="space-y-4">
                 {schedules.slice(0, 5).map((s) => (

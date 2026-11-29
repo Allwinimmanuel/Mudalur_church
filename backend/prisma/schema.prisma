@@ -246,9 +246,12 @@ model Song {
   language      String         @db.VarChar(50)
   categoryId    Int            @map("category_id")
   category      SongCategory   @relation(fields: [categoryId], references: [id])
-  lyrics        String         @db.LongText
-  audioUrl      String?        @map("audio_url") @db.VarChar(500)
-  uploadedDate  DateTime       @default(now()) @map("uploaded_date")
+  lyrics          String         @db.LongText
+  audioUrl        String?        @map("audio_url") @db.VarChar(500)
+  pdfUrl          String?        @map("pdf_url") @db.VarChar(500)
+  copyrightNotice String?        @map("copyright_notice") @db.VarChar(255)
+  isPublished     Boolean        @default(true) @map("is_published")
+  uploadedDate    DateTime       @default(now()) @map("uploaded_date")
   playlistSongs PlaylistSong[]
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
@@ -348,10 +351,11 @@ model EventRegistration {
   event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   memberId  Int?     @map("member_id")
   member    Member?  @relation(fields: [memberId], references: [id], onDelete: SetNull)
-  guestName String?  @map("guest_name") @db.VarChar(150)
-  phone     String   @db.VarChar(20)
-  notes     String?  @db.Text
-  createdAt DateTime @default(now()) @map("created_at")
+  guestName        String?  @map("guest_name") @db.VarChar(150)
+  phone            String   @db.VarChar(20)
+  notes            String?  @db.Text
+  attendanceStatus String   @default("REGISTERED") @map("attendance_status") @db.VarChar(20)
+  createdAt        DateTime @default(now()) @map("created_at")
 
   @@index([eventId])
   @@map("event_registrations")

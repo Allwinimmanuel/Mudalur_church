@@ -94,7 +94,16 @@ export async function sendOtpEmail(toEmail: string, otp: string): Promise<void> 
   console.log(`[EmailOTP] Accepted by Brevo: messageId=${data.messageId || 'ok'}`);
 }
 
-export async function sendCelebrationEmail(toEmail: string, subject: string, message: string): Promise<void> {
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export async function sendCelebrationEmail(toEmail: string, subject: string, message: string, posterUrl?: string): Promise<void> {
   const apiKey = process.env.BREVO_API_KEY;
   const senderEmail = process.env.BREVO_SENDER_EMAIL;
   const senderName = process.env.BREVO_SENDER_NAME || 'CSI Mudalur Church';
@@ -103,16 +112,23 @@ export async function sendCelebrationEmail(toEmail: string, subject: string, mes
     throw new Error('BREVO_API_KEY and BREVO_SENDER_EMAIL are not configured.');
   }
 
+  const safeSubject = escapeHtml(subject);
+  const safeMessage = escapeHtml(message);
+  const safePoster = posterUrl && /^https?:\/\//i.test(posterUrl.trim())
+    ? `<img src="${escapeHtml(posterUrl.trim())}" alt="${safeSubject}" style="width: 100%; max-height: 280px; object-fit: cover; border-radius: 8px; margin-bottom: 16px;" />`
+    : '';
+
   const htmlContent = `
     <div style="font-family: Georgia, serif; max-width: 520px; margin: 0 auto; border: 1px solid #D4AF37; border-radius: 12px; overflow: hidden; background-color: #ffffff;">
       <div style="background-color: #0B1F3A; padding: 24px; text-align: center;">
         <p style="color: #D4AF37; font-size: 11px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; margin: 0 0 6px 0;">
           CSI St. Michael and All Angels Church, Mudalur
         </p>
-        <h1 style="color: #ffffff; font-size: 20px; margin: 0;">${subject}</h1>
+        <h1 style="color: #ffffff; font-size: 20px; margin: 0;">${safeSubject}</h1>
       </div>
       <div style="padding: 28px; color: #0B1F3A; font-family: Arial, sans-serif; font-size: 15px; line-height: 1.7;">
-        <p style="margin: 0 0 16px 0; white-space: pre-line;">${message}</p>
+        ${safePoster}
+        <p style="margin: 0 0 16px 0; white-space: pre-line;">${safeMessage}</p>
         <p style="margin: 0; font-size: 12px; color: #64748B;">With prayers and blessings,<br/>C.S.I. St. Michael and All Angels Church, Mudalur</p>
       </div>
     </div>
@@ -129,6 +145,7 @@ export async function sendCelebrationEmail(toEmail: string, subject: string, mes
       sender: { name: senderName, email: senderEmail },
       to: [{ email: toEmail }],
       subject,
+      textContent: message,
       htmlContent,
     }),
   });

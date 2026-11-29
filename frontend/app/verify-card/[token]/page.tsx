@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle2, XCircle, ShieldCheck } from 'lucide-react';
@@ -16,7 +16,7 @@ interface VerifyResult {
   issuedAt?: string;
 }
 
-export default function VerifyCardPage() {
+function VerifyCardContent() {
   const params = useParams<{ token: string }>();
   const [result, setResult] = useState<VerifyResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -78,5 +78,19 @@ export default function VerifyCardPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function VerifyCardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[75vh] bg-[#F8F5EE] flex items-center justify-center px-4 py-12 text-sm text-[#0B1F3A]/70">
+          Verifying membership card...
+        </div>
+      }
+    >
+      <VerifyCardContent />
+    </Suspense>
   );
 }

@@ -17,11 +17,17 @@ function getOccurrenceInYear(date: Date, year: number): Date {
   return new Date(Date.UTC(year, m, d));
 }
 
+function getKolkataDateParts(now: Date): { year: number; month: number; day: number } {
+  const ist = new Date(now.getTime() + 330 * 60 * 1000);
+  return { year: ist.getUTCFullYear(), month: ist.getUTCMonth(), day: ist.getUTCDate() };
+}
+
 function daysUntilNextOccurrence(date: Date, now: Date): number {
-  const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  let next = getOccurrenceInYear(date, now.getUTCFullYear());
+  const { year, month, day } = getKolkataDateParts(now);
+  const todayUtc = new Date(Date.UTC(year, month, day));
+  let next = getOccurrenceInYear(date, year);
   if (next < todayUtc) {
-    next = getOccurrenceInYear(date, now.getUTCFullYear() + 1);
+    next = getOccurrenceInYear(date, year + 1);
   }
   return Math.round((next.getTime() - todayUtc.getTime()) / (1000 * 60 * 60 * 24));
 }
@@ -182,6 +188,46 @@ router.get(
 );
 
 // Member self-service: submit own DOB / anniversary / privacy preferences
+// Authenticated Member: get own celebration dates, approval statuses & consent
+router.get('/me/celebrations', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const member = await prisma.member.findFirst({
+      where: { userId: req.user!.userId },
+      select: {
+        dateOfBirth: true,
+        pendingDob: true,
+        birthdayApprovalStatus: true,
+        weddingAnniversary: true,
+        pendingAnniversary: true,
+        anniversaryApprovalStatus: true,
+        showBirthdayPublic: true,
+        showAnniversaryPublic: true,
+      },
+    });
+    if (!member) {
+      res.status(404).json({ error: 'Member profile not found.' });
+      return;
+    }
+    const birthdayApprovalStatus =
+      !member.dateOfBirth && !member.pendingDob
+        ? 'NOT_PROVIDED'
+        : member.birthdayApprovalStatus;
+    const anniversaryApprovalStatus =
+      !member.weddingAnniversary && !member.pendingAnniversary
+        ? 'NOT_PROVIDED'
+        : member.anniversaryApprovalStatus;
+
+    res.json({
+      ...member,
+      birthdayApprovalStatus,
+      anniversaryApprovalStatus,
+    });
+  } catch (err) {
+    console.error('get me/celebrations error:', err);
+    res.status(500).json({ error: 'Failed to load celebration preferences.' });
+  }
+});
+
 router.patch('/me/celebrations', requireAuth, async (req: Request, res: Response) => {
   try {
     const member = await prisma.member.findFirst({ where: { userId: req.user!.userId } });
@@ -203,14 +249,20 @@ router.patch('/me/celebrations', requireAuth, async (req: Request, res: Response
     if (b.dateOfBirth) {
       const d = new Date(b.dateOfBirth);
       if (Number.isNaN(d.getTime())) { res.status(400).json({ error: 'Invalid dateOfBirth' }); return; }
-      data.pendingDob = d;
-      data.birthdayApprovalStatus = 'PENDING';
+      const existingDobIso = member.dateOfBirth ? member.dateOfBirth.toISOString().slice(0, 10) : null;
+      if (d.toISOString().slice(0, 10) !== existingDobIso) {
+        data.pendingDob = d;
+        data.birthdayApprovalStatus = 'PENDING';
+      }
     }
     if (b.weddingAnniversary) {
       const d = new Date(b.weddingAnniversary);
       if (Number.isNaN(d.getTime())) { res.status(400).json({ error: 'Invalid weddingAnniversary' }); return; }
-      data.pendingAnniversary = d;
-      data.anniversaryApprovalStatus = 'PENDING';
+      const existingAnnivIso = member.weddingAnniversary ? member.weddingAnniversary.toISOString().slice(0, 10) : null;
+      if (d.toISOString().slice(0, 10) !== existingAnnivIso) {
+        data.pendingAnniversary = d;
+        data.anniversaryApprovalStatus = 'PENDING';
+      }
     }
     if (b.birthdayGreetingConsent !== undefined) data.birthdayGreetingConsent = Boolean(b.birthdayGreetingConsent);
     if (b.anniversaryGreetingConsent !== undefined) data.anniversaryGreetingConsent = Boolean(b.anniversaryGreetingConsent);
@@ -378,6 +430,211 @@ router.get(
       take: 50,
     });
     res.json(logs);
+  }
+);
+
+// Admin: send bulk church greeting for special occasions (Christmas, Easter, etc.)
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@');
+  if (!domain) return '***';
+  const visible = local.slice(0, 2);
+  return `${visible}${'*'.repeat(Math.max(2, local.length - 2))}@${domain}`;
+}
+
+router.get(
+  '/greetings/bulk/preview',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const occasion = String(req.query.occasion || '').trim().toUpperCase().slice(0, 30);
+      if (!occasion) {
+        res.status(400).json({ error: 'Occasion is required.' });
+        return;
+      }
+
+      const year = new Date().getUTCFullYear();
+      const members = await prisma.member.findMany({
+        where: {
+          status: 'ACTIVE',
+          email: { not: null },
+          birthdayGreetingConsent: true,
+        },
+        select: {
+          id: true,
+          memberCode: true,
+          fullName: true,
+          email: true,
+          greetingLogs: {
+            where: { occasionType: occasion, occasionYear: year },
+            select: { status: true },
+          },
+        },
+        orderBy: { fullName: 'asc' },
+      });
+
+      const eligible = members
+        .filter((m) => {
+          if (!m.email || !m.email.includes('@')) return false;
+          const logStatus = m.greetingLogs[0]?.status;
+          return logStatus !== 'SENT' && logStatus !== 'SENDING';
+        })
+        .map((m) => ({
+          id: m.id,
+          memberCode: m.memberCode,
+          fullName: m.fullName,
+          maskedEmail: maskEmail(m.email!),
+        }));
+
+      res.json({ occasion, year, totalEligible: eligible.length, recipients: eligible });
+    } catch (err) {
+      console.error('greetings/bulk/preview error:', err);
+      res.status(500).json({ error: 'Failed to preview eligible recipients.' });
+    }
+  }
+);
+
+router.post(
+  '/greetings/bulk',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const { occasion, language = 'EN', message, confirm, recipientMemberIds, posterUrl } = req.body as {
+        occasion?: string;
+        language?: 'EN' | 'TA';
+        message?: string;
+        confirm?: boolean;
+        recipientMemberIds?: number[];
+        posterUrl?: string;
+      };
+      if (confirm !== true) {
+        res.status(400).json({ error: 'Explicit confirmation (confirm: true) is required before sending bulk greetings.' });
+        return;
+      }
+      if (!occasion?.trim() || !message?.trim()) {
+        res.status(400).json({ error: 'Occasion and message are required.' });
+        return;
+      }
+
+      if (recipientMemberIds !== undefined) {
+        if (
+          !Array.isArray(recipientMemberIds) ||
+          recipientMemberIds.length === 0 ||
+          !recipientMemberIds.every((id) => typeof id === 'number' && Number.isInteger(id) && id > 0)
+        ) {
+          res.status(400).json({ error: 'recipientMemberIds must be a non-empty array of positive integer IDs.' });
+          return;
+        }
+      }
+
+      const whereClause: Record<string, unknown> = {
+        status: 'ACTIVE',
+        email: { not: null },
+        birthdayGreetingConsent: true,
+      };
+      if (recipientMemberIds !== undefined) {
+        whereClause.id = { in: recipientMemberIds };
+      }
+
+      const members = await prisma.member.findMany({
+        where: whereClause,
+        select: { id: true, email: true },
+      });
+
+      const year = new Date().getUTCFullYear();
+      const occasionKey = occasion.trim().toUpperCase().slice(0, 30);
+      let sentCount = 0;
+      let failedCount = 0;
+      let skippedCount = 0;
+      const subject = `${occasion.trim()} Greetings - CSI St. Michael & All Angels Church, Mudalur`;
+      const brevoConfigured = Boolean(process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL);
+
+      for (const m of members) {
+        if (!m.email) continue;
+
+        let claimed = false;
+        try {
+          await prisma.greetingLog.create({
+            data: {
+              memberId: m.id,
+              occasionType: occasionKey,
+              occasionYear: year,
+              language,
+              channel: 'EMAIL',
+              status: 'SENDING',
+              message: message.trim(),
+              errorMessage: null,
+              sentAt: null,
+            },
+          });
+          claimed = true;
+        } catch (err: unknown) {
+          const code = (err as { code?: string })?.code;
+          if (code !== 'P2002') throw err;
+          const retryClaim = await prisma.greetingLog.updateMany({
+            where: {
+              memberId: m.id,
+              occasionType: occasionKey,
+              occasionYear: year,
+              status: 'FAILED',
+            },
+            data: {
+              status: 'SENDING',
+              language,
+              channel: 'EMAIL',
+              message: message.trim(),
+              errorMessage: null,
+              sentAt: null,
+            },
+          });
+          claimed = retryClaim.count === 1;
+        }
+
+        if (!claimed) {
+          skippedCount++;
+          continue;
+        }
+
+        let status = 'FAILED';
+        let errorMessage: string | null = brevoConfigured ? null : 'Brevo email service not configured';
+        if (brevoConfigured) {
+          try {
+            await sendCelebrationEmail(m.email, subject, message.trim(), posterUrl);
+            status = 'SENT';
+            sentCount++;
+          } catch (e) {
+            status = 'FAILED';
+            errorMessage = e instanceof Error ? e.message : 'Email delivery failed';
+            failedCount++;
+          }
+        } else {
+          failedCount++;
+        }
+
+        await prisma.greetingLog.update({
+          where: { memberId_occasionType_occasionYear: { memberId: m.id, occasionType: occasionKey, occasionYear: year } },
+          data: {
+            status,
+            errorMessage,
+            sentAt: status === 'SENT' ? new Date() : null,
+          },
+        });
+      }
+
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'BULK_CHURCH_GREETING',
+        entity: 'Greeting',
+        details: `${occasionKey} (${language}): sent=${sentCount}, failed=${failedCount}, skipped=${skippedCount}`,
+        ipAddress: req.ip,
+      });
+
+      res.json({ occasion: occasionKey, sentCount, failedCount, skippedCount });
+    } catch (err) {
+      console.error('greetings/bulk error:', err);
+      res.status(500).json({ error: 'Failed to send bulk greeting.' });
+    }
   }
 );
 

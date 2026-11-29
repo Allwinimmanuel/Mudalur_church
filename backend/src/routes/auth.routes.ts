@@ -57,49 +57,51 @@ async function findOrCreateUser(phone: string, fullName?: string, firebaseUid?: 
   return user;
 }
 
-// ─── Static Admin Login ─────────────────────────────────────────────────────
+// ─── Database-Backed Admin Login ────────────────────────────────────────────
 
 router.post('/admin/login', async (req: Request, res: Response) => {
   try {
+    const bcrypt = require('bcryptjs');
     const { username, password } = req.body as { username?: string; password?: string };
-    const expectedUser = process.env.ADMIN_USERNAME || 'admin';
-    const expectedPass = process.env.ADMIN_PASSWORD || 'Mudalur@2026';
+    const cleanUser = username?.trim() || '';
 
-    if (!username || !password || username.trim() !== expectedUser || password !== expectedPass) {
-      res.status(401).json({ error: 'Invalid admin username or password.' });
+    if (!cleanUser || !password) {
+      res.status(400).json({ error: 'Username and password are required.' });
       return;
     }
 
-    const adminRole = await prisma.userRole.upsert({
-      where: { name: 'SUPER_ADMIN' },
-      update: {},
-      create: { name: 'SUPER_ADMIN', description: 'Super Administrator' },
-    });
-
-    let adminUser = await prisma.user.findFirst({
-      where: { roleId: adminRole.id },
+    const adminUser = await prisma.user.findFirst({
+      where: {
+        OR: [{ phone: cleanUser }, { fullName: cleanUser }],
+      },
       include: { role: true, member: true },
     });
 
-    if (!adminUser) {
-      adminUser = await prisma.user.create({
-        data: {
-          phone: '+910000000000',
-          fullName: 'Church Administrator',
-          roleId: adminRole.id,
-          isVerified: true,
-          isActive: true,
-          lastLoginAt: new Date(),
-        },
-        include: { role: true, member: true },
-      });
-    } else {
-      adminUser = await prisma.user.update({
-        where: { id: adminUser.id },
-        data: { lastLoginAt: new Date() },
-        include: { role: true, member: true },
-      });
+    if (!adminUser || !adminUser.passwordHash) {
+      res.status(401).json({ error: 'Invalid admin credentials.' });
+      return;
     }
+
+    if (!['SUPER_ADMIN', 'CHURCH_ADMIN'].includes(adminUser.role.name)) {
+      res.status(403).json({ error: 'Insufficient permissions for admin login.' });
+      return;
+    }
+
+    if (!adminUser.isActive || !adminUser.isVerified) {
+      res.status(403).json({ error: 'Admin account is inactive or unverified.' });
+      return;
+    }
+
+    const validPassword = await bcrypt.compare(password, adminUser.passwordHash);
+    if (!validPassword) {
+      res.status(401).json({ error: 'Invalid admin credentials.' });
+      return;
+    }
+
+    await prisma.user.update({
+      where: { id: adminUser.id },
+      data: { lastLoginAt: new Date() },
+    });
 
     const token = signSessionToken({
       userId: adminUser.id,
@@ -110,7 +112,7 @@ router.post('/admin/login', async (req: Request, res: Response) => {
 
     await logActivity({
       userId: adminUser.id,
-      action: 'LOGIN_ADMIN_STATIC',
+      action: 'LOGIN_ADMIN',
       entity: 'User',
       entityId: adminUser.id,
       ipAddress: req.ip,

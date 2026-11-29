@@ -39,7 +39,10 @@ export default function MemberDashboard() {
   const [selfDob, setSelfDob] = useState('');
   const [selfAnniv, setSelfAnniv] = useState('');
   const [showBdayPub, setShowBdayPub] = useState(true);
+  const [bdayGreetingConsent, setBdayGreetingConsent] = useState(true);
   const [showAnnivPub, setShowAnnivPub] = useState(false);
+  const [bdayStatus, setBdayStatus] = useState<string | null>(null);
+  const [annivStatus, setAnnivStatus] = useState<string | null>(null);
   const [selfMsg, setSelfMsg] = useState('');
   const [prayerText, setPrayerText] = useState('');
   const [isPrivate, setIsPrivate] = useState(true);
@@ -54,6 +57,18 @@ export default function MemberDashboard() {
     api.get('/prayer-requests').then((r) => setPrayers(r.data)).catch(() => {});
     api.get('/pastoral/member-birthdays').then((r) => setBirthdayData(r.data)).catch(() => {});
     api.get('/members/me/card').then((r) => setCard(r.data)).catch(() => {});
+    api.get('/pastoral/me/celebrations').then((r) => {
+      const d = r.data;
+      if (d.dateOfBirth) setSelfDob(String(d.dateOfBirth).slice(0, 10));
+      else if (d.pendingDob) setSelfDob(String(d.pendingDob).slice(0, 10));
+      if (d.weddingAnniversary) setSelfAnniv(String(d.weddingAnniversary).slice(0, 10));
+      else if (d.pendingAnniversary) setSelfAnniv(String(d.pendingAnniversary).slice(0, 10));
+      if (typeof d.showBirthdayPublic === 'boolean') setShowBdayPub(d.showBirthdayPublic);
+      if (typeof d.birthdayGreetingConsent === 'boolean') setBdayGreetingConsent(d.birthdayGreetingConsent);
+      if (typeof d.showAnniversaryPublic === 'boolean') setShowAnnivPub(d.showAnniversaryPublic);
+      setBdayStatus(d.birthdayApprovalStatus ?? null);
+      setAnnivStatus(d.anniversaryApprovalStatus ?? null);
+    }).catch(() => {});
   }, [router]);
 
   const submitPrayer = async (e: React.FormEvent) => {
@@ -108,7 +123,7 @@ export default function MemberDashboard() {
                 value={prayerText}
                 onChange={(e) => setPrayerText(e.target.value)}
                 placeholder="Share your prayer request with the pastoral team..."
-                className="w-full p-3 rounded-lg border border-[#D4AF37]/40 text-sm"
+                className="w-full p-3 rounded-lg border border-[#D4AF37]/40 text-sm bg-white text-[#0B1F3A] placeholder:text-[#0B1F3A]/50"
               />
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2 text-xs text-[#0B1F3A]/80">
@@ -317,7 +332,20 @@ export default function MemberDashboard() {
 
             <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3 text-sm">
               <h2 className="text-lg font-serif font-bold text-[#0B1F3A]">My Birthday &amp; Anniversary</h2>
-              <p className="text-xs text-[#0B1F3A]/70">Date changes are submitted for Admin approval.</p>
+              {(bdayStatus || annivStatus) ? (
+                <div className="space-y-1 text-xs">
+                  {bdayStatus === 'NOT_PROVIDED' && <p className="text-[#0B1F3A]/60">Birthday: Not provided.</p>}
+                  {bdayStatus === 'APPROVED' && <p className="text-green-700 font-medium">Birthday: Approved by Admin.</p>}
+                  {bdayStatus === 'PENDING' && <p className="text-amber-700 font-medium">Birthday: Pending Admin approval.</p>}
+                  {bdayStatus === 'REJECTED' && <p className="text-red-700 font-medium">Birthday: Rejected by Admin. You may submit a corrected date.</p>}
+                  {annivStatus === 'NOT_PROVIDED' && <p className="text-[#0B1F3A]/60">Anniversary: Not provided.</p>}
+                  {annivStatus === 'APPROVED' && <p className="text-green-700 font-medium">Anniversary: Approved by Admin.</p>}
+                  {annivStatus === 'PENDING' && <p className="text-amber-700 font-medium">Anniversary: Pending Admin approval.</p>}
+                  {annivStatus === 'REJECTED' && <p className="text-red-700 font-medium">Anniversary: Rejected by Admin. You may submit a corrected date.</p>}
+                </div>
+              ) : (
+                <p className="text-xs text-[#0B1F3A]/70">Submit your dates below for Admin approval.</p>
+              )}
               {selfMsg && <div className="p-2 rounded bg-green-50 text-green-800 text-xs">{selfMsg}</div>}
               <form
                 onSubmit={async (e) => {
@@ -327,11 +355,15 @@ export default function MemberDashboard() {
                     ...(selfDob ? { dateOfBirth: selfDob } : {}),
                     ...(selfAnniv ? { weddingAnniversary: selfAnniv } : {}),
                     showBirthdayPublic: showBdayPub,
+                    birthdayGreetingConsent: bdayGreetingConsent,
                     showAnniversaryPublic: showAnnivPub,
                   });
                   setSelfMsg(res.data?.message || 'Preferences saved.');
+                  const updated = await api.get('/pastoral/me/celebrations');
+                  setBdayStatus(updated.data?.birthdayApprovalStatus ?? null);
+                  setAnnivStatus(updated.data?.anniversaryApprovalStatus ?? null);
                 }}
-                className="space-y-2.5 text-xs"
+                className="space-y-2.5 text-xs text-[#0B1F3A]"
               >
                 <div>
                   <label className="block font-semibold mb-1">Date of Birth</label>
@@ -342,6 +374,7 @@ export default function MemberDashboard() {
                   <input type="date" value={selfAnniv} onChange={(e) => setSelfAnniv(e.target.value)} className="w-full px-3 py-1.5 border rounded bg-white text-[#0B1F3A]" />
                 </div>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={showBdayPub} onChange={(e) => setShowBdayPub(e.target.checked)} /> Show my birthday publicly</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={bdayGreetingConsent} onChange={(e) => setBdayGreetingConsent(e.target.checked)} /> Receive birthday greeting emails</label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={showAnnivPub} onChange={(e) => setShowAnnivPub(e.target.checked)} /> Show my anniversary publicly</label>
                 <button type="submit" className="w-full bg-[#0B1F3A] text-white py-2 rounded-lg font-semibold">Save Preferences</button>
               </form>

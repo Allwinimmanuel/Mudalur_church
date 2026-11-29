@@ -31,7 +31,62 @@ interface Stats {
 export default function AdminDashboard() {
   const router = useRouter();
   const [stats, setStats] = useState<Stats | null>(null);
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'MEMBERS' | 'BULK IMPORT' | 'PASTORAL VISITS' | 'CELEBRATIONS' | 'EVENTS' | 'SONGS' | 'FESTIVALS' | 'ANNOUNCEMENTS'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'MEMBERS' | 'BULK IMPORT' | 'PASTORAL VISITS' | 'CELEBRATIONS' | 'EVENTS' | 'SONGS' | 'FESTIVALS' | 'YOUTUBE LIVE' | 'PRAYER POINTS' | 'ANNOUNCEMENTS'>('OVERVIEW');
+  const [liveConfig, setLiveConfig] = useState<any>({
+    channelName: 'Mudalur St Michaels church',
+    channelUrl: 'https://www.youtube.com/channel/UClLSO8J6hQHY8X5_OMZDfEA',
+    channelId: 'UClLSO8J6hQHY8X5_OMZDfEA',
+    videoId: '',
+    isLive: false,
+    scheduledText: 'Sunday Worship: 10:30 AM',
+    upcomingStreams: [],
+    recordings: [],
+  });
+  const [liveMsg, setLiveMsg] = useState('');
+  const [liveErr, setLiveErr] = useState('');
+  const [liveLoading, setLiveLoading] = useState(false);
+
+  useEffect(() => {
+    if (!liveMsg && !liveErr) return;
+    const t = setTimeout(() => {
+      setLiveMsg('');
+      setLiveErr('');
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [liveMsg, liveErr]);
+  const [streamForm, setStreamForm] = useState({ id: '', title: '', date: '', time: '', description: '', youtubeUrl: '', isPublished: true });
+  const [recForm, setRecForm] = useState({ id: '', title: '', date: '', description: '', youtubeUrl: '', category: 'WORSHIP_SERVICE', isPublished: true });
+  const [bulkOccasion, setBulkOccasion] = useState('Christmas Day');
+  const [customOccasion, setCustomOccasion] = useState('');
+  const [bulkPosterUrl, setBulkPosterUrl] = useState('');
+  const [bulkLang, setBulkLang] = useState<'EN' | 'TA'>('EN');
+  const [bulkMessage, setBulkMessage] = useState('');
+  const [bulkResult, setBulkResult] = useState('');
+  const [previewRecipients, setPreviewRecipients] = useState<Array<{ id: number; memberCode: string; fullName: string; maskedEmail: string }>>([]);
+  const [selectedRecipientIds, setSelectedRecipientIds] = useState<number[]>([]);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewLoaded, setPreviewLoaded] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<any | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [editSuccess, setEditSuccess] = useState('');
+  const [regEventId, setRegEventId] = useState<string>('');
+  const [regList, setRegList] = useState<any[]>([]);
+  const [regSearch, setRegSearch] = useState('');
+  const [regLoading, setRegLoading] = useState(false);
+  const [regMsg, setRegMsg] = useState('');
+  const [prayerPoints, setPrayerPoints] = useState<any[]>([]);
+  const [ppForm, setPpForm] = useState({ id: '', title: '', description: '', category: 'Church', startDate: '', expiryDate: '', priority: 1, status: 'ACTIVE', isPublished: true });
+  const [ppMsg, setPpMsg] = useState('');
+  const [prayerInbox, setPrayerInbox] = useState<any[]>([]);
+  const [inboxSearch, setInboxSearch] = useState('');
+  const [inboxFilter, setInboxFilter] = useState('ALL');
+  const [inboxMsg, setInboxMsg] = useState('');
+  const [adminSongs, setAdminSongs] = useState<any[]>([]);
+  const [songCategories, setSongCategories] = useState<any[]>([]);
+  const [songForm, setSongForm] = useState({ id: 0, songNumber: '', title: '', language: 'Tamil', categoryId: '', lyrics: '', audioUrl: '', pdfUrl: '', copyrightNotice: '', isPublished: true });
+  const [newSongCat, setNewSongCat] = useState('');
+  const [songMsg, setSongMsg] = useState('');
   const [celebrations, setCelebrations] = useState<{
     todaysBirthdays: { id: number; fullName: string; age?: number; locality?: string }[];
     upcoming30Birthdays: { id: number; fullName: string; age?: number; daysUntil: number }[];
@@ -62,6 +117,44 @@ export default function AdminDashboard() {
     const t = setTimeout(() => setImportResult(''), 4000);
     return () => clearTimeout(t);
   }, [importResult]);
+
+  useEffect(() => {
+    if (activeTab !== 'SONGS') return;
+    Promise.all([api.get('/songs/admin/all'), api.get('/songs/categories')])
+      .then(([sRes, cRes]) => {
+        setAdminSongs(sRes.data);
+        setSongCategories(cRes.data);
+      })
+      .catch(() => {});
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'PRAYER POINTS') return;
+    api.get('/prayer-points/admin').then((r) => setPrayerPoints(r.data)).catch(() => {});
+    api.get('/prayer-requests').then((r) => setPrayerInbox(r.data)).catch(() => {});
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'EVENTS') return;
+    api.get('/events/admin/all').then((r) => setAdminEvents(r.data)).catch(() => {
+      setRegMsg('Failed to load events.');
+    });
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'CELEBRATIONS') return;
+    Promise.all([
+      api.get('/pastoral/celebrations'),
+      api.get('/pastoral/pending-updates'),
+      api.get('/pastoral/greetings/history'),
+    ])
+      .then(([cRes, pRes, gRes]) => {
+        setCelebrations(cRes.data);
+        setPendingUpdates(pRes.data);
+        setGreetingLogs(gRes.data);
+      })
+      .catch(() => {});
+  }, [activeTab]);
   const [visits, setVisits] = useState<{ id: number; assignedTo: string; visitDate: string; purpose: string; status: string }[]>([]);
   const [newVisit, setNewVisit] = useState({ assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
   const [members, setMembers] = useState<{ id: number; memberCode: string; fullName: string; phone: string; status: string }[]>([]);
@@ -148,7 +241,7 @@ export default function AdminDashboard() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'FESTIVALS', 'ANNOUNCEMENTS'] as const).map((tab) => (
+          {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'SONGS', 'FESTIVALS', 'YOUTUBE LIVE', 'PRAYER POINTS', 'ANNOUNCEMENTS'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -415,7 +508,7 @@ export default function AdminDashboard() {
                     celebrations.upcoming30Birthdays.map((b) => (
                       <div key={b.id} className="flex items-center justify-between border-b pb-2 text-sm">
                         <div>
-                          <div className="font-medium">{b.fullName} {b.age !== undefined ? `(${b.age} yrs)` : ''}</div>
+                          <div className="font-medium">{b.fullName}</div>
                           <div className="text-xs text-[#0B1F3A]/60">{b.daysUntil === 0 ? 'Today!' : `In ${b.daysUntil} days`}</div>
                         </div>
                         <button
@@ -564,6 +657,404 @@ export default function AdminDashboard() {
                 </table>
               </div>
             )}
+            <div className="bg-white p-5 rounded-xl border border-[#D4AF37]/30 space-y-3">
+              <h3 className="font-serif font-bold text-base">Church Greetings &amp; Special Occasions</h3>
+              {bulkResult && <div className="p-2.5 rounded bg-green-50 text-green-800 text-xs">{bulkResult}</div>}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <select value={bulkOccasion} onChange={(e) => setBulkOccasion(e.target.value)} className="px-3 py-2 border rounded-lg text-xs bg-white text-[#0B1F3A]">
+                  <option value="Christmas Eve">Christmas Eve</option>
+                  <option value="Christmas Day">Christmas Day</option>
+                  <option value="New Year">New Year</option>
+                  <option value="Palm Sunday">Palm Sunday</option>
+                  <option value="Maundy Thursday">Maundy Thursday</option>
+                  <option value="Good Friday">Good Friday</option>
+                  <option value="Easter">Easter</option>
+                  <option value="Pentecost">Pentecost</option>
+                  <option value="Harvest Thanksgiving">Harvest Thanksgiving</option>
+                  <option value="Church Anniversary">Church Anniversary</option>
+                  <option value="Custom">Custom Occasion</option>
+                </select>
+                <select value={bulkLang} onChange={(e) => setBulkLang(e.target.value as 'EN' | 'TA')} className="px-3 py-2 border rounded-lg text-xs bg-white text-[#0B1F3A]">
+                  <option value="EN">English</option>
+                  <option value="TA">Tamil</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const occ = bulkOccasion === 'Custom' ? (customOccasion.trim() || 'Special Occasion') : bulkOccasion;
+                    setBulkMessage(
+                      bulkLang === 'TA'
+                        ? `இனிய ${occ} நல்வாழ்த்துக்கள்! கர்த்தருடைய கிருபையும் சமாதானமும் உங்களோடும் உங்கள் குடும்பத்தாரோடும் இருப்பதாக.`
+                        : `Warm ${occ} greetings from CSI St. Michael & All Angels Church, Mudalur! May God's grace and peace be with you and your family.`
+                    );
+                  }}
+                  className="border border-[#D4AF37] text-[#0B1F3A] px-3 py-2 rounded-lg text-xs font-semibold bg-[#F8F5EE]"
+                >
+                  Load Template
+                </button>
+              </div>
+              {bulkOccasion === 'Custom' && (
+                <input
+                  value={customOccasion}
+                  onChange={(e) => setCustomOccasion(e.target.value)}
+                  placeholder="Enter custom church occasion..."
+                  className="w-full px-3 py-2 border rounded-lg text-xs bg-white text-[#0B1F3A]"
+                />
+              )}
+              <input
+                value={bulkPosterUrl}
+                onChange={(e) => setBulkPosterUrl(e.target.value)}
+                placeholder="Optional Greeting Poster Image URL (https://...)"
+                className="w-full px-3 py-2 border rounded-lg text-xs bg-white text-[#0B1F3A]"
+              />
+              <textarea rows={3} placeholder="Enter church greeting message..." value={bulkMessage} onChange={(e) => setBulkMessage(e.target.value)} className="w-full p-3 border rounded-lg text-xs bg-white text-[#0B1F3A]" />
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setPreviewLoading(true);
+                    try {
+                      const res = await api.get('/pastoral/greetings/bulk/preview', { params: { occasion: bulkOccasion } });
+                      const list = res.data.recipients || [];
+                      setPreviewRecipients(list);
+                      setSelectedRecipientIds(list.map((r: { id: number }) => r.id));
+                      setPreviewLoaded(true);
+                    } finally {
+                      setPreviewLoading(false);
+                    }
+                  }}
+                  className="border border-[#0B1F3A] text-[#0B1F3A] px-3 py-2 rounded-lg text-xs font-semibold"
+                >
+                  {previewLoading ? 'Loading Preview...' : 'Preview Eligible Recipients'}
+                </button>
+                {previewLoaded && (
+                  <span className="text-xs font-medium text-[#0B1F3A]/80">
+                    {selectedRecipientIds.length === 0
+                      ? 'No recipients selected'
+                      : selectedRecipientIds.length === previewRecipients.length
+                        ? `All eligible recipients selected (${previewRecipients.length})`
+                        : `Selected recipients: ${selectedRecipientIds.length} of ${previewRecipients.length}`}
+                  </span>
+                )}
+              </div>
+              {previewLoaded && (
+                <div className="border rounded-lg p-3 bg-[#F8F5EE]/60 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#0B1F3A]">
+                      Eligible Recipients ({previewRecipients.length})
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRecipientIds(previewRecipients.map((r) => r.id))}
+                        className="underline text-[#0B1F3A]"
+                      >
+                        Select All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRecipientIds([])}
+                        className="underline text-[#0B1F3A]"
+                      >
+                        Deselect All
+                      </button>
+                    </div>
+                  </div>
+                  {previewRecipients.length === 0 ? (
+                    <p className="text-xs text-[#0B1F3A]/70">No eligible recipients for this occasion.</p>
+                  ) : (
+                    <div className="max-h-44 overflow-y-auto divide-y bg-white rounded border">
+                      {previewRecipients.map((r) => (
+                        <label key={r.id} className="flex items-center gap-2 px-3 py-1.5 text-xs text-[#0B1F3A] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={selectedRecipientIds.includes(r.id)}
+                            onChange={(e) =>
+                              setSelectedRecipientIds((prev) =>
+                                e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id)
+                              )
+                            }
+                          />
+                          <span className="font-mono text-[11px] text-[#0B1F3A]/70">{r.memberCode}</span>
+                          <span className="font-medium">{r.fullName}</span>
+                          <span className="ml-auto text-[#0B1F3A]/60">{r.maskedEmail}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={!bulkMessage.trim() || !previewLoaded || selectedRecipientIds.length === 0}
+                onClick={async () => {
+                  if (!bulkMessage.trim() || selectedRecipientIds.length === 0) return;
+                  if (!confirm(`Send ${bulkOccasion} greeting to ${selectedRecipientIds.length} selected recipient(s)?`)) return;
+                  const res = await api.post('/pastoral/greetings/bulk', {
+                    occasion: bulkOccasion === 'Custom' ? customOccasion.trim() : bulkOccasion,
+                    language: bulkLang,
+                    message: bulkMessage,
+                    posterUrl: bulkPosterUrl.trim() || undefined,
+                    confirm: true,
+                    recipientMemberIds: selectedRecipientIds,
+                  });
+                  setBulkResult(`Sent: ${res.data.sentCount}, Failed: ${res.data.failedCount}, Skipped: ${res.data.skippedCount ?? 0}`);
+                  setBulkMessage('');
+                }}
+                className="bg-[#0B1F3A] text-white px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50"
+              >
+                Send Bulk Greeting
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'YOUTUBE LIVE' && (
+          <div className="space-y-6 text-[#0B1F3A]">
+            <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-serif font-bold text-lg">YouTube Live &amp; Channel Settings</h2>
+                <div className="flex items-center gap-3">
+                  <a href={liveConfig.channelUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold underline text-[#B8860B]">
+                    Open Official Channel
+                  </a>
+                  <button
+                    type="button"
+                    disabled={liveLoading}
+                    onClick={async () => {
+                      setLiveErr('');
+                      setLiveMsg('');
+                      setLiveLoading(true);
+                      try {
+                        const r = await api.get('/live-config/admin');
+                        setLiveConfig(r.data);
+                        setLiveMsg('Loaded current YouTube Live configuration.');
+                      } catch (err: any) {
+                        setLiveErr(err?.response?.data?.error || 'Failed to load YouTube Live configuration.');
+                      } finally {
+                        setLiveLoading(false);
+                      }
+                    }}
+                    className="text-xs font-semibold underline disabled:opacity-50"
+                  >
+                    {liveLoading ? 'Loading...' : 'Load Current'}
+                  </button>
+                </div>
+              </div>
+              {liveMsg && <div className="p-2.5 rounded bg-green-50 text-green-800 text-xs">{liveMsg}</div>}
+              {liveErr && <div className="p-2.5 rounded bg-red-50 text-red-700 text-xs">{liveErr}</div>}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                <input placeholder="Channel Name" value={liveConfig.channelName || ''} onChange={(e) => setLiveConfig({ ...liveConfig, channelName: e.target.value })} className="px-3 py-2 border rounded-lg bg-white" />
+                <input placeholder="Official Channel URL" value={liveConfig.channelUrl || ''} onChange={(e) => setLiveConfig({ ...liveConfig, channelUrl: e.target.value })} className="px-3 py-2 border rounded-lg bg-white" />
+                <input placeholder="Channel ID" value={liveConfig.channelId || ''} onChange={(e) => setLiveConfig({ ...liveConfig, channelId: e.target.value })} className="px-3 py-2 border rounded-lg bg-white" />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <input placeholder="Current Live Video URL or 11-char ID" value={liveConfig.videoId || ''} onChange={(e) => setLiveConfig({ ...liveConfig, videoId: e.target.value })} className="px-3 py-2 border rounded-lg bg-white" />
+                <input placeholder="Scheduled Service Info" value={liveConfig.scheduledText || ''} onChange={(e) => setLiveConfig({ ...liveConfig, scheduledText: e.target.value })} className="px-3 py-2 border rounded-lg bg-white" />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center gap-2 text-xs font-semibold">
+                  <input type="checkbox" checked={Boolean(liveConfig.isLive)} onChange={(e) => setLiveConfig({ ...liveConfig, isLive: e.target.checked })} />
+                  Mark Stream as LIVE NOW
+                </label>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setLiveErr('');
+                    setLiveMsg('');
+                    try {
+                      const r = await api.put('/live-config', liveConfig);
+                      setLiveConfig(r.data);
+                      setLiveMsg('YouTube Live settings saved.');
+                    } catch (err: any) {
+                      setLiveErr(err?.response?.data?.error || 'Failed to save YouTube Live settings.');
+                    }
+                  }}
+                  className="bg-[#0B1F3A] text-white px-5 py-2 rounded-lg text-xs font-semibold"
+                >
+                  Save Live Settings
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3 text-xs">
+                <h3 className="font-serif font-bold text-base">Upcoming Livestreams</h3>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setLiveErr('');
+                    setLiveMsg('');
+                    try {
+                      if (streamForm.id) {
+                        await api.put(`/live-config/streams/${streamForm.id}`, streamForm);
+                        setLiveMsg('Upcoming stream updated.');
+                      } else {
+                        await api.post('/live-config/streams', streamForm);
+                        setLiveMsg('Upcoming stream added.');
+                      }
+                      setStreamForm({ id: '', title: '', date: '', time: '', description: '', youtubeUrl: '', isPublished: true });
+                      const r = await api.get('/live-config/admin');
+                      setLiveConfig(r.data);
+                    } catch (err: any) {
+                      setLiveErr(err?.response?.data?.error || 'Failed to save stream.');
+                    }
+                  }}
+                  className="space-y-2"
+                >
+                  <input required placeholder="Stream Title *" value={streamForm.title} onChange={(e) => setStreamForm({ ...streamForm, title: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input required type="date" value={streamForm.date} onChange={(e) => setStreamForm({ ...streamForm, date: e.target.value })} className="px-3 py-2 border rounded bg-white" />
+                    <input placeholder="Time (e.g., 10:30 AM)" value={streamForm.time} onChange={(e) => setStreamForm({ ...streamForm, time: e.target.value })} className="px-3 py-2 border rounded bg-white" />
+                  </div>
+                  <input required placeholder="YouTube URL *" value={streamForm.youtubeUrl} onChange={(e) => setStreamForm({ ...streamForm, youtubeUrl: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+                  <input placeholder="Description" value={streamForm.description} onChange={(e) => setStreamForm({ ...streamForm, description: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+                  <div className="flex items-center justify-between">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={streamForm.isPublished} onChange={(e) => setStreamForm({ ...streamForm, isPublished: e.target.checked })} />
+                      Published
+                    </label>
+                    <div className="flex gap-2">
+                      {streamForm.id && (
+                        <button type="button" onClick={() => setStreamForm({ id: '', title: '', date: '', time: '', description: '', youtubeUrl: '', isPublished: true })} className="px-3 py-1.5 border rounded">Cancel</button>
+                      )}
+                      <button type="submit" className="bg-[#0B1F3A] text-white px-4 py-1.5 rounded font-semibold">
+                        {streamForm.id ? 'Update Stream' : 'Add Stream'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+                <div className="divide-y pt-2">
+                  {(liveConfig.upcomingStreams || []).map((s: any) => (
+                    <div key={s.id} className="py-2 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold">{s.title}</div>
+                        <div className="text-[#0B1F3A]/60">{s.date} {s.time} • {s.isPublished ? 'Published' : 'Draft'}</div>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button type="button" onClick={() => setStreamForm({ ...s })} className="px-2 py-1 border rounded">Edit</button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await api.put(`/live-config/streams/${s.id}`, { isPublished: !s.isPublished });
+                            const r = await api.get('/live-config/admin');
+                            setLiveConfig(r.data);
+                            setLiveMsg(s.isPublished ? 'Upcoming stream unpublished.' : 'Upcoming stream published.');
+                          }}
+                          className="px-2 py-1 bg-[#0B1F3A] text-white rounded"
+                        >
+                          {s.isPublished ? 'Unpublish' : 'Publish'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!confirm(`Delete stream "${s.title}"?`)) return;
+                            await api.delete(`/live-config/streams/${s.id}`);
+                            const r = await api.get('/live-config/admin');
+                            setLiveConfig(r.data);
+                            setLiveMsg('Upcoming stream deleted.');
+                          }}
+                          className="px-2 py-1 bg-red-600 text-white rounded"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3 text-xs">
+                <h3 className="font-serif font-bold text-base">Previous Recordings</h3>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setLiveErr('');
+                    setLiveMsg('');
+                    try {
+                      if (recForm.id) {
+                        await api.put(`/live-config/recordings/${recForm.id}`, recForm);
+                        setLiveMsg('Recording updated.');
+                      } else {
+                        await api.post('/live-config/recordings', recForm);
+                        setLiveMsg('Recording added.');
+                      }
+                      setRecForm({ id: '', title: '', date: '', description: '', youtubeUrl: '', category: 'WORSHIP_SERVICE', isPublished: true });
+                      const r = await api.get('/live-config/admin');
+                      setLiveConfig(r.data);
+                    } catch (err: any) {
+                      setLiveErr(err?.response?.data?.error || 'Failed to save recording.');
+                    }
+                  }}
+                  className="space-y-2"
+                >
+                  <input required placeholder="Recording Title *" value={recForm.title} onChange={(e) => setRecForm({ ...recForm, title: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input required type="date" value={recForm.date} onChange={(e) => setRecForm({ ...recForm, date: e.target.value })} className="px-3 py-2 border rounded bg-white" />
+                    <select value={recForm.category} onChange={(e) => setRecForm({ ...recForm, category: e.target.value })} className="px-3 py-2 border rounded bg-white">
+                      <option value="WORSHIP_SERVICE">Worship Services</option>
+                      <option value="YOUTH_MEETING">Youth Meetings</option>
+                      <option value="SPECIAL_PROGRAMME">Special Programmes</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                  </div>
+                  <input required placeholder="YouTube URL *" value={recForm.youtubeUrl} onChange={(e) => setRecForm({ ...recForm, youtubeUrl: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+                  <input placeholder="Description" value={recForm.description} onChange={(e) => setRecForm({ ...recForm, description: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+                  <div className="flex items-center justify-between">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={recForm.isPublished} onChange={(e) => setRecForm({ ...recForm, isPublished: e.target.checked })} />
+                      Published
+                    </label>
+                    <div className="flex gap-2">
+                      {recForm.id && (
+                        <button type="button" onClick={() => setRecForm({ id: '', title: '', date: '', description: '', youtubeUrl: '', category: 'WORSHIP_SERVICE', isPublished: true })} className="px-3 py-1.5 border rounded">Cancel</button>
+                      )}
+                      <button type="submit" className="bg-[#0B1F3A] text-white px-4 py-1.5 rounded font-semibold">
+                        {recForm.id ? 'Update Recording' : 'Add Recording'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+                <div className="divide-y pt-2">
+                  {(liveConfig.recordings || []).map((rec: any) => (
+                    <div key={rec.id} className="py-2 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold">{rec.title}</div>
+                        <div className="text-[#0B1F3A]/60">{rec.date} • {rec.category} • {rec.isPublished ? 'Published' : 'Draft'}</div>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button type="button" onClick={() => setRecForm({ ...rec })} className="px-2 py-1 border rounded">Edit</button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await api.put(`/live-config/recordings/${rec.id}`, { isPublished: !rec.isPublished });
+                            const r = await api.get('/live-config/admin');
+                            setLiveConfig(r.data);
+                            setLiveMsg(rec.isPublished ? 'Recording unpublished.' : 'Recording published.');
+                          }}
+                          className="px-2 py-1 bg-[#0B1F3A] text-white rounded"
+                        >
+                          {rec.isPublished ? 'Unpublish' : 'Publish'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!confirm(`Delete recording "${rec.title}"?`)) return;
+                            await api.delete(`/live-config/recordings/${rec.id}`);
+                            const r = await api.get('/live-config/admin');
+                            setLiveConfig(r.data);
+                            setLiveMsg('Recording deleted.');
+                          }}
+                          className="px-2 py-1 bg-red-600 text-white rounded"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -626,24 +1117,54 @@ export default function AdminDashboard() {
                   </button>
                 </div>
               </div>
-              <table className="w-full text-sm text-left">
-                <thead>
-                  <tr className="border-b text-xs uppercase text-[#0B1F3A]/60">
-                    <th className="py-2">Title</th>
-                    <th className="py-2">Category</th>
-                    <th className="py-2">Date</th>
-                    <th className="py-2">Visibility</th>
-                    <th className="py-2">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {adminEvents.map((ev) => (
-                    <tr key={ev.id} className="border-b last:border-0">
-                      <td className="py-2.5 font-medium">{ev.name}</td>
-                      <td className="py-2.5 text-xs">{ev.categoryGroup || ev.category}</td>
-                      <td className="py-2.5 text-xs">{String(ev.startDate).split('T')[0]}</td>
-                      <td className="py-2.5 text-xs font-semibold">{ev.isPublished ? 'Published' : 'Draft'}</td>
-                      <td className="py-2.5">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-sm text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#D4AF37]/30 text-xs uppercase text-[#0B1F3A]/60">
+                      <th className="py-2.5 pr-4 min-w-[220px]">Title</th>
+                      <th className="py-2.5 px-3 min-w-[150px]">Category</th>
+                      <th className="py-2.5 px-3 min-w-[110px]">Date</th>
+                      <th className="py-2.5 px-3 min-w-[95px]">Visibility</th>
+                      <th className="py-2.5 pl-3 min-w-[155px]">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#D4AF37]/20">
+                    {adminEvents.map((ev) => (
+                      <tr key={ev.id} className="hover:bg-[#F8F5EE]/50">
+                        <td className="py-3 pr-4 font-medium break-words align-top">{ev.name}</td>
+                        <td className="py-3 px-3 text-xs align-top">{ev.categoryGroup || ev.category}</td>
+                        <td className="py-3 px-3 text-xs whitespace-nowrap align-top">{String(ev.startDate).split('T')[0]}</td>
+                        <td className="py-3 px-3 text-xs font-semibold whitespace-nowrap align-top">{ev.isPublished ? 'Published' : 'Draft'}</td>
+                        <td className="py-3 pl-3 whitespace-nowrap align-top">
+                          <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const raw = ev as any;
+                            setEditError('');
+                            setEditSuccess('');
+                            setEditingEvent({
+                              ...raw,
+                              startDate: raw.startDate ? String(raw.startDate).split('T')[0] : '',
+                              endDate: raw.endDate ? String(raw.endDate).split('T')[0] : '',
+                              description: raw.description || '',
+                              time: raw.time || '',
+                              venue: raw.venue || '',
+                              category: raw.category || raw.categoryGroup || 'Special Church Events',
+                              categoryGroup: raw.categoryGroup || raw.category || 'Special Church Events',
+                              responsiblePerson: raw.responsiblePerson || '',
+                              requiresReg: Boolean(raw.requiresReg),
+                              mapUrl: raw.mapUrl || '',
+                              latitude: raw.latitude ?? '',
+                              longitude: raw.longitude ?? '',
+                              posterUrl: raw.posterUrl || '',
+                              imageUrl: raw.imageUrl || '',
+                            });
+                          }}
+                          className="text-xs border border-[#0B1F3A] text-[#0B1F3A] px-2.5 py-1 rounded"
+                        >
+                          Edit
+                        </button>
                         <button
                           type="button"
                           onClick={async () => {
@@ -655,12 +1176,237 @@ export default function AdminDashboard() {
                         >
                           {ev.isPublished ? 'Unpublish' : 'Publish'}
                         </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
+            <div className="lg:col-span-3 bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-serif font-bold text-lg">Event Registrations &amp; Attendance</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={regEventId}
+                    onChange={async (e) => {
+                      const val = e.target.value;
+                      setRegEventId(val);
+                      setRegMsg('');
+                      if (!val) { setRegList([]); return; }
+                      setRegLoading(true);
+                      try {
+                        const res = await api.get(`/events/${val}/registrations`);
+                        setRegList(res.data.registrations || []);
+                      } catch {
+                        setRegMsg('Failed to load registrations.');
+                      } finally {
+                        setRegLoading(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 border rounded-lg text-xs bg-white text-[#0B1F3A]"
+                  >
+                    <option value="">Select registration-enabled event...</option>
+                    {adminEvents.filter((ev: any) => ev.requiresReg).map((ev) => (
+                      <option key={ev.id} value={ev.id}>{ev.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    value={regSearch}
+                    onChange={(e) => setRegSearch(e.target.value)}
+                    placeholder="Search name or phone..."
+                    className="px-3 py-1.5 border rounded-lg text-xs bg-white text-[#0B1F3A]"
+                  />
+                  {regEventId && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const token = localStorage.getItem('csim_token');
+                        const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+                        const resp = await fetch(`${base}/events/${regEventId}/registrations/export`, {
+                          headers: token ? { Authorization: `Bearer ${token}` } : {},
+                        });
+                        if (!resp.ok) { setRegMsg('Export failed.'); return; }
+                        const blob = await resp.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `event-${regEventId}-registrations.xlsx`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="bg-[#D4AF37] text-[#0B1F3A] px-3 py-1.5 rounded-lg text-xs font-semibold"
+                    >
+                      Export Excel
+                    </button>
+                  )}
+                </div>
+              </div>
+              {regMsg && <div className="p-2 rounded bg-blue-50 text-blue-800 text-xs">{regMsg}</div>}
+              {regEventId && !regLoading && (
+                <div className="flex flex-wrap gap-3 text-xs">
+                  <span className="px-2.5 py-1 rounded bg-[#F8F5EE] font-semibold">Total: {regList.length}</span>
+                  <span className="px-2.5 py-1 rounded bg-green-50 text-green-800 font-semibold">
+                    Present: {regList.filter((r) => r.attendanceStatus === 'PRESENT').length}
+                  </span>
+                  <span className="px-2.5 py-1 rounded bg-red-50 text-red-700 font-semibold">
+                    Absent: {regList.filter((r) => r.attendanceStatus === 'ABSENT').length}
+                  </span>
+                </div>
+              )}
+              {regLoading ? (
+                <p className="text-xs text-[#0B1F3A]/60">Loading registrations...</p>
+              ) : !regEventId ? (
+                <p className="text-xs text-[#0B1F3A]/60">Select an event with registration enabled to view registrants and mark attendance.</p>
+              ) : regList.length === 0 ? (
+                <p className="text-xs text-[#0B1F3A]/60">No registrations found for this event.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-xs text-left border-collapse">
+                    <thead>
+                      <tr className="border-b text-[#0B1F3A]/60 uppercase">
+                        <th className="py-2 pr-3">Registrant</th>
+                        <th className="py-2 px-3">Type</th>
+                        <th className="py-2 px-3">Phone</th>
+                        <th className="py-2 px-3">Registered</th>
+                        <th className="py-2 px-3">Attendance</th>
+                        <th className="py-2 pl-3">Mark</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {regList
+                        .filter((r) => {
+                          const q = regSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          const name = (r.member?.fullName || r.guestName || '').toLowerCase();
+                          return name.includes(q) || String(r.phone || '').includes(q);
+                        })
+                        .map((r) => (
+                          <tr key={r.id}>
+                            <td className="py-2 pr-3 font-medium">{r.member?.fullName || r.guestName || 'Guest'}</td>
+                            <td className="py-2 px-3">{r.member ? `Member (${r.member.memberCode})` : 'Guest'}</td>
+                            <td className="py-2 px-3">{r.phone}</td>
+                            <td className="py-2 px-3">{String(r.createdAt).split('T')[0]}</td>
+                            <td className="py-2 px-3 font-semibold">{r.attendanceStatus}</td>
+                            <td className="py-2 pl-3 flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await api.patch(`/events/${regEventId}/registrations/${r.id}/attendance`, { attendanceStatus: 'PRESENT' });
+                                  setRegList((prev) => prev.map((x) => (x.id === r.id ? { ...x, attendanceStatus: res.data.attendanceStatus } : x)));
+                                  setRegMsg('Attendance updated to PRESENT.');
+                                }}
+                                className="px-2 py-1 rounded bg-green-600 text-white"
+                              >
+                                Present
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await api.patch(`/events/${regEventId}/registrations/${r.id}/attendance`, { attendanceStatus: 'ABSENT' });
+                                  setRegList((prev) => prev.map((x) => (x.id === r.id ? { ...x, attendanceStatus: res.data.attendanceStatus } : x)));
+                                  setRegMsg('Attendance updated to ABSENT.');
+                                }}
+                                className="px-2 py-1 rounded bg-red-600 text-white"
+                              >
+                                Absent
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+            {editingEvent && (
+              <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setEditError('');
+                    setEditSuccess('');
+                    if (!String(editingEvent.name || '').trim() || !editingEvent.startDate) {
+                      setEditError('Event name and start date are required.');
+                      return;
+                    }
+                    if (editingEvent.endDate && editingEvent.endDate < editingEvent.startDate) {
+                      setEditError('End date cannot be earlier than start date.');
+                      return;
+                    }
+                    setEditSaving(true);
+                    try {
+                      await api.put(`/events/${editingEvent.id}`, {
+                        name: String(editingEvent.name).trim(),
+                        description: editingEvent.description || undefined,
+                        startDate: editingEvent.startDate,
+                        endDate: editingEvent.endDate || null,
+                        time: editingEvent.time || undefined,
+                        venue: editingEvent.venue || undefined,
+                        category: editingEvent.category || undefined,
+                        categoryGroup: editingEvent.categoryGroup || undefined,
+                        responsiblePerson: editingEvent.responsiblePerson || undefined,
+                        requiresReg: Boolean(editingEvent.requiresReg),
+                        mapUrl: editingEvent.mapUrl || undefined,
+                        latitude: editingEvent.latitude !== '' ? Number(editingEvent.latitude) : undefined,
+                        longitude: editingEvent.longitude !== '' ? Number(editingEvent.longitude) : undefined,
+                        posterUrl: editingEvent.posterUrl || undefined,
+                        imageUrl: editingEvent.imageUrl || undefined,
+                      });
+                      const res = await api.get('/events/admin/all');
+                      setAdminEvents(res.data);
+                      setEditSuccess('Event updated.');
+                      setEditingEvent(null);
+                    } catch (err: any) {
+                      setEditError(err?.response?.data?.error || 'Failed to update event.');
+                    } finally {
+                      setEditSaving(false);
+                    }
+                  }}
+                  className="bg-white rounded-xl border border-[#D4AF37]/40 p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-3 text-xs text-[#0B1F3A]"
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-serif font-bold text-base">Edit Event</h3>
+                    <button type="button" onClick={() => setEditingEvent(null)} className="text-xs underline">Close</button>
+                  </div>
+                  {editError && <div className="p-2 rounded bg-red-50 text-red-700">{editError}</div>}
+                  {editSuccess && <div className="p-2 rounded bg-green-50 text-green-700">{editSuccess}</div>}
+                  <input value={editingEvent.name} onChange={(e) => setEditingEvent({ ...editingEvent, name: e.target.value })} placeholder="Event Name *" className="w-full px-3 py-2 border rounded bg-white" required />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input type="date" value={editingEvent.startDate} onChange={(e) => setEditingEvent({ ...editingEvent, startDate: e.target.value })} className="px-3 py-2 border rounded bg-white" required />
+                    <input type="date" value={editingEvent.endDate} onChange={(e) => setEditingEvent({ ...editingEvent, endDate: e.target.value })} className="px-3 py-2 border rounded bg-white" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input value={editingEvent.time} onChange={(e) => setEditingEvent({ ...editingEvent, time: e.target.value })} placeholder="Time" className="px-3 py-2 border rounded bg-white" />
+                    <input value={editingEvent.venue} onChange={(e) => setEditingEvent({ ...editingEvent, venue: e.target.value })} placeholder="Venue" className="px-3 py-2 border rounded bg-white" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input value={editingEvent.category} onChange={(e) => setEditingEvent({ ...editingEvent, category: e.target.value })} placeholder="Category" className="px-3 py-2 border rounded bg-white" />
+                    <input value={editingEvent.categoryGroup} onChange={(e) => setEditingEvent({ ...editingEvent, categoryGroup: e.target.value })} placeholder="Category Group" className="px-3 py-2 border rounded bg-white" />
+                  </div>
+                  <input value={editingEvent.responsiblePerson} onChange={(e) => setEditingEvent({ ...editingEvent, responsiblePerson: e.target.value })} placeholder="Responsible Person" className="w-full px-3 py-2 border rounded bg-white" />
+                  <input value={editingEvent.mapUrl} onChange={(e) => setEditingEvent({ ...editingEvent, mapUrl: e.target.value })} placeholder="Google Maps URL" className="w-full px-3 py-2 border rounded bg-white" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input value={editingEvent.latitude} onChange={(e) => setEditingEvent({ ...editingEvent, latitude: e.target.value })} placeholder="Latitude" className="px-3 py-2 border rounded bg-white" />
+                    <input value={editingEvent.longitude} onChange={(e) => setEditingEvent({ ...editingEvent, longitude: e.target.value })} placeholder="Longitude" className="px-3 py-2 border rounded bg-white" />
+                  </div>
+                  <input value={editingEvent.posterUrl} onChange={(e) => setEditingEvent({ ...editingEvent, posterUrl: e.target.value })} placeholder="Poster URL" className="w-full px-3 py-2 border rounded bg-white" />
+                  <input value={editingEvent.imageUrl} onChange={(e) => setEditingEvent({ ...editingEvent, imageUrl: e.target.value })} placeholder="Image URL" className="w-full px-3 py-2 border rounded bg-white" />
+                  <textarea rows={3} value={editingEvent.description} onChange={(e) => setEditingEvent({ ...editingEvent, description: e.target.value })} placeholder="Description" className="w-full px-3 py-2 border rounded bg-white" />
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={Boolean(editingEvent.requiresReg)} onChange={(e) => setEditingEvent({ ...editingEvent, requiresReg: e.target.checked })} />
+                    Requires Registration
+                  </label>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button type="button" onClick={() => setEditingEvent(null)} className="px-3 py-2 border rounded">Cancel</button>
+                    <button type="submit" disabled={editSaving} className="bg-[#0B1F3A] text-white px-4 py-2 rounded font-semibold disabled:opacity-50">
+                      {editSaving ? 'Saving...' : 'Save Changes'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
           </div>
         )}
 
@@ -780,6 +1526,461 @@ export default function AdminDashboard() {
                       ))}
                   </tbody>
                 </table>
+              </div>
+            </div>
+            <div className="lg:col-span-3 bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-serif font-bold text-lg">Event Registrations &amp; Attendance</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={regEventId}
+                    onChange={async (e) => {
+                      const val = e.target.value;
+                      setRegEventId(val);
+                      setRegMsg('');
+                      if (!val) { setRegList([]); return; }
+                      setRegLoading(true);
+                      try {
+                        const res = await api.get(`/events/${val}/registrations`);
+                        setRegList(res.data.registrations || []);
+                      } catch {
+                        setRegMsg('Failed to load registrations.');
+                      } finally {
+                        setRegLoading(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 border rounded-lg text-xs bg-white text-[#0B1F3A]"
+                  >
+                    <option value="">Select registration-enabled event...</option>
+                    {adminEvents.filter((ev: any) => ev.requiresReg).map((ev) => (
+                      <option key={ev.id} value={ev.id}>{ev.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    value={regSearch}
+                    onChange={(e) => setRegSearch(e.target.value)}
+                    placeholder="Search name or phone..."
+                    className="px-3 py-1.5 border rounded-lg text-xs bg-white text-[#0B1F3A]"
+                  />
+                  {regEventId && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const token = localStorage.getItem('csim_token');
+                        const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+                        const resp = await fetch(`${base}/events/${regEventId}/registrations/export`, {
+                          headers: token ? { Authorization: `Bearer ${token}` } : {},
+                        });
+                        if (!resp.ok) { setRegMsg('Export failed.'); return; }
+                        const blob = await resp.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `event-${regEventId}-registrations.xlsx`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="bg-[#D4AF37] text-[#0B1F3A] px-3 py-1.5 rounded-lg text-xs font-semibold"
+                    >
+                      Export Excel
+                    </button>
+                  )}
+                </div>
+              </div>
+              {regMsg && <div className="p-2 rounded bg-blue-50 text-blue-800 text-xs">{regMsg}</div>}
+              {regEventId && !regLoading && (
+                <div className="flex flex-wrap gap-3 text-xs">
+                  <span className="px-2.5 py-1 rounded bg-[#F8F5EE] font-semibold">Total: {regList.length}</span>
+                  <span className="px-2.5 py-1 rounded bg-green-50 text-green-800 font-semibold">
+                    Present: {regList.filter((r) => r.attendanceStatus === 'PRESENT').length}
+                  </span>
+                  <span className="px-2.5 py-1 rounded bg-red-50 text-red-700 font-semibold">
+                    Absent: {regList.filter((r) => r.attendanceStatus === 'ABSENT').length}
+                  </span>
+                </div>
+              )}
+              {regLoading ? (
+                <p className="text-xs text-[#0B1F3A]/60">Loading registrations...</p>
+              ) : !regEventId ? (
+                <p className="text-xs text-[#0B1F3A]/60">Select an event with registration enabled to view registrants and mark attendance.</p>
+              ) : regList.length === 0 ? (
+                <p className="text-xs text-[#0B1F3A]/60">No registrations found for this event.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-xs text-left border-collapse">
+                    <thead>
+                      <tr className="border-b text-[#0B1F3A]/60 uppercase">
+                        <th className="py-2 pr-3">Registrant</th>
+                        <th className="py-2 px-3">Type</th>
+                        <th className="py-2 px-3">Phone</th>
+                        <th className="py-2 px-3">Registered</th>
+                        <th className="py-2 px-3">Attendance</th>
+                        <th className="py-2 pl-3">Mark</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {regList
+                        .filter((r) => {
+                          const q = regSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          const name = (r.member?.fullName || r.guestName || '').toLowerCase();
+                          return name.includes(q) || String(r.phone || '').includes(q);
+                        })
+                        .map((r) => (
+                          <tr key={r.id}>
+                            <td className="py-2 pr-3 font-medium">{r.member?.fullName || r.guestName || 'Guest'}</td>
+                            <td className="py-2 px-3">{r.member ? `Member (${r.member.memberCode})` : 'Guest'}</td>
+                            <td className="py-2 px-3">{r.phone}</td>
+                            <td className="py-2 px-3">{String(r.createdAt).split('T')[0]}</td>
+                            <td className="py-2 px-3 font-semibold">{r.attendanceStatus}</td>
+                            <td className="py-2 pl-3 flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await api.patch(`/events/${regEventId}/registrations/${r.id}/attendance`, { attendanceStatus: 'PRESENT' });
+                                  setRegList((prev) => prev.map((x) => (x.id === r.id ? { ...x, attendanceStatus: res.data.attendanceStatus } : x)));
+                                  setRegMsg('Attendance updated to PRESENT.');
+                                }}
+                                className="px-2 py-1 rounded bg-green-600 text-white"
+                              >
+                                Present
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await api.patch(`/events/${regEventId}/registrations/${r.id}/attendance`, { attendanceStatus: 'ABSENT' });
+                                  setRegList((prev) => prev.map((x) => (x.id === r.id ? { ...x, attendanceStatus: res.data.attendanceStatus } : x)));
+                                  setRegMsg('Attendance updated to ABSENT.');
+                                }}
+                                className="px-2 py-1 rounded bg-red-600 text-white"
+                              >
+                                Absent
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'PRAYER POINTS' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 text-[#0B1F3A]">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPpMsg('');
+                if (ppForm.id) {
+                  await api.put(`/prayer-points/${ppForm.id}`, ppForm);
+                  setPpMsg('Prayer point updated.');
+                } else {
+                  await api.post('/prayer-points', ppForm);
+                  setPpMsg('Prayer point created.');
+                }
+                setPpForm({ id: '', title: '', description: '', category: 'Church', startDate: '', expiryDate: '', priority: 1, status: 'ACTIVE', isPublished: true });
+                const r = await api.get('/prayer-points/admin');
+                setPrayerPoints(r.data);
+              }}
+              className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3 text-xs"
+            >
+              <h2 className="font-serif font-bold text-lg">{ppForm.id ? 'Edit Prayer Point' : 'Create Prayer Point'}</h2>
+              {ppMsg && <div className="p-2 rounded bg-green-50 text-green-800">{ppMsg}</div>}
+              <input required placeholder="Prayer Title *" value={ppForm.title} onChange={(e) => setPpForm({ ...ppForm, title: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+              <select value={ppForm.category} onChange={(e) => setPpForm({ ...ppForm, category: e.target.value })} className="w-full px-3 py-2 border rounded bg-white">
+                {['Church', 'Pastor', 'Families', 'Youth', 'Children', 'Health', 'Mission', 'Community', 'Thanksgiving', 'Other'].map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <input type="date" value={ppForm.startDate} onChange={(e) => setPpForm({ ...ppForm, startDate: e.target.value })} className="px-3 py-2 border rounded bg-white" />
+                <input type="date" value={ppForm.expiryDate} onChange={(e) => setPpForm({ ...ppForm, expiryDate: e.target.value })} className="px-3 py-2 border rounded bg-white" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input type="number" min={1} max={10} value={ppForm.priority} onChange={(e) => setPpForm({ ...ppForm, priority: Number(e.target.value) })} placeholder="Priority" className="px-3 py-2 border rounded bg-white" />
+                <select value={ppForm.status} onChange={(e) => setPpForm({ ...ppForm, status: e.target.value })} className="px-3 py-2 border rounded bg-white">
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="ANSWERED">ANSWERED</option>
+                </select>
+              </div>
+              <textarea required rows={3} placeholder="Description *" value={ppForm.description} onChange={(e) => setPpForm({ ...ppForm, description: e.target.value })} className="w-full p-3 border rounded bg-white" />
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={ppForm.isPublished} onChange={(e) => setPpForm({ ...ppForm, isPublished: e.target.checked })} />
+                Published
+              </label>
+              <button type="submit" className="w-full bg-[#0B1F3A] text-white py-2.5 rounded-lg font-semibold">
+                {ppForm.id ? 'Update Prayer Point' : 'Save Prayer Point'}
+              </button>
+            </form>
+            <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3">
+              <h2 className="font-serif font-bold text-lg">All Prayer Points ({prayerPoints.length})</h2>
+              <div className="divide-y text-xs">
+                {prayerPoints.map((p) => (
+                  <div key={p.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-sm">{p.title}</div>
+                      <div className="text-[#0B1F3A]/60">{p.category} • {p.status} • {p.isPublished ? 'Published' : 'Draft'} {p.isArchived ? '• Archived' : ''}</div>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button type="button" onClick={() => setPpForm({ ...p, expiryDate: p.expiryDate || '' })} className="px-2 py-1 border rounded">Edit</button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.put(`/prayer-points/${p.id}`, { isPublished: !p.isPublished });
+                          const r = await api.get('/prayer-points/admin');
+                          setPrayerPoints(r.data);
+                        }}
+                        className="px-2 py-1 bg-[#0B1F3A] text-white rounded"
+                      >
+                        {p.isPublished ? 'Unpublish' : 'Publish'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!confirm(`Delete prayer point "${p.title}"?`)) return;
+                          await api.delete(`/prayer-points/${p.id}`);
+                          const r = await api.get('/prayer-points/admin');
+                          setPrayerPoints(r.data);
+                        }}
+                        className="px-2 py-1 bg-red-600 text-white rounded"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-3 bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-serif font-bold text-lg">Prayer Requests Inbox</h2>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="px-2.5 py-1 rounded bg-[#F8F5EE] font-semibold">Total: {prayerInbox.length}</span>
+                  <span className="px-2.5 py-1 rounded bg-amber-50 text-amber-800 font-semibold">
+                    Pending: {prayerInbox.filter((r) => r.status === 'PENDING').length}
+                  </span>
+                  <span className="px-2.5 py-1 rounded bg-purple-50 text-purple-800 font-semibold">
+                    Private: {prayerInbox.filter((r) => r.isPrivate).length}
+                  </span>
+                  <span className="px-2.5 py-1 rounded bg-green-50 text-green-800 font-semibold">
+                    Answered: {prayerInbox.filter((r) => r.status === 'ANSWERED').length}
+                  </span>
+                </div>
+              </div>
+              {inboxMsg && <div className="p-2 rounded bg-blue-50 text-blue-800 text-xs">{inboxMsg}</div>}
+              <div className="flex flex-col sm:flex-row gap-2 text-xs">
+                <input
+                  value={inboxSearch}
+                  onChange={(e) => setInboxSearch(e.target.value)}
+                  placeholder="Search requester or message..."
+                  className="flex-1 px-3 py-2 border rounded bg-white"
+                />
+                <select value={inboxFilter} onChange={(e) => setInboxFilter(e.target.value)} className="px-3 py-2 border rounded bg-white">
+                  <option value="ALL">All Requests</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="PRAYING">Praying / Approved</option>
+                  <option value="ANSWERED">Answered</option>
+                  <option value="ARCHIVED">Archived</option>
+                  <option value="PRIVATE">Private Only</option>
+                </select>
+              </div>
+              {prayerInbox.length === 0 ? (
+                <p className="text-xs text-[#0B1F3A]/60">No prayer requests in inbox.</p>
+              ) : (
+                <div className="divide-y text-xs">
+                  {prayerInbox
+                    .filter((r) => {
+                      if (inboxFilter === 'PRIVATE') return r.isPrivate;
+                      if (inboxFilter !== 'ALL' && r.status !== inboxFilter) return false;
+                      const q = inboxSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (r.requester || '').toLowerCase().includes(q) || (r.requestText || '').toLowerCase().includes(q);
+                    })
+                    .map((r) => (
+                      <div key={r.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-sm">{r.requester || 'Anonymous'}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.isPrivate ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
+                              {r.isPrivate ? 'Private' : 'Public'}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#F8F5EE] text-[#0B1F3A] text-[10px] font-semibold">
+                              {r.status}
+                            </span>
+                            <span className="text-[#0B1F3A]/50">{String(r.createdAt).split('T')[0]}</span>
+                          </div>
+                          <p className="text-[#0B1F3A]/85">{r.requestText}</p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 shrink-0">
+                          {!r.isPrivate && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api.put(`/prayer-requests/${r.id}`, { status: 'PRAYING' });
+                                const res = await api.get('/prayer-requests');
+                                setPrayerInbox(res.data);
+                                setInboxMsg('Request approved (Praying).');
+                              }}
+                              className="px-2.5 py-1 bg-green-700 text-white rounded"
+                            >
+                              Approve
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.put(`/prayer-requests/${r.id}`, { status: 'ANSWERED' });
+                              const res = await api.get('/prayer-requests');
+                              setPrayerInbox(res.data);
+                              setInboxMsg('Marked as Answered.');
+                            }}
+                            className="px-2.5 py-1 bg-[#0B1F3A] text-white rounded"
+                          >
+                            Answered
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.put(`/prayer-requests/${r.id}`, { status: 'ARCHIVED' });
+                              const res = await api.get('/prayer-requests');
+                              setPrayerInbox(res.data);
+                              setInboxMsg('Request archived.');
+                            }}
+                            className="px-2.5 py-1 border rounded"
+                          >
+                            Archive
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!confirm('Delete this prayer request?')) return;
+                              await api.delete(`/prayer-requests/${r.id}`);
+                              const res = await api.get('/prayer-requests');
+                              setPrayerInbox(res.data);
+                              setInboxMsg('Request deleted.');
+                            }}
+                            className="px-2.5 py-1 bg-red-600 text-white rounded"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'SONGS' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 text-[#0B1F3A]">
+            <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-4 text-xs">
+              <h2 className="font-serif font-bold text-lg">{songForm.id ? 'Edit Song' : 'Add Song'}</h2>
+              {songMsg && <div className="p-2 rounded bg-green-50 text-green-800">{songMsg}</div>}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSongMsg('');
+                  if (songForm.id) {
+                    await api.put(`/songs/${songForm.id}`, songForm);
+                    setSongMsg('Song updated.');
+                  } else {
+                    await api.post('/songs', songForm);
+                    setSongMsg('Song created.');
+                  }
+                  setSongForm({ id: 0, songNumber: '', title: '', language: 'Tamil', categoryId: '', lyrics: '', audioUrl: '', pdfUrl: '', copyrightNotice: '', isPublished: true });
+                  const r = await api.get('/songs/admin/all');
+                  setAdminSongs(r.data);
+                }}
+                className="space-y-2.5"
+              >
+                <div className="grid grid-cols-2 gap-2">
+                  <input placeholder="Song # (e.g. 101)" value={songForm.songNumber} onChange={(e) => setSongForm({ ...songForm, songNumber: e.target.value })} className="px-3 py-2 border rounded bg-white" />
+                  <select value={songForm.language} onChange={(e) => setSongForm({ ...songForm, language: e.target.value })} className="px-3 py-2 border rounded bg-white">
+                    <option value="Tamil">Tamil</option>
+                    <option value="English">English</option>
+                  </select>
+                </div>
+                <input required placeholder="Song Title *" value={songForm.title} onChange={(e) => setSongForm({ ...songForm, title: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+                <select required value={songForm.categoryId} onChange={(e) => setSongForm({ ...songForm, categoryId: e.target.value })} className="w-full px-3 py-2 border rounded bg-white">
+                  <option value="">Select Category *</option>
+                  {songCategories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+                <textarea required rows={4} placeholder="Lyrics *" value={songForm.lyrics} onChange={(e) => setSongForm({ ...songForm, lyrics: e.target.value })} className="w-full p-3 border rounded bg-white" />
+                <input placeholder="Authorized Audio URL (https://...)" value={songForm.audioUrl} onChange={(e) => setSongForm({ ...songForm, audioUrl: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+                <input placeholder="Authorized PDF URL (https://...)" value={songForm.pdfUrl} onChange={(e) => setSongForm({ ...songForm, pdfUrl: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+                <input placeholder="Copyright Notice (optional)" value={songForm.copyrightNotice} onChange={(e) => setSongForm({ ...songForm, copyrightNotice: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={songForm.isPublished} onChange={(e) => setSongForm({ ...songForm, isPublished: e.target.checked })} />
+                  Published
+                </label>
+                <button type="submit" className="w-full bg-[#0B1F3A] text-white py-2.5 rounded-lg font-semibold">
+                  {songForm.id ? 'Update Song' : 'Save Song'}
+                </button>
+              </form>
+              <div className="pt-3 border-t space-y-2">
+                <div className="font-semibold">Add Song Category</div>
+                <div className="flex gap-2">
+                  <input value={newSongCat} onChange={(e) => setNewSongCat(e.target.value)} placeholder="Category name..." className="flex-1 px-3 py-1.5 border rounded bg-white" />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!newSongCat.trim()) return;
+                      await api.post('/songs/categories', { name: newSongCat.trim() });
+                      setNewSongCat('');
+                      const cRes = await api.get('/songs/categories');
+                      setSongCategories(cRes.data);
+                      setSongMsg('Category added.');
+                    }}
+                    className="px-3 py-1.5 bg-[#D4AF37] text-[#0B1F3A] rounded font-semibold"
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3">
+              <h2 className="font-serif font-bold text-lg">All Songs ({adminSongs.length})</h2>
+              <div className="divide-y text-xs">
+                {adminSongs.map((s) => (
+                  <div key={s.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-sm">{s.songNumber ? `#${s.songNumber} ` : ''}{s.title}</div>
+                      <div className="text-[#0B1F3A]/60">{s.language} • {s.category?.name} • {s.isPublished ? 'Published' : 'Draft'}</div>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button type="button" onClick={() => setSongForm({ ...s, songNumber: s.songNumber || '', categoryId: String(s.categoryId), audioUrl: s.audioUrl || '', pdfUrl: s.pdfUrl || '', copyrightNotice: s.copyrightNotice || '' })} className="px-2 py-1 border rounded">Edit</button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.put(`/songs/${s.id}`, { isPublished: !s.isPublished });
+                          const r = await api.get('/songs/admin/all');
+                          setAdminSongs(r.data);
+                        }}
+                        className="px-2 py-1 bg-[#0B1F3A] text-white rounded"
+                      >
+                        {s.isPublished ? 'Unpublish' : 'Publish'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!confirm(`Delete "${s.title}"?`)) return;
+                          await api.delete(`/songs/${s.id}`);
+                          const r = await api.get('/songs/admin/all');
+                          setAdminSongs(r.data);
+                        }}
+                        className="px-2 py-1 bg-red-600 text-white rounded"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>

@@ -57,15 +57,15 @@ export default function EventsPage() {
 
   return (
     <div className="bg-white min-h-[70vh]">
-      <div className="bg-[#0B1F3A] text-white py-14 px-4 text-center">
+      <div className="bg-[#0B1F3A] text-white py-10 sm:py-14 px-4 text-center">
         <p className="text-xs uppercase tracking-widest text-[#D4AF37] font-semibold">Parish Calendar</p>
-        <h1 className="text-3xl sm:text-4xl font-serif font-bold mt-2">Festival &amp; Events Schedule</h1>
+        <h1 className="text-2xl sm:text-4xl font-serif font-bold mt-2">Festival &amp; Events Schedule</h1>
         <p className="text-sm text-white/75 mt-2 max-w-2xl mx-auto">
           Explore the worship services, prayer meetings, festivals and special programmes of our church.
         </p>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 py-12 space-y-12">
+      <div className="max-w-6xl mx-auto px-4 py-8 sm:py-12 space-y-10 sm:space-y-12">
         <section>
           <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
             <h2 className="text-2xl font-serif font-bold text-[#0B1F3A]">Church Festivals</h2>
