@@ -6,6 +6,10 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { prisma } from './lib/prisma';
 
 import authRoutes from './routes/auth.routes';
 import mediaRoutes from './routes/media.routes';
@@ -18,6 +22,7 @@ import pastoralRoutes from './routes/pastoral.routes';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
 app.set('trust proxy', 1);
 
 app.use(helmet());
@@ -31,7 +36,6 @@ app.use(
 
 app.use(express.json({ limit: '5mb' }));
 
-// Rate limiter
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 300,
@@ -49,7 +53,7 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-// Temporary database network diagnostic
+// Temporary database diagnostic
 app.get('/api/diagnostics/db-network', async (_req, res) => {
   try {
     const databaseUrl = process.env.DATABASE_URL;
@@ -65,14 +69,34 @@ app.get('/api/diagnostics/db-network', async (_req, res) => {
     const host = dbUrl.hostname;
     const port = Number(dbUrl.port || 3306);
 
+    // Check SSL certificate path
+    const certificateSetting = dbUrl.searchParams.get('sslcert');
+
+    const certificatePath = certificateSetting
+      ? path.resolve(
+        process.cwd(),
+        decodeURIComponent(certificateSetting)
+      )
+      : null;
+
+    const certificateExists = certificatePath
+      ? fs.existsSync(certificatePath)
+      : false;
+
+    const certificateSize =
+      certificateExists && certificatePath
+        ? fs.statSync(certificatePath).size
+        : 0;
+
+    // Check DNS
     let dnsResult;
 
     try {
       dnsResult = await dns.lookup(host);
     } catch (error) {
-      res.json({
-        dns: 'FAILED',
-        tcp: 'NOT_TESTED',
+      res.status(503).json({
+        stage: 'DNS',
+        status: 'FAILED',
         error:
           error instanceof Error
             ? error.message
@@ -81,11 +105,9 @@ app.get('/api/diagnostics/db-network', async (_req, res) => {
       return;
     }
 
+    // Check TCP connectivity
     const tcpResult = await new Promise<string>((resolve) => {
-      const socket = net.createConnection({
-        host,
-        port,
-      });
+      const socket = net.createConnection({ host, port });
 
       socket.setTimeout(7000);
 
@@ -104,13 +126,49 @@ app.get('/api/diagnostics/db-network', async (_req, res) => {
       });
     });
 
-    res.json({
-      dns: 'SUCCESS',
-      resolvedAddress: dnsResult.address,
-      tcp: tcpResult,
-      port,
-    });
-  } catch {
+    // Test actual Prisma database connection
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+
+      res.json({
+        dns: 'SUCCESS',
+        resolvedAddress: dnsResult.address,
+        tcp: tcpResult,
+        port,
+        sslCertificate: {
+          configured: Boolean(certificateSetting),
+          exists: certificateExists,
+          sizeBytes: certificateSize,
+        },
+        prisma: 'CONNECTED',
+        database: 'SUCCESS',
+      });
+    } catch (error) {
+      const prismaError = error as {
+        name?: string;
+        code?: string;
+        message?: string;
+      };
+
+      console.error('Database diagnostic failed:', error);
+
+      res.status(503).json({
+        dns: 'SUCCESS',
+        tcp: tcpResult,
+        sslCertificate: {
+          configured: Boolean(certificateSetting),
+          exists: certificateExists,
+          sizeBytes: certificateSize,
+        },
+        prisma: 'FAILED',
+        errorName: prismaError.name || 'UnknownError',
+        errorCode: prismaError.code || 'UNKNOWN',
+        errorMessage: prismaError.message || 'Database query failed',
+      });
+    }
+  } catch (error) {
+    console.error('Diagnostic configuration failed:', error);
+
     res.status(500).json({
       error: 'Diagnostic configuration failed',
     });
@@ -154,9 +212,6 @@ app.use(
   }
 );
 
-// Start server
 app.listen(PORT, () => {
-  console.log(
-    `CSI Mudalur Church API running on port ${PORT}`
-  );
+  console.log(`CSI Mudalur Church API running on port ${PORT}`);
 });
