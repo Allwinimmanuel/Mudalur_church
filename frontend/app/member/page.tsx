@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Calendar, Bell, HeartHandshake, LogOut, User, Cake } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -387,9 +388,9 @@ export default function MemberDashboard() {
               <a href="/worship" className="block text-[#0B1F3A] hover:text-[#B8860B]">
                 • Worship Schedule
               </a>
-              <a href="/events" className="block text-[#0B1F3A] hover:text-[#B8860B]">
+              <Link href="/events" className="block text-[#0B1F3A] hover:text-[#B8860B]">
                 • Upcoming Festivals &amp; Events
-              </a>
+              </Link>
               <a href="/songs" className="block text-[#0B1F3A] hover:text-[#B8860B]">
                 • Tamil &amp; English Song Library
               </a>

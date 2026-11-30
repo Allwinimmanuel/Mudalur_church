@@ -271,6 +271,56 @@ router.post(
   }
 );
 
+router.put(
+  '/announcements/:id',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: 'Invalid announcement ID' });
+        return;
+      }
+      const { title, content, category, targetAudience, isUrgent } = req.body;
+      const updated = await prisma.announcement.update({
+        where: { id },
+        data: {
+          ...(title !== undefined ? { title } : {}),
+          ...(content !== undefined ? { content } : {}),
+          ...(category !== undefined ? { category } : {}),
+          ...(targetAudience !== undefined ? { targetAudience } : {}),
+          ...(isUrgent !== undefined ? { isUrgent: Boolean(isUrgent) } : {}),
+        },
+      });
+      res.json(updated);
+    } catch (err) {
+      console.error('update announcement error:', err);
+      res.status(500).json({ error: 'Failed to update announcement' });
+    }
+  }
+);
+
+router.delete(
+  '/announcements/:id',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: 'Invalid announcement ID' });
+        return;
+      }
+      await prisma.announcement.delete({ where: { id } });
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('delete announcement error:', err);
+      res.status(500).json({ error: 'Failed to delete announcement' });
+    }
+  }
+);
+
 // Prayer Requests
 router.get('/prayer-requests', requireAuth, async (req: Request, res: Response) => {
   try {

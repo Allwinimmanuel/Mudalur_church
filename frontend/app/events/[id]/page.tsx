@@ -154,8 +154,9 @@ function EventDetailContent() {
                   setGuestName('');
                   setPhone('');
                   setNotes('');
-                } catch (err: any) {
-                  setRegErr(err?.response?.data?.error || 'Failed to register for event.');
+                } catch (err: unknown) {
+                  const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+                  setRegErr(msg || 'Failed to register for event.');
                 } finally {
                   setRegSaving(false);
                 }

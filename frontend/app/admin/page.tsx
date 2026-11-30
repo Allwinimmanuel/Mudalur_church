@@ -10,9 +10,8 @@ import {
   HeartHandshake,
   Download,
   LogOut,
-  Plus,
 } from 'lucide-react';
-import { api, API_BASE_URL } from '@/lib/api';
+import { api } from '@/lib/api';
 import { MembersFamiliesPanel } from '@/components/MembersFamiliesPanel';
 
 interface Stats {
@@ -28,11 +27,24 @@ interface Stats {
   pendingPrayers: number;
 }
 
+function getApiErrorMessage(err: unknown, fallback: string): string {
+  return (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback;
+}
+
+interface LiveStreamItem { id: string; title: string; date: string; time: string; description: string; youtubeUrl: string; isPublished: boolean; category: string; }
+interface LiveConfig { channelName: string; channelUrl: string; channelId: string; videoId: string; isLive: boolean; scheduledText: string; upcomingStreams: LiveStreamItem[]; recordings: LiveStreamItem[]; }
+interface AdminEvent { id: number; name?: string; title?: string; description?: string; eventDate?: string; startDate?: string; endDate?: string; time?: string; venue?: string; startTime?: string; endTime?: string; location?: string; category?: string; categoryGroup?: string; responsiblePerson?: string; requiresReg?: boolean; mapUrl?: string; latitude?: number | string; longitude?: number | string; posterUrl?: string; imageUrl?: string; bannerUrl?: string; registrationEnabled?: boolean; capacity?: number | string; isPublished?: boolean; requiresApproval?: boolean; customFieldsSchema?: string; }
+interface EventRegistration { id: number; member?: { fullName?: string; memberCode?: string }; guestName?: string; phone?: string; status?: string; attendanceStatus?: string; createdAt?: string; }
+interface PrayerPointItem { id: string; title: string; description: string; category: string; startDate: string; expiryDate: string; priority: number; status: string; isPublished: boolean; isArchived?: boolean; }
+interface PrayerInboxItem { id: number; requester?: string; requesterName?: string; contactInfo?: string; requestText?: string; status?: string; isPrivate?: boolean; createdAt?: string; }
+interface SongCategoryItem { id: number; name: string; }
+interface AdminSongItem { id: number; songNumber: string; title: string; language: string; categoryId: string; category?: { name?: string }; lyrics: string; audioUrl: string; pdfUrl: string; copyrightNotice: string; isPublished: boolean; }
+
 export default function AdminDashboard() {
   const router = useRouter();
   const [stats, setStats] = useState<Stats | null>(null);
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'MEMBERS' | 'BULK IMPORT' | 'PASTORAL VISITS' | 'CELEBRATIONS' | 'EVENTS' | 'SONGS' | 'FESTIVALS' | 'YOUTUBE LIVE' | 'PRAYER POINTS' | 'ANNOUNCEMENTS'>('OVERVIEW');
-  const [liveConfig, setLiveConfig] = useState<any>({
+  const [liveConfig, setLiveConfig] = useState<LiveConfig>({
     channelName: 'Mudalur St Michaels church',
     channelUrl: 'https://www.youtube.com/channel/UClLSO8J6hQHY8X5_OMZDfEA',
     channelId: 'UClLSO8J6hQHY8X5_OMZDfEA',
@@ -66,24 +78,25 @@ export default function AdminDashboard() {
   const [selectedRecipientIds, setSelectedRecipientIds] = useState<number[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewLoaded, setPreviewLoaded] = useState(false);
-  const [editingEvent, setEditingEvent] = useState<any | null>(null);
+  const [editingEvent, setEditingEvent] = useState<AdminEvent | null>(null);
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState('');
   const [editSuccess, setEditSuccess] = useState('');
   const [regEventId, setRegEventId] = useState<string>('');
-  const [regList, setRegList] = useState<any[]>([]);
+  const [regList, setRegList] = useState<EventRegistration[]>([]);
   const [regSearch, setRegSearch] = useState('');
   const [regLoading, setRegLoading] = useState(false);
   const [regMsg, setRegMsg] = useState('');
-  const [prayerPoints, setPrayerPoints] = useState<any[]>([]);
+  const [prayerPoints, setPrayerPoints] = useState<PrayerPointItem[]>([]);
   const [ppForm, setPpForm] = useState({ id: '', title: '', description: '', category: 'Church', startDate: '', expiryDate: '', priority: 1, status: 'ACTIVE', isPublished: true });
   const [ppMsg, setPpMsg] = useState('');
-  const [prayerInbox, setPrayerInbox] = useState<any[]>([]);
+  const [prayerInbox, setPrayerInbox] = useState<PrayerInboxItem[]>([]);
   const [inboxSearch, setInboxSearch] = useState('');
   const [inboxFilter, setInboxFilter] = useState('ALL');
   const [inboxMsg, setInboxMsg] = useState('');
-  const [adminSongs, setAdminSongs] = useState<any[]>([]);
-  const [songCategories, setSongCategories] = useState<any[]>([]);
+  const [adminSongs, setAdminSongs] = useState<AdminSongItem[]>([]);
+  const [adminAnnouncements, setAdminAnnouncements] = useState<Array<{ id: number; title: string; content: string; category?: string }>>([]);
+  const [songCategories, setSongCategories] = useState<SongCategoryItem[]>([]);
   const [songForm, setSongForm] = useState({ id: 0, songNumber: '', title: '', language: 'Tamil', categoryId: '', lyrics: '', audioUrl: '', pdfUrl: '', copyrightNotice: '', isPublished: true });
   const [newSongCat, setNewSongCat] = useState('');
   const [songMsg, setSongMsg] = useState('');
@@ -94,7 +107,7 @@ export default function AdminDashboard() {
   } | null>(null);
   const [pendingUpdates, setPendingUpdates] = useState<{ id: number; memberCode: string; fullName: string; pendingDob?: string; birthdayApprovalStatus: string; pendingAnniversary?: string; anniversaryApprovalStatus: string }[]>([]);
   const [greetingLogs, setGreetingLogs] = useState<{ id: number; occasionType: string; occasionYear: number; status: string; channel: string; member: { fullName: string } }[]>([]);
-  const [adminEvents, setAdminEvents] = useState<{ id: number; name: string; categoryGroup?: string; category: string; startDate: string; venue?: string; isPublished: boolean; status: string }[]>([]);
+  const [adminEvents, setAdminEvents] = useState<{ id: number; name: string; categoryGroup?: string; category: string; startDate: string; venue?: string; isPublished: boolean; status: string; requiresReg?: boolean }[]>([]);
   const [newEvent, setNewEvent] = useState({ name: '', categoryGroup: 'Worship Services', startDate: '', time: '', venue: 'Main Sanctuary', mapUrl: '', responsiblePerson: '', description: '', isPublished: true });
   const [adminFestivals, setAdminFestivals] = useState<{ id: number; name: string; startDate: string; categoryGroup?: string; isPublished: boolean; isCalculated?: boolean }[]>([]);
   const [festYear, setFestYear] = useState<number>(2026);
@@ -125,13 +138,13 @@ export default function AdminDashboard() {
         setAdminSongs(sRes.data);
         setSongCategories(cRes.data);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [activeTab]);
 
   useEffect(() => {
     if (activeTab !== 'PRAYER POINTS') return;
-    api.get('/prayer-points/admin').then((r) => setPrayerPoints(r.data)).catch(() => {});
-    api.get('/prayer-requests').then((r) => setPrayerInbox(r.data)).catch(() => {});
+    api.get('/prayer-points/admin').then((r) => setPrayerPoints(r.data)).catch(() => { });
+    api.get('/prayer-requests').then((r) => setPrayerInbox(r.data)).catch(() => { });
   }, [activeTab]);
 
   useEffect(() => {
@@ -153,12 +166,10 @@ export default function AdminDashboard() {
         setPendingUpdates(pRes.data);
         setGreetingLogs(gRes.data);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [activeTab]);
   const [visits, setVisits] = useState<{ id: number; assignedTo: string; visitDate: string; purpose: string; status: string }[]>([]);
   const [newVisit, setNewVisit] = useState({ assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
-  const [members, setMembers] = useState<{ id: number; memberCode: string; fullName: string; phone: string; status: string }[]>([]);
-  const [newMember, setNewMember] = useState({ fullName: '', phone: '', gender: 'MALE', village: 'Mudalur' });
   const [newAnnouncement, setNewAnnouncement] = useState({ title: '', content: '', category: 'General' });
   const [newFestival, setNewFestival] = useState({ name: '', startDate: '', venue: 'Main Sanctuary' });
 
@@ -169,15 +180,9 @@ export default function AdminDashboard() {
       return;
     }
     api.get('/dashboard/stats').then((r) => setStats(r.data)).catch(() => router.push('/login'));
-    api.get('/members').then((r) => setMembers(r.data)).catch(() => {});
-  }, [router]);
+    api.get('/announcements').then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : [])).catch(() => { });
 
-  const handleAddMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await api.post('/members', newMember);
-    setMembers([res.data, ...members]);
-    setNewMember({ fullName: '', phone: '', gender: 'MALE', village: 'Mudalur' });
-  };
+  }, [router]);
 
   const handlePublishAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -245,11 +250,10 @@ export default function AdminDashboard() {
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 rounded-lg text-xs font-bold tracking-wider uppercase ${
-                activeTab === tab
-                  ? 'bg-[#0B1F3A] text-[#D4AF37]'
-                  : 'bg-white text-[#0B1F3A] border border-[#D4AF37]/30'
-              }`}
+              className={`px-4 py-2 rounded-lg text-xs font-bold tracking-wider uppercase ${activeTab === tab
+                ? 'bg-[#0B1F3A] text-[#D4AF37]'
+                : 'bg-white text-[#0B1F3A] border border-[#D4AF37]/30'
+                }`}
             >
               {tab}
             </button>
@@ -354,8 +358,6 @@ export default function AdminDashboard() {
                       const res = await api.post('/members/import/confirm', importPreview);
                       setImportResult(`Imported ${res.data.importedCount} members successfully.`);
                       setImportPreview(null);
-                      const mRes = await api.get('/members');
-                      setMembers(mRes.data);
                     }}
                     className="bg-[#0B1F3A] text-white px-5 py-2.5 rounded-lg text-sm font-semibold"
                   >
@@ -829,8 +831,8 @@ export default function AdminDashboard() {
                         const r = await api.get('/live-config/admin');
                         setLiveConfig(r.data);
                         setLiveMsg('Loaded current YouTube Live configuration.');
-                      } catch (err: any) {
-                        setLiveErr(err?.response?.data?.error || 'Failed to load YouTube Live configuration.');
+                      } catch (err: unknown) {
+                        setLiveErr(getApiErrorMessage(err, 'Failed to load YouTube Live configuration.'));
                       } finally {
                         setLiveLoading(false);
                       }
@@ -866,8 +868,8 @@ export default function AdminDashboard() {
                       const r = await api.put('/live-config', liveConfig);
                       setLiveConfig(r.data);
                       setLiveMsg('YouTube Live settings saved.');
-                    } catch (err: any) {
-                      setLiveErr(err?.response?.data?.error || 'Failed to save YouTube Live settings.');
+                    } catch (err: unknown) {
+                      setLiveErr(getApiErrorMessage(err, 'Failed to save YouTube Live settings.'));
                     }
                   }}
                   className="bg-[#0B1F3A] text-white px-5 py-2 rounded-lg text-xs font-semibold"
@@ -896,8 +898,8 @@ export default function AdminDashboard() {
                       setStreamForm({ id: '', title: '', date: '', time: '', description: '', youtubeUrl: '', isPublished: true });
                       const r = await api.get('/live-config/admin');
                       setLiveConfig(r.data);
-                    } catch (err: any) {
-                      setLiveErr(err?.response?.data?.error || 'Failed to save stream.');
+                    } catch (err: unknown) {
+                      setLiveErr(getApiErrorMessage(err, 'Failed to save stream.'));
                     }
                   }}
                   className="space-y-2"
@@ -925,7 +927,7 @@ export default function AdminDashboard() {
                   </div>
                 </form>
                 <div className="divide-y pt-2">
-                  {(liveConfig.upcomingStreams || []).map((s: any) => (
+                  {(liveConfig.upcomingStreams || []).map((s: LiveStreamItem) => (
                     <div key={s.id} className="py-2 flex items-center justify-between gap-2">
                       <div>
                         <div className="font-semibold">{s.title}</div>
@@ -982,8 +984,8 @@ export default function AdminDashboard() {
                       setRecForm({ id: '', title: '', date: '', description: '', youtubeUrl: '', category: 'WORSHIP_SERVICE', isPublished: true });
                       const r = await api.get('/live-config/admin');
                       setLiveConfig(r.data);
-                    } catch (err: any) {
-                      setLiveErr(err?.response?.data?.error || 'Failed to save recording.');
+                    } catch (err: unknown) {
+                      setLiveErr(getApiErrorMessage(err, 'Failed to save recording.'));
                     }
                   }}
                   className="space-y-2"
@@ -1016,7 +1018,7 @@ export default function AdminDashboard() {
                   </div>
                 </form>
                 <div className="divide-y pt-2">
-                  {(liveConfig.recordings || []).map((rec: any) => (
+                  {(liveConfig.recordings || []).map((rec: LiveStreamItem) => (
                     <div key={rec.id} className="py-2 flex items-center justify-between gap-2">
                       <div>
                         <div className="font-semibold">{rec.title}</div>
@@ -1137,45 +1139,45 @@ export default function AdminDashboard() {
                         <td className="py-3 px-3 text-xs font-semibold whitespace-nowrap align-top">{ev.isPublished ? 'Published' : 'Draft'}</td>
                         <td className="py-3 pl-3 whitespace-nowrap align-top">
                           <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const raw = ev as any;
-                            setEditError('');
-                            setEditSuccess('');
-                            setEditingEvent({
-                              ...raw,
-                              startDate: raw.startDate ? String(raw.startDate).split('T')[0] : '',
-                              endDate: raw.endDate ? String(raw.endDate).split('T')[0] : '',
-                              description: raw.description || '',
-                              time: raw.time || '',
-                              venue: raw.venue || '',
-                              category: raw.category || raw.categoryGroup || 'Special Church Events',
-                              categoryGroup: raw.categoryGroup || raw.category || 'Special Church Events',
-                              responsiblePerson: raw.responsiblePerson || '',
-                              requiresReg: Boolean(raw.requiresReg),
-                              mapUrl: raw.mapUrl || '',
-                              latitude: raw.latitude ?? '',
-                              longitude: raw.longitude ?? '',
-                              posterUrl: raw.posterUrl || '',
-                              imageUrl: raw.imageUrl || '',
-                            });
-                          }}
-                          className="text-xs border border-[#0B1F3A] text-[#0B1F3A] px-2.5 py-1 rounded"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await api.patch(`/events/${ev.id}/publish`, { isPublished: !ev.isPublished });
-                            const res = await api.get('/events/admin/all');
-                            setAdminEvents(res.data);
-                          }}
-                          className="text-xs bg-[#0B1F3A] text-white px-2.5 py-1 rounded"
-                        >
-                          {ev.isPublished ? 'Unpublish' : 'Publish'}
-                        </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const raw = ev as AdminEvent;
+                                setEditError('');
+                                setEditSuccess('');
+                                setEditingEvent({
+                                  ...raw,
+                                  startDate: raw.startDate ? String(raw.startDate).split('T')[0] : '',
+                                  endDate: raw.endDate ? String(raw.endDate).split('T')[0] : '',
+                                  description: raw.description || '',
+                                  time: raw.time || '',
+                                  venue: raw.venue || '',
+                                  category: raw.category || raw.categoryGroup || 'Special Church Events',
+                                  categoryGroup: raw.categoryGroup || raw.category || 'Special Church Events',
+                                  responsiblePerson: raw.responsiblePerson || '',
+                                  requiresReg: Boolean(raw.requiresReg),
+                                  mapUrl: raw.mapUrl || '',
+                                  latitude: raw.latitude ?? '',
+                                  longitude: raw.longitude ?? '',
+                                  posterUrl: raw.posterUrl || '',
+                                  imageUrl: raw.imageUrl || '',
+                                });
+                              }}
+                              className="text-xs border border-[#0B1F3A] text-[#0B1F3A] px-2.5 py-1 rounded"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api.patch(`/events/${ev.id}/publish`, { isPublished: !ev.isPublished });
+                                const res = await api.get('/events/admin/all');
+                                setAdminEvents(res.data);
+                              }}
+                              className="text-xs bg-[#0B1F3A] text-white px-2.5 py-1 rounded"
+                            >
+                              {ev.isPublished ? 'Unpublish' : 'Publish'}
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -1208,7 +1210,7 @@ export default function AdminDashboard() {
                     className="px-3 py-1.5 border rounded-lg text-xs bg-white text-[#0B1F3A]"
                   >
                     <option value="">Select registration-enabled event...</option>
-                    {adminEvents.filter((ev: any) => ev.requiresReg).map((ev) => (
+                    {adminEvents.filter((ev) => ev.requiresReg).map((ev) => (
                       <option key={ev.id} value={ev.id}>{ev.name}</option>
                     ))}
                   </select>
@@ -1358,8 +1360,8 @@ export default function AdminDashboard() {
                       setAdminEvents(res.data);
                       setEditSuccess('Event updated.');
                       setEditingEvent(null);
-                    } catch (err: any) {
-                      setEditError(err?.response?.data?.error || 'Failed to update event.');
+                    } catch (err: unknown) {
+                      setEditError(getApiErrorMessage(err, 'Failed to update event.'));
                     } finally {
                       setEditSaving(false);
                     }
@@ -1552,7 +1554,7 @@ export default function AdminDashboard() {
                     className="px-3 py-1.5 border rounded-lg text-xs bg-white text-[#0B1F3A]"
                   >
                     <option value="">Select registration-enabled event...</option>
-                    {adminEvents.filter((ev: any) => ev.requiresReg).map((ev) => (
+                    {adminEvents.filter((ev) => ev.requiresReg).map((ev) => (
                       <option key={ev.id} value={ev.id}>{ev.name}</option>
                     ))}
                   </select>
@@ -1987,27 +1989,83 @@ export default function AdminDashboard() {
         )}
 
         {activeTab === 'ANNOUNCEMENTS' && (
-          <form onSubmit={handlePublishAnnouncement} className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 max-w-lg space-y-3">
-            <h2 className="font-serif font-bold text-lg text-[#0B1F3A]">Publish Announcement</h2>
-            <input
-              required
-              placeholder="Announcement Title"
-              value={newAnnouncement.title}
-              onChange={(e) => setNewAnnouncement({ ...newAnnouncement, title: e.target.value })}
-              className="w-full px-3 py-2 border rounded-lg text-sm"
-            />
-            <textarea
-              required
-              rows={4}
-              placeholder="Announcement details..."
-              value={newAnnouncement.content}
-              onChange={(e) => setNewAnnouncement({ ...newAnnouncement, content: e.target.value })}
-              className="w-full px-3 py-2 border rounded-lg text-sm"
-            />
-            <button type="submit" className="bg-[#0B1F3A] text-white px-5 py-2.5 rounded-lg text-sm font-semibold">
-              Publish Notice
-            </button>
-          </form>
+          <div className="grid md:grid-cols-2 gap-6">
+            <form onSubmit={handlePublishAnnouncement} className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3 h-fit">
+              <h2 className="font-serif font-bold text-lg text-[#0B1F3A]">Publish Announcement</h2>
+              <input
+                required
+                placeholder="Announcement Title"
+                value={newAnnouncement.title}
+                onChange={(e) => setNewAnnouncement({ ...newAnnouncement, title: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white placeholder-slate-400"
+              />
+              <textarea
+                required
+                rows={4}
+                placeholder="Announcement details..."
+                value={newAnnouncement.content}
+                onChange={(e) => setNewAnnouncement({ ...newAnnouncement, content: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white placeholder-slate-400"
+              />
+              <button type="submit" className="bg-[#0B1F3A] text-white px-5 py-2.5 rounded-lg text-sm font-semibold">
+                Publish Notice
+              </button>
+            </form>
+
+            <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif font-bold text-lg text-[#0B1F3A]">All Announcements ({adminAnnouncements.length})</h2>
+                <button
+                  type="button"
+                  onClick={() => api.get('/announcements').then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : [])).catch(() => { })}
+                  className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+                >
+                  Refresh
+                </button>
+              </div>
+              {adminAnnouncements.length === 0 ? (
+                <p className="text-sm text-slate-500">No announcements found.</p>
+              ) : (
+                <div className="space-y-3 max-h-[420px] overflow-y-auto">
+                  {adminAnnouncements.map((a) => (
+                    <div key={a.id} className="p-3 rounded-lg border border-slate-200 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-semibold text-sm text-[#0B1F3A]">{a.title}</div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextTitle = window.prompt('Edit Announcement Title:', a.title);
+                              if (nextTitle === null || !nextTitle.trim()) return;
+                              const nextContent = window.prompt('Edit Announcement Content:', a.content);
+                              if (nextContent === null || !nextContent.trim()) return;
+                              await api.put(`/announcements/${a.id}`, { title: nextTitle.trim(), content: nextContent.trim() });
+                              setAdminAnnouncements((prev) => prev.map((x) => (x.id === a.id ? { ...x, title: nextTitle.trim(), content: nextContent.trim() } : x)));
+                            }}
+                            className="text-xs px-2 py-1 rounded bg-blue-50 text-blue-700 hover:bg-blue-100"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!window.confirm(`Delete announcement "${a.title}"?`)) return;
+                              await api.delete(`/announcements/${a.id}`);
+                              setAdminAnnouncements((prev) => prev.filter((x) => x.id !== a.id));
+                            }}
+                            className="text-xs px-2 py-1 rounded bg-red-50 text-red-700 hover:bg-red-100"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-xs text-slate-600 whitespace-pre-wrap">{a.content}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>

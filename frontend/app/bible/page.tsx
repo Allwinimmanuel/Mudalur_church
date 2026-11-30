@@ -123,44 +123,83 @@ export default function TamilBiblePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [testament, setTestament] = useState<'OT' | 'NT'>('OT');
-  const [bookIndex, setBookIndex] = useState(0);
-  const [chapterIndex, setChapterIndex] = useState(0);
+  const [testament, setTestament] = useState<'OT' | 'NT'>(() => {
+    if (typeof window === 'undefined') return 'OT';
+    try {
+      const savedPos = localStorage.getItem('bible_last_read');
+      if (savedPos) {
+        const parsed = JSON.parse(savedPos);
+        if (typeof parsed.bookIndex === 'number' && parsed.bookIndex >= 0 && parsed.bookIndex < 66) {
+          return parsed.bookIndex < 39 ? 'OT' : 'NT';
+        }
+      }
+    } catch {}
+    return 'OT';
+  });
+  const [bookIndex, setBookIndex] = useState(() => {
+    if (typeof window === 'undefined') return 0;
+    try {
+      const savedPos = localStorage.getItem('bible_last_read');
+      if (savedPos) {
+        const parsed = JSON.parse(savedPos);
+        if (typeof parsed.bookIndex === 'number' && parsed.bookIndex >= 0 && parsed.bookIndex < 66) {
+          return parsed.bookIndex;
+        }
+      }
+    } catch {}
+    return 0;
+  });
+  const [chapterIndex, setChapterIndex] = useState(() => {
+    if (typeof window === 'undefined') return 0;
+    try {
+      const savedPos = localStorage.getItem('bible_last_read');
+      if (savedPos) {
+        const parsed = JSON.parse(savedPos);
+        if (typeof parsed.bookIndex === 'number' && parsed.bookIndex >= 0 && parsed.bookIndex < 66) {
+          return typeof parsed.chapterIndex === 'number' ? parsed.chapterIndex : 0;
+        }
+      }
+    } catch {}
+    return 0;
+  });
   const [highlightVerse, setHighlightVerse] = useState<number | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [showSearch, setShowSearch] = useState(false);
 
-  const [fontSize, setFontSize] = useState<'sm' | 'md' | 'lg' | 'xl'>('md');
-  const [bookmarks, setBookmarks] = useState<string[]>([]);
-  const [favourites, setFavourites] = useState<string[]>([]);
+  const [fontSize, setFontSize] = useState<'sm' | 'md' | 'lg' | 'xl'>(() => {
+    if (typeof window === 'undefined') return 'md';
+    try {
+      const savedFont = localStorage.getItem('bible_font_size');
+      if (savedFont === 'sm' || savedFont === 'md' || savedFont === 'lg' || savedFont === 'xl') {
+        return savedFont;
+      }
+    } catch {}
+    return 'md';
+  });
+  const [bookmarks, setBookmarks] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const savedBookmarks = localStorage.getItem('bible_bookmarks');
+      return savedBookmarks ? JSON.parse(savedBookmarks) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [favourites, setFavourites] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const savedFavs = localStorage.getItem('bible_favourites');
+      return savedFavs ? JSON.parse(savedFavs) : [];
+    } catch {
+      return [];
+    }
+  });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState(false);
 
   useEffect(() => {
-    try {
-      const savedPos = localStorage.getItem('bible_last_read');
-      if (savedPos) {
-        const parsed = JSON.parse(savedPos);
-        if (typeof parsed.bookIndex === 'number' && parsed.bookIndex >= 0 && parsed.bookIndex < 66) {
-          setBookIndex(parsed.bookIndex);
-          setTestament(parsed.bookIndex < 39 ? 'OT' : 'NT');
-          setChapterIndex(typeof parsed.chapterIndex === 'number' ? parsed.chapterIndex : 0);
-        }
-      }
-      const savedBookmarks = localStorage.getItem('bible_bookmarks');
-      if (savedBookmarks) setBookmarks(JSON.parse(savedBookmarks));
-      const savedFavs = localStorage.getItem('bible_favourites');
-      if (savedFavs) setFavourites(JSON.parse(savedFavs));
-      const savedFont = localStorage.getItem('bible_font_size');
-      if (savedFont === 'sm' || savedFont === 'md' || savedFont === 'lg' || savedFont === 'xl') {
-        setFontSize(savedFont);
-      }
-    } catch {
-      // ignore storage errors
-    }
-
     fetch('/data/bible/tamil-old.json')
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load Tamil Bible dataset');

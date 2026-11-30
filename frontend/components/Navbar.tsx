@@ -19,6 +19,7 @@ import {
   Image as ImageIcon,
   Phone,
   Shield,
+  Bell,
 } from 'lucide-react';
 
 const NAV_LINKS = [
@@ -28,9 +29,10 @@ const NAV_LINKS = [
   { href: '/leadership', label: 'Leadership', icon: Users },
   { href: '/worship', label: 'Worship Services', icon: Church },
   { href: '/bible', label: 'Bible', icon: BookOpen },
-  { href: '/songs', label: 'Songs', icon: Music },
+  { href: '/songs/aaradhanai-geethangal', label: 'Songs', icon: Music },
   { href: '/events', label: 'Events & Festivals', icon: Calendar },
   { href: '/prayer-points', label: 'Prayer Points', icon: HeartHandshake },
+  { href: '/announcements', label: 'Announcements', icon: Bell },
   { href: '/live', label: 'LIVE', icon: Radio },
   { href: '/gallery', label: 'Gallery', icon: ImageIcon },
   { href: '/contact', label: 'Contact', icon: Phone },
@@ -40,7 +42,7 @@ const BOTTOM_NAV = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/events', label: 'Events', icon: Calendar },
   { href: '/live', label: 'Live', icon: Radio },
-  { href: '/songs', label: 'Songs', icon: Music },
+  { href: '/songs/aaradhanai-geethangal', label: 'Songs', icon: Music },
   { href: '/prayer-points', label: 'Prayer', icon: HeartHandshake },
 ];
 
@@ -53,7 +55,7 @@ export function Navbar() {
       <header className="sticky top-0 z-50 bg-[#0B1F3A]/95 backdrop-blur border-b border-[#D4AF37]/30 text-white shadow-md">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-2 h-16">
-            <Link href="/" onClick={() => setOpen(false)} className="flex items-center gap-2 min-w-0">
+            <Link href="/" onClick={() => setOpen(false)} className="flex items-center gap-2 shrink-0">
               <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-gradient-to-br from-[#D4AF37]/25 to-[#D4AF37]/5 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shadow-inner">
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 2v20" />
@@ -71,7 +73,7 @@ export function Navbar() {
               </div>
             </Link>
 
-            <nav className="hidden xl:flex items-center gap-5 text-[13px] font-medium">
+            <nav className="hidden xl:flex items-center gap-3.5 text-[12.5px] font-medium whitespace-nowrap">
               {NAV_LINKS.map((item) => {
                 const active = pathname === item.href;
                 return (

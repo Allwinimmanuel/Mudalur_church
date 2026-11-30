@@ -121,8 +121,9 @@ export default function PrayerPointsPage() {
               setContactInfo('');
               setRequestText('');
               setConsent(false);
-            } catch (e: any) {
-              setErr(e?.response?.data?.error || 'Failed to submit prayer request.');
+            } catch (e: unknown) {
+              const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
+              setErr(msg || 'Failed to submit prayer request.');
             } finally {
               setSubmitting(false);
             }

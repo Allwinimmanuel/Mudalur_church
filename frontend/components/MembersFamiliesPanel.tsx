@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import Link from 'next/link';
 import {
   Users, UserCheck, Home, UserPlus, Download, Upload, FileBarChart,
   Search, Plus, Eye, XCircle
@@ -93,7 +92,10 @@ export function MembersFamiliesPanel({ onSwitchAdminTab }: { onSwitchAdminTab?: 
   }, [search, statusFilter, genderFilter, ageGroupFilter]);
 
   useEffect(() => {
-    loadAll();
+    const id = setTimeout(() => {
+      void loadAll();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadAll]);
 
   useEffect(() => {
