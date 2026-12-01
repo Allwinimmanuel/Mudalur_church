@@ -212,6 +212,11 @@ app.use(
   }
 );
 
+import { startGreetingScheduler } from './jobs/greetingScheduler';
+
 app.listen(PORT, () => {
   console.log(`CSI Mudalur Church API running on port ${PORT}`);
+  if (process.env.NODE_ENV !== 'test') {
+    startGreetingScheduler();
+  }
 });

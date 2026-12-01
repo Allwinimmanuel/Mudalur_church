@@ -1,0 +1,17 @@
+{
+  "name": "C.S.I. St. Michael & All Angels Church, Mudalur",
+  "short_name": "CSI Mudalur",
+  "description": "Official church app for C.S.I. St. Michael & All Angels Church, Mudalur — Tamil Bible, Aaradhanai Geethangal, Events, Announcements & Member Portal.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1F3A",
+  "theme_color": "#0B1F3A",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "48x48 64x64",
+      "type": "image/x-icon"
+    }
+  ]
+}

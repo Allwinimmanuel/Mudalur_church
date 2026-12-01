@@ -1,402 +1,326 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, Bell, HeartHandshake, LogOut, User, Cake } from 'lucide-react';
+import Link from 'next/link';
+import {
+  User,
+  LogOut,
+  HeartHandshake,
+  Calendar,
+  BookOpen,
+  Music,
+  Cake,
+  Printer,
+  Bell,
+  Radio,
+  Clock,
+  Phone,
+} from 'lucide-react';
 import { api } from '@/lib/api';
 
 interface UserProfile {
   id: number;
   fullName: string;
-  phone: string;
-  role: string;
-  member?: { memberCode: string; village?: string; status: string } | null;
-}
-
-interface PrayerRequest {
-  id: number;
-  requestText: string;
-  status: string;
-  isPrivate: boolean;
-  createdAt: string;
+  phone?: string;
+  member?: {
+    memberCode?: string;
+    familyId?: number | null;
+    status?: string;
+  } | null;
 }
 
 export default function MemberDashboard() {
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [prayers, setPrayers] = useState<PrayerRequest[]>([]);
-  const [birthdayData, setBirthdayData] = useState<{
-    todaysBirthdays: { id: number; fullName: string; profilePhoto?: string; month: number; day: number; daysUntil: number }[];
-    upcoming7: { id: number; fullName: string; profilePhoto?: string; month: number; day: number; daysUntil: number }[];
-    upcoming30: { id: number; fullName: string; profilePhoto?: string; month: number; day: number; daysUntil: number }[];
-    monthBirthdays: { id: number; fullName: string; profilePhoto?: string; month: number; day: number; daysUntil: number }[];
-  } | null>(null);
-  const [showAll30, setShowAll30] = useState(false);
-  const [calMonth, setCalMonth] = useState(11);
-  const [calYear, setCalYear] = useState(2026);
-  const [selectedDay, setSelectedDay] = useState<number | null>(null);
-  const [card, setCard] = useState<{ memberCode: string; fullName: string; status: string; verifyToken: string; family?: { familyName: string } | null } | null>(null);
-  const [selfDob, setSelfDob] = useState('');
-  const [selfAnniv, setSelfAnniv] = useState('');
-  const [showBdayPub, setShowBdayPub] = useState(true);
-  const [bdayGreetingConsent, setBdayGreetingConsent] = useState(true);
-  const [showAnnivPub, setShowAnnivPub] = useState(false);
-  const [bdayStatus, setBdayStatus] = useState<string | null>(null);
-  const [annivStatus, setAnnivStatus] = useState<string | null>(null);
-  const [selfMsg, setSelfMsg] = useState('');
-  const [prayerText, setPrayerText] = useState('');
-  const [isPrivate, setIsPrivate] = useState(true);
+  const [wishes, setWishes] = useState<{
+    birthdays: Array<{ id: number; fullName: string; dateLabel?: string }>;
+    anniversaries: Array<{ id: number; fullName: string; dateLabel?: string }>;
+  }>({ birthdays: [], anniversaries: [] });
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem('csim_token');
+    const token = typeof window !== 'undefined' ? (localStorage.getItem('csim_token') || localStorage.getItem('token')) : null;
     if (!token) {
       router.push('/login');
       return;
     }
-    api.get('/auth/me').then((r) => setProfile(r.data)).catch(() => router.push('/login'));
-    api.get('/prayer-requests').then((r) => setPrayers(r.data)).catch(() => {});
-    api.get('/pastoral/member-birthdays').then((r) => setBirthdayData(r.data)).catch(() => {});
-    api.get('/members/me/card').then((r) => setCard(r.data)).catch(() => {});
-    api.get('/pastoral/me/celebrations').then((r) => {
-      const d = r.data;
-      if (d.dateOfBirth) setSelfDob(String(d.dateOfBirth).slice(0, 10));
-      else if (d.pendingDob) setSelfDob(String(d.pendingDob).slice(0, 10));
-      if (d.weddingAnniversary) setSelfAnniv(String(d.weddingAnniversary).slice(0, 10));
-      else if (d.pendingAnniversary) setSelfAnniv(String(d.pendingAnniversary).slice(0, 10));
-      if (typeof d.showBirthdayPublic === 'boolean') setShowBdayPub(d.showBirthdayPublic);
-      if (typeof d.birthdayGreetingConsent === 'boolean') setBdayGreetingConsent(d.birthdayGreetingConsent);
-      if (typeof d.showAnniversaryPublic === 'boolean') setShowAnnivPub(d.showAnniversaryPublic);
-      setBdayStatus(d.birthdayApprovalStatus ?? null);
-      setAnnivStatus(d.anniversaryApprovalStatus ?? null);
-    }).catch(() => {});
+    api
+      .get('/auth/me')
+      .then((res) => {
+        setProfile(res.data);
+        setLoading(false);
+      })
+      .catch(() => {
+        localStorage.removeItem('csim_token');
+        localStorage.removeItem('csim_user');
+        localStorage.removeItem('token');
+        router.push('/login');
+      });
+    api
+      .get('/pastoral/public-wishes')
+      .then((res) => {
+        setWishes({
+          birthdays: Array.isArray(res.data?.birthdays) ? res.data.birthdays : [],
+          anniversaries: Array.isArray(res.data?.anniversaries) ? res.data.anniversaries : [],
+        });
+      })
+      .catch(() => {});
   }, [router]);
-
-  const submitPrayer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!prayerText.trim()) return;
-    const res = await api.post('/prayer-requests', { requestText: prayerText, isPrivate });
-    setPrayers([res.data, ...prayers]);
-    setPrayerText('');
-  };
 
   const handleLogout = () => {
     localStorage.removeItem('csim_token');
     localStorage.removeItem('csim_user');
+    localStorage.removeItem('token');
     router.push('/login');
   };
 
-  if (!profile) {
-    return <div className="p-12 text-center text-[#0B1F3A]/70">Loading Member Dashboard...</div>;
+  const handlePrintCard = () => {
+    if (!profile) return;
+    const w = window.open('', '_blank', 'width=440,height=300');
+    if (w) {
+      const code = profile.member?.memberCode || `CSIM-${profile.id}`;
+      w.document.open();
+      w.document.write(
+        `<!DOCTYPE html><html><head><title>Member ID Card</title><style>@page{size:85.6mm 54mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.card{width:85.6mm;height:54mm;padding:4.5mm;background:#0B1F3A;color:#fff;display:flex;flex-direction:column;justify-content:space-between}.row{display:flex;justify-content:space-between;align-items:flex-start}.gold{color:#D4AF37;font-size:9px;letter-spacing:1px;text-transform:uppercase}.title{font-size:11px;font-weight:700;margin-top:2px}.badge{background:#059669;color:#fff;padding:2px 6px;border-radius:4px;font-size:9px;font-weight:700}.name{font-size:15px;font-weight:700}.code{color:#D4AF37;font-size:11px;margin-top:2px}.footer{font-size:8px;color:#cbd5e1;border-top:1px solid rgba(212,175,55,0.3);padding-top:2mm}</style></head><body><div class="card"><div class="row"><div><div class="gold">Digital Membership Card</div><div class="title">C.S.I. St. Michael &amp; All Angels Church, Mudalur</div></div><span class="badge">ACTIVE</span></div><div><div class="name">${profile.fullName}</div><div class="code">${code}</div></div><div class="footer">Verify ID: CSIM-VERIFY-${code}</div></div></body></html>`
+      );
+      w.document.close();
+      setTimeout(() => {
+        w.focus();
+        w.print();
+      }, 250);
+    } else {
+      window.print();
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+        <div className="text-center">
+          <div className="animate-spin w-8 h-8 border-4 border-[#0B1F3A] border-t-transparent rounded-full mx-auto mb-3" />
+          <p className="text-sm font-medium text-slate-600">Loading your Member Hub...</p>
+        </div>
+      </div>
+    );
   }
 
+  const memberCode = profile?.member?.memberCode || `CSIM-${profile?.id ?? ''}`;
+
   return (
-    <div className="bg-[#F8F5EE] min-h-[80vh] py-10 px-4">
-      <div className="max-w-6xl mx-auto space-y-8">
-        <div className="bg-[#0B1F3A] text-white p-6 rounded-2xl flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37]">
+    <div className="min-h-screen bg-[#FAF8F5] py-6 sm:py-10 px-4 pb-24">
+      <div className="max-w-5xl mx-auto space-y-6">
+        {/* Welcome Banner */}
+        <div className="bg-gradient-to-r from-[#0B1F3A] to-[#1D4E89] text-white p-5 sm:p-6 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shrink-0">
               <User className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl font-serif font-bold">Welcome, {profile.fullName}</h1>
-              <p className="text-xs text-[#D4AF37]">
-                {profile.member?.memberCode ? `Member ID: ${profile.member.memberCode}` : profile.phone}
-              </p>
+              <h1 className="text-xl sm:text-2xl font-serif font-bold">
+                Welcome, {profile?.fullName}
+              </h1>
+              <p className="text-xs text-blue-200 mt-0.5">Member ID: {memberCode}</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 px-4 py-2 rounded-lg text-sm"
+            className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-medium transition"
           >
-            <LogOut className="w-4 h-4" /> Logout
+            <LogOut className="w-4 h-4" />
+            <span>Logout</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-[#D4AF37]/30">
-            <h2 className="text-lg font-serif font-bold text-[#0B1F3A] flex items-center gap-2 mb-4">
-              <HeartHandshake className="w-5 h-5 text-[#B8860B]" /> Submit Prayer Request
-            </h2>
-            <form onSubmit={submitPrayer} className="space-y-3 mb-6">
-              <textarea
-                rows={3}
-                value={prayerText}
-                onChange={(e) => setPrayerText(e.target.value)}
-                placeholder="Share your prayer request with the pastoral team..."
-                className="w-full p-3 rounded-lg border border-[#D4AF37]/40 text-sm bg-white text-[#0B1F3A] placeholder:text-[#0B1F3A]/50"
-              />
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 text-xs text-[#0B1F3A]/80">
-                  <input
-                    type="checkbox"
-                    checked={isPrivate}
-                    onChange={(e) => setIsPrivate(e.target.checked)}
-                  />
-                  Keep private (visible only to Pastor &amp; Prayer Team)
-                </label>
-                <button
-                  type="submit"
-                  className="bg-[#0B1F3A] text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-[#132f57]"
-                >
-                  Submit Request
-                </button>
+        {/* Main Member Services Grid */}
+        <div>
+          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3 px-1">
+            Member Services
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <Link
+              href="/member/profile"
+              className="bg-white hover:bg-blue-50/50 border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 min-h-[76px] transition"
+            >
+              <div className="p-3 rounded-xl bg-[#0B1F3A]/10 text-[#0B1F3A] shrink-0">
+                <User className="w-6 h-6" />
               </div>
-            </form>
+              <div>
+                <div className="text-base font-bold text-[#0B1F3A]">My Profile</div>
+                <div className="text-xs text-slate-500 mt-0.5">View your details &amp; status</div>
+              </div>
+            </Link>
 
-            <h3 className="text-sm font-bold text-[#0B1F3A] mb-3">Your Prayer Requests</h3>
-            <div className="space-y-2">
-              {prayers.length === 0 ? (
-                <p className="text-xs text-[#0B1F3A]/60">No prayer requests submitted yet.</p>
-              ) : (
-                prayers.map((p) => (
-                  <div key={p.id} className="p-3 rounded-lg bg-[#F8F5EE] border border-[#D4AF37]/20 flex justify-between items-start gap-4">
-                    <p className="text-sm text-[#0B1F3A]">{p.requestText}</p>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#0B1F3A] text-[#D4AF37] shrink-0">
-                      {p.status}
-                    </span>
-                  </div>
-                ))
-              )}
+            <Link
+              href="/member/prayer"
+              className="bg-white hover:bg-blue-50/50 border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 min-h-[76px] transition"
+            >
+              <div className="p-3 rounded-xl bg-[#0B1F3A]/10 text-[#0B1F3A] shrink-0">
+                <HeartHandshake className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="text-base font-bold text-[#0B1F3A]">Prayer Requests</div>
+                <div className="text-xs text-slate-500 mt-0.5">Submit &amp; track requests</div>
+              </div>
+            </Link>
+
+            <Link
+              href="/member/celebrations"
+              className="bg-white hover:bg-amber-50/50 border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 min-h-[76px] transition"
+            >
+              <div className="p-3 rounded-xl bg-[#D4AF37]/20 text-[#8B6508] shrink-0">
+                <Cake className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="text-base font-bold text-[#0B1F3A]">Birthdays &amp; Wishes</div>
+                <div className="text-xs text-slate-500 mt-0.5">Church family celebrations</div>
+              </div>
+            </Link>
+
+            <Link
+              href="/events"
+              className="bg-white hover:bg-blue-50/50 border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 min-h-[76px] transition"
+            >
+              <div className="p-3 rounded-xl bg-[#0B1F3A]/10 text-[#0B1F3A] shrink-0">
+                <Calendar className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="text-base font-bold text-[#0B1F3A]">Church Events</div>
+                <div className="text-xs text-slate-500 mt-0.5">Upcoming festivals &amp; RSVP</div>
+              </div>
+            </Link>
+
+            <Link
+              href="/bible"
+              className="bg-white hover:bg-blue-50/50 border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 min-h-[76px] transition"
+            >
+              <div className="p-3 rounded-xl bg-[#0B1F3A]/10 text-[#0B1F3A] shrink-0">
+                <BookOpen className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="text-base font-bold text-[#0B1F3A]">Tamil Holy Bible</div>
+                <div className="text-xs text-slate-500 mt-0.5">Read all 66 books</div>
+              </div>
+            </Link>
+
+            <Link
+              href="/songs/aaradhanai-geethangal"
+              className="bg-white hover:bg-blue-50/50 border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 min-h-[76px] transition"
+            >
+              <div className="p-3 rounded-xl bg-[#0B1F3A]/10 text-[#0B1F3A] shrink-0">
+                <Music className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="text-base font-bold text-[#0B1F3A]">Aaradhanai Geethangal</div>
+                <div className="text-xs text-slate-500 mt-0.5">861 Tamil worship songs</div>
+              </div>
+            </Link>
+          </div>
+        </div>
+
+        {/* Birthday & Church Greetings Banner */}
+        <div className="bg-white rounded-2xl border border-[#D4AF37]/40 p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 className="text-base font-bold text-[#0B1F3A] flex items-center gap-2">
+              <Cake className="w-5 h-5 text-[#B8860B]" />
+              <span>Birthday Wishes &amp; Church Greetings</span>
+            </h2>
+            <Link href="/member/celebrations" className="text-xs font-semibold text-[#1D4E89] hover:underline">
+              View All
+            </Link>
+          </div>
+          {wishes.birthdays.length === 0 && wishes.anniversaries.length === 0 ? (
+            <p className="text-xs sm:text-sm text-slate-500">
+              No birthdays or anniversaries today. Automated church greetings for birthdays, anniversaries, Christmas, and New Year are sent at 12:00 AM IST.
+            </p>
+          ) : (
+            <div className="space-y-2 text-sm">
+              {wishes.birthdays.map((b) => (
+                <div key={`b-${b.id}`} className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/60 flex items-center justify-between">
+                  <span className="font-semibold text-[#0B1F3A]">🎂 Happy Birthday, {b.fullName}!</span>
+                  {b.dateLabel && <span className="text-xs text-slate-600">{b.dateLabel}</span>}
+                </div>
+              ))}
+              {wishes.anniversaries.map((a) => (
+                <div key={`a-${a.id}`} className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200/60 flex items-center justify-between">
+                  <span className="font-semibold text-[#0B1F3A]">💐 Happy Anniversary, {a.fullName}!</span>
+                  {a.dateLabel && <span className="text-xs text-slate-600">{a.dateLabel}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Row: Digital ID Card + Quick Links */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Digital Membership Card */}
+          <div
+            id="printable-member-card"
+            className="bg-[#0B1F3A] text-white p-6 rounded-2xl border border-[#D4AF37]/40 shadow-sm flex flex-col justify-between gap-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] uppercase tracking-widest text-[#D4AF37]">
+                  Digital Membership Card
+                </div>
+                <div className="text-sm font-serif font-bold mt-0.5">
+                  C.S.I. St. Michael &amp; All Angels Church, Mudalur
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">
+                ACTIVE
+              </span>
+            </div>
+
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <div className="text-lg font-bold">{profile?.fullName}</div>
+                <div className="text-xs text-[#D4AF37]">{memberCode}</div>
+              </div>
+              <button
+                type="button"
+                onClick={handlePrintCard}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-[#D4AF37] hover:bg-[#C29B27] text-[#0B1F3A] text-xs font-bold transition"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print Card</span>
+              </button>
             </div>
           </div>
 
-          <div className="space-y-6">
-            <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-serif font-bold text-[#0B1F3A] flex items-center gap-2">
-                  <Cake className="w-5 h-5 text-[#B8860B]" /> Birthday Wishes
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setShowAll30(!showAll30)}
-                  className="text-xs font-semibold text-[#0B1F3A] underline"
-                >
-                  {showAll30 ? 'Show 7 Days' : 'View All (30 Days)'}
-                </button>
-              </div>
-
-              {birthdayData?.todaysBirthdays && birthdayData.todaysBirthdays.length > 0 && (
-                <div className="p-3 rounded-xl bg-[#F8F5EE] border border-[#D4AF37]/40 space-y-1.5">
-                  <div className="text-xs font-bold uppercase text-[#8B6508]">Today&apos;s Birthdays</div>
-                  {birthdayData.todaysBirthdays.map((b) => (
-                    <div key={b.id} className="text-sm font-medium text-[#0B1F3A]">
-                      🎂 Happy Birthday, {b.fullName}! May God bless you abundantly.
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="space-y-2">
-                <div className="text-xs font-bold uppercase text-[#0B1F3A]/60">
-                  Upcoming Birthdays ({showAll30 ? 'Next 30 Days' : 'Next 7 Days'})
-                </div>
-                {(!birthdayData || (showAll30 ? birthdayData.upcoming30 : birthdayData.upcoming7).length === 0) ? (
-                  <p className="text-xs text-[#0B1F3A]/65">No upcoming birthdays in this period.</p>
-                ) : (
-                  (showAll30 ? birthdayData.upcoming30 : birthdayData.upcoming7).map((b) => (
-                    <div key={b.id} className="flex items-center justify-between gap-3 text-sm border-b pb-2 last:border-0">
-                      <div className="flex items-center gap-2.5">
-                        {b.profilePhoto ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={b.profilePhoto} alt={b.fullName} className="w-8 h-8 rounded-full object-cover border border-[#D4AF37]" />
-                        ) : (
-                          <div className="w-8 h-8 rounded-full bg-[#0B1F3A] text-[#D4AF37] flex items-center justify-center text-xs font-bold">
-                            {b.fullName.charAt(0).toUpperCase()}
-                          </div>
-                        )}
-                        <span className="font-semibold text-[#0B1F3A]">{b.fullName}</span>
-                      </div>
-                      <span className={`text-xs font-semibold ${b.daysUntil <= 1 ? 'text-[#B8860B]' : 'text-[#0B1F3A]/60'}`}>
-                        {b.daysUntil === 0 ? 'Today' : b.daysUntil === 1 ? 'Tomorrow' : `${b.day} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][b.month - 1]}`}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <div className="pt-3 border-t space-y-2 text-xs text-[#0B1F3A]">
-                <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const nextMonth = calMonth === 1 ? 12 : calMonth - 1;
-                      const nextYear = calMonth === 1 ? calYear - 1 : calYear;
-                      setCalMonth(nextMonth);
-                      setCalYear(nextYear);
-                      setSelectedDay(null);
-                      const res = await api.get(`/pastoral/member-birthdays?month=${nextMonth}`);
-                      setBirthdayData(res.data);
-                    }}
-                    className="font-semibold hover:underline"
-                  >
-                    ← Prev Month
-                  </button>
-                  <span className="font-serif font-bold">
-                    {['January','February','March','April','May','June','July','August','September','October','November','December'][calMonth - 1]} {calYear} ({birthdayData?.monthBirthdays?.length ?? 0})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const nextMonth = calMonth === 12 ? 1 : calMonth + 1;
-                      const nextYear = calMonth === 12 ? calYear + 1 : calYear;
-                      setCalMonth(nextMonth);
-                      setCalYear(nextYear);
-                      setSelectedDay(null);
-                      const res = await api.get(`/pastoral/member-birthdays?month=${nextMonth}`);
-                      setBirthdayData(res.data);
-                    }}
-                    className="font-semibold hover:underline"
-                  >
-                    Next Month →
-                  </button>
-                </div>
-                <div className="grid grid-cols-7 gap-1 text-center pt-1">
-                  {Array.from({ length: new Date(calYear, calMonth, 0).getDate() }, (_, i) => i + 1).map((d) => {
-                    const hasBday = birthdayData?.monthBirthdays?.some((b) => b.day === d);
-                    const now = new Date();
-                    const isToday = calYear === now.getFullYear() && calMonth === now.getMonth() + 1 && d === now.getDate();
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setSelectedDay(d)}
-                        className={`py-1 rounded text-[11px] font-semibold flex flex-col items-center justify-center ${
-                          selectedDay === d
-                            ? 'bg-[#0B1F3A] text-white'
-                            : hasBday
-                              ? 'bg-[#D4AF37]/30 text-[#0B1F3A] border border-[#D4AF37]'
-                              : 'text-[#0B1F3A]/60 hover:bg-[#F8F5EE]'
-                        } ${isToday ? 'ring-2 ring-[#B8860B]' : ''}`}
-                      >
-                        <span>{d}</span>
-                        {hasBday && <span className={`w-1 h-1 rounded-full mt-0.5 ${selectedDay === d ? 'bg-[#D4AF37]' : 'bg-[#B8860B]'}`} />}
-                      </button>
-                    );
-                  })}
-                </div>
-                {selectedDay !== null && (
-                  <div className="p-2.5 rounded bg-[#F8F5EE] text-xs space-y-1.5">
-                    <div className="font-bold">
-                      {selectedDay} {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][calMonth - 1]}:
-                    </div>
-                    {(birthdayData?.monthBirthdays?.filter((b) => b.day === selectedDay) || []).length === 0 ? (
-                      <div className="text-[#0B1F3A]/65">No birthdays on this date</div>
-                    ) : (
-                      birthdayData?.monthBirthdays
-                        ?.filter((b) => b.day === selectedDay)
-                        .map((b) => (
-                          <div key={b.id} className="flex items-center gap-2">
-                            {b.profilePhoto ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={b.profilePhoto} alt={b.fullName} className="w-6 h-6 rounded-full object-cover border border-[#D4AF37]" />
-                            ) : (
-                              <div className="w-6 h-6 rounded-full bg-[#0B1F3A] text-[#D4AF37] flex items-center justify-center text-[10px] font-bold">
-                                {b.fullName.charAt(0).toUpperCase()}
-                              </div>
-                            )}
-                            <span className="font-semibold">{b.fullName}</span>
-                          </div>
-                        ))
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {card && (
-              <div className="bg-[#0B1F3A] text-white p-5 rounded-xl border-2 border-[#D4AF37] space-y-3 shadow-md">
-                <div className="flex items-center justify-between border-b border-[#D4AF37]/30 pb-2">
-                  <div>
-                    <div className="text-[10px] uppercase tracking-widest text-[#D4AF37] font-bold">Digital Membership Card</div>
-                    <div className="text-xs font-serif font-bold">C.S.I. St. Michael &amp; All Angels Church, Mudalur</div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded bg-green-600/20 text-green-300 text-[10px] font-bold">{card.status}</span>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-base font-serif font-bold">{card.fullName}</div>
-                    <div className="text-xs font-mono text-[#D4AF37]">{card.memberCode}</div>
-                    {card.family && <div className="text-[11px] text-white/70 mt-0.5">Family: {card.family.familyName}</div>}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="bg-[#D4AF37] text-[#0B1F3A] px-3 py-1.5 rounded text-xs font-bold shrink-0"
-                  >
-                    Print Card
-                  </button>
-                </div>
-                <div className="text-[10px] font-mono text-white/50 truncate">Verify ID: {card.verifyToken}</div>
-              </div>
-            )}
-
-            <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3 text-sm">
-              <h2 className="text-lg font-serif font-bold text-[#0B1F3A]">My Birthday &amp; Anniversary</h2>
-              {(bdayStatus || annivStatus) ? (
-                <div className="space-y-1 text-xs">
-                  {bdayStatus === 'NOT_PROVIDED' && <p className="text-[#0B1F3A]/60">Birthday: Not provided.</p>}
-                  {bdayStatus === 'APPROVED' && <p className="text-green-700 font-medium">Birthday: Approved by Admin.</p>}
-                  {bdayStatus === 'PENDING' && <p className="text-amber-700 font-medium">Birthday: Pending Admin approval.</p>}
-                  {bdayStatus === 'REJECTED' && <p className="text-red-700 font-medium">Birthday: Rejected by Admin. You may submit a corrected date.</p>}
-                  {annivStatus === 'NOT_PROVIDED' && <p className="text-[#0B1F3A]/60">Anniversary: Not provided.</p>}
-                  {annivStatus === 'APPROVED' && <p className="text-green-700 font-medium">Anniversary: Approved by Admin.</p>}
-                  {annivStatus === 'PENDING' && <p className="text-amber-700 font-medium">Anniversary: Pending Admin approval.</p>}
-                  {annivStatus === 'REJECTED' && <p className="text-red-700 font-medium">Anniversary: Rejected by Admin. You may submit a corrected date.</p>}
-                </div>
-              ) : (
-                <p className="text-xs text-[#0B1F3A]/70">Submit your dates below for Admin approval.</p>
-              )}
-              {selfMsg && <div className="p-2 rounded bg-green-50 text-green-800 text-xs">{selfMsg}</div>}
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setSelfMsg('');
-                  const res = await api.patch('/pastoral/me/celebrations', {
-                    ...(selfDob ? { dateOfBirth: selfDob } : {}),
-                    ...(selfAnniv ? { weddingAnniversary: selfAnniv } : {}),
-                    showBirthdayPublic: showBdayPub,
-                    birthdayGreetingConsent: bdayGreetingConsent,
-                    showAnniversaryPublic: showAnnivPub,
-                  });
-                  setSelfMsg(res.data?.message || 'Preferences saved.');
-                  const updated = await api.get('/pastoral/me/celebrations');
-                  setBdayStatus(updated.data?.birthdayApprovalStatus ?? null);
-                  setAnnivStatus(updated.data?.anniversaryApprovalStatus ?? null);
-                }}
-                className="space-y-2.5 text-xs text-[#0B1F3A]"
+          {/* Church Quick Links */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <h2 className="text-base font-bold text-[#0B1F3A] mb-3">Church Quick Links</h2>
+            <div className="grid grid-cols-2 gap-2.5 text-sm">
+              <Link
+                href="/announcements"
+                className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 hover:bg-blue-50 text-[#0B1F3A] font-medium min-h-[44px]"
               >
-                <div>
-                  <label className="block font-semibold mb-1">Date of Birth</label>
-                  <input type="date" value={selfDob} onChange={(e) => setSelfDob(e.target.value)} className="w-full px-3 py-1.5 border rounded bg-white text-[#0B1F3A]" />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Wedding Anniversary</label>
-                  <input type="date" value={selfAnniv} onChange={(e) => setSelfAnniv(e.target.value)} className="w-full px-3 py-1.5 border rounded bg-white text-[#0B1F3A]" />
-                </div>
-                <label className="flex items-center gap-2"><input type="checkbox" checked={showBdayPub} onChange={(e) => setShowBdayPub(e.target.checked)} /> Show my birthday publicly</label>
-                <label className="flex items-center gap-2"><input type="checkbox" checked={bdayGreetingConsent} onChange={(e) => setBdayGreetingConsent(e.target.checked)} /> Receive birthday greeting emails</label>
-                <label className="flex items-center gap-2"><input type="checkbox" checked={showAnnivPub} onChange={(e) => setShowAnnivPub(e.target.checked)} /> Show my anniversary publicly</label>
-                <button type="submit" className="w-full bg-[#0B1F3A] text-white py-2 rounded-lg font-semibold">Save Preferences</button>
-              </form>
-            </div>
-
-            <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-2 text-sm">
-              <h2 className="text-lg font-serif font-bold text-[#0B1F3A] flex items-center gap-2 mb-2">
-                <Calendar className="w-5 h-5 text-[#B8860B]" /> Quick Links
-              </h2>
-              <a href="/worship" className="block text-[#0B1F3A] hover:text-[#B8860B]">
-                • Worship Schedule
-              </a>
-              <Link href="/events" className="block text-[#0B1F3A] hover:text-[#B8860B]">
-                • Upcoming Festivals &amp; Events
+                <Bell className="w-4 h-4 text-[#1D4E89]" />
+                <span>Announcements</span>
               </Link>
-              <a href="/songs" className="block text-[#0B1F3A] hover:text-[#B8860B]">
-                • Tamil &amp; English Song Library
-              </a>
-              <div className="pt-2 flex items-center gap-1.5 text-xs text-[#0B1F3A]/60">
-                <Bell className="w-3.5 h-3.5" /> Notifications active
-              </div>
+              <Link
+                href="/live"
+                className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 hover:bg-blue-50 text-[#0B1F3A] font-medium min-h-[44px]"
+              >
+                <Radio className="w-4 h-4 text-rose-600" />
+                <span>YouTube LIVE</span>
+              </Link>
+              <Link
+                href="/worship"
+                className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 hover:bg-blue-50 text-[#0B1F3A] font-medium min-h-[44px]"
+              >
+                <Clock className="w-4 h-4 text-[#1D4E89]" />
+                <span>Worship Times</span>
+              </Link>
+              <Link
+                href="/contact"
+                className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 hover:bg-blue-50 text-[#0B1F3A] font-medium min-h-[44px]"
+              >
+                <Phone className="w-4 h-4 text-[#1D4E89]" />
+                <span>Contact Us</span>
+              </Link>
             </div>
           </div>
         </div>
