@@ -1,0 +1,264 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  RefreshControl,
+  Image,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { COLORS } from '../../src/theme/colors';
+import { useAuth } from '../../src/context/AuthContext';
+import { apiFetch } from '../../src/api/client';
+
+interface EventItem {
+  id: number;
+  title: string;
+  eventDate?: string;
+  location?: string;
+}
+
+interface AnnouncementItem {
+  id: number;
+  title: string;
+  content?: string;
+  createdAt?: string;
+}
+
+const QUICK_LINKS = [
+  { label: 'Worship', icon: 'time-outline' as const, route: '/screens/worship' as const },
+  { label: 'Tamil Bible', icon: 'book-outline' as const, route: '/screens/bible' as const },
+  { label: 'Notices', icon: 'megaphone-outline' as const, route: '/screens/announcements' as const },
+  { label: 'Gallery', icon: 'images-outline' as const, route: '/screens/gallery' as const },
+  { label: 'About', icon: 'information-circle-outline' as const, route: '/screens/about' as const },
+  { label: 'Contact', icon: 'location-outline' as const, route: '/screens/contact' as const },
+];
+
+export default function HomeScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadHomeData = useCallback(async () => {
+    try {
+      const [evRes, annRes] = await Promise.allSettled([
+        apiFetch<{ events?: EventItem[] } | EventItem[]>('/api/events'),
+        apiFetch<{ announcements?: AnnouncementItem[] } | AnnouncementItem[]>('/api/announcements'),
+      ]);
+      if (evRes.status === 'fulfilled') {
+        const list = Array.isArray(evRes.value) ? evRes.value : evRes.value.events || [];
+        setEvents(list.slice(0, 3));
+      }
+      if (annRes.status === 'fulfilled') {
+        const list = Array.isArray(annRes.value) ? annRes.value : annRes.value.announcements || [];
+        setAnnouncements(list.slice(0, 3));
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadHomeData();
+  }, [loadHomeData]);
+
+  const todayStr = new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const memberName = user?.member?.fullName || user?.email;
+
+  return (
+    <ScrollView
+      style={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadHomeData();
+          }}
+          tintColor={COLORS.gold}
+        />
+      }
+    >
+      <View style={styles.hero}>
+        <View style={styles.heroTop}>
+          <Image source={require('../../assets/images/icon.png')} style={styles.logo} />
+          <View style={styles.heroTextWrap}>
+            <Text style={styles.churchName}>C.S.I. St. Michael &amp; All Angels</Text>
+            <Text style={styles.churchLoc}>Mudalur, Tamil Nadu</Text>
+          </View>
+        </View>
+        <Text style={styles.dateText}>{todayStr}</Text>
+        <Text style={styles.welcomeText}>
+          {memberName ? `Welcome, ${memberName}` : 'Welcome to Our Church App'}
+        </Text>
+        {!user && (
+          <TouchableOpacity
+            style={styles.loginChip}
+            onPress={() => router.push('/auth/login')}
+          >
+            <Ionicons name="log-in-outline" size={16} color={COLORS.navy} />
+            <Text style={styles.loginChipText}>Member Login</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Quick Access</Text>
+        <View style={styles.grid}>
+          {QUICK_LINKS.map((item) => (
+            <TouchableOpacity
+              key={item.label}
+              style={styles.gridItem}
+              onPress={() => router.push(item.route)}
+            >
+              <View style={styles.gridIconBox}>
+                <Ionicons name={item.icon} size={22} color={COLORS.navy} />
+              </View>
+              <Text style={styles.gridLabel}>{item.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Upcoming Events</Text>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/events')}>
+            <Text style={styles.seeAll}>See All</Text>
+          </TouchableOpacity>
+        </View>
+        {events.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>No upcoming events posted yet.</Text>
+          </View>
+        ) : (
+          events.map((ev) => (
+            <View key={ev.id} style={styles.card}>
+              <Text style={styles.cardTitle}>{ev.title}</Text>
+              {ev.eventDate && (
+                <Text style={styles.cardMeta}>
+                  {new Date(ev.eventDate).toLocaleDateString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                  {ev.location ? ` • ${ev.location}` : ''}
+                </Text>
+              )}
+            </View>
+          ))
+        )}
+      </View>
+
+      <View style={[styles.section, { marginBottom: 28 }]}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Latest Announcements</Text>
+          <TouchableOpacity onPress={() => router.push('/screens/announcements')}>
+            <Text style={styles.seeAll}>See All</Text>
+          </TouchableOpacity>
+        </View>
+        {announcements.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>No announcements at the moment.</Text>
+          </View>
+        ) : (
+          announcements.map((ann) => (
+            <View key={ann.id} style={styles.card}>
+              <Text style={styles.cardTitle}>{ann.title}</Text>
+              {ann.content && (
+                <Text style={styles.cardBody} numberOfLines={2}>
+                  {ann.content}
+                </Text>
+              )}
+            </View>
+          ))
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  hero: {
+    backgroundColor: COLORS.navy,
+    paddingTop: 52,
+    paddingBottom: 24,
+    paddingHorizontal: 20,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+  },
+  heroTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
+  logo: { width: 48, height: 48, borderRadius: 12, marginRight: 12 },
+  heroTextWrap: { flex: 1 },
+  churchName: { color: COLORS.white, fontSize: 17, fontWeight: '700' },
+  churchLoc: { color: COLORS.gold, fontSize: 12, fontWeight: '600', marginTop: 2 },
+  dateText: { color: '#CBD5E1', fontSize: 12 },
+  welcomeText: { color: COLORS.white, fontSize: 22, fontWeight: '700', marginTop: 4 },
+  loginChip: {
+    marginTop: 12,
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.gold,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  loginChipText: { color: COLORS.navy, fontWeight: '700', fontSize: 13 },
+  section: { paddingHorizontal: 16, marginTop: 20 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: COLORS.navy, marginBottom: 10 },
+  seeAll: { fontSize: 13, fontWeight: '600', color: COLORS.navyLight },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
+  gridItem: {
+    width: '31%',
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    paddingVertical: 14,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  gridIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  gridLabel: { fontSize: 12, fontWeight: '600', color: COLORS.text },
+  card: {
+    backgroundColor: COLORS.white,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: COLORS.navy },
+  cardMeta: { fontSize: 12, color: COLORS.textMuted, marginTop: 4 },
+  cardBody: { fontSize: 13, color: COLORS.text, marginTop: 4, lineHeight: 18 },
+  emptyCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  emptyText: { fontSize: 13, color: COLORS.textMuted, textAlign: 'center' },
+});
