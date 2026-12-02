@@ -1,17 +1,59 @@
 {
+  "id": "/",
   "name": "C.S.I. St. Michael & All Angels Church, Mudalur",
   "short_name": "CSI Mudalur",
-  "description": "Official church app for C.S.I. St. Michael & All Angels Church, Mudalur — Tamil Bible, Aaradhanai Geethangal, Events, Announcements & Member Portal.",
+  "description": "Official church app for C.S.I. St. Michael & All Angels Church, Mudalur — Tamil Bible, Aaradhanai Geethangal, Live Worship, Events, Prayer Points & Member Portal.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0B1F3A",
   "theme_color": "#0B1F3A",
   "orientation": "portrait-primary",
+  "categories": ["lifestyle", "books", "social"],
   "icons": [
     {
-      "src": "/favicon.ico",
-      "sizes": "48x48 64x64",
-      "type": "image/x-icon"
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Tamil Holy Bible",
+      "short_name": "Bible",
+      "url": "/bible",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Aaradhanai Geethangal",
+      "short_name": "Songs",
+      "url": "/songs",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Watch Live",
+      "short_name": "Live",
+      "url": "/live",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Prayer Points",
+      "short_name": "Prayer",
+      "url": "/prayer-points",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

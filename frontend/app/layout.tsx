@@ -3,17 +3,29 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
+import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
+  themeColor: '#0B1F3A',
 };
 
 export const metadata: Metadata = {
   title: 'C.S.I. St. Michael and All Angels Church, Mudalur',
   description:
-    'Official website and Digital Church Management System for C.S.I. St. Michael and All Angels Church, Mudalur, Tamil Nadu, India.',
+    'Official app and Digital Church Management System for C.S.I. St. Michael and All Angels Church, Mudalur, Tamil Nadu, India.',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'CSI Mudalur',
+  },
+  icons: {
+    icon: '/icons/icon-192.png',
+    apple: '/icons/apple-touch-icon.png',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -24,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Navbar />
         </Suspense>
         <main className="flex-1">{children}</main>
+        <PwaInstallPrompt />
         <Footer />
       </body>
     </html>
