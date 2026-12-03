@@ -1,19 +1,32 @@
 import { prisma } from '../lib/prisma';
 
+const VERIFIED_USER_IDS = [2, 4, 576];
+
 async function main() {
   const dryRun = !process.argv.includes('--apply');
   console.log(`[Backfill] Mode: ${dryRun ? 'DRY RUN (no changes)' : 'APPLY'}`);
 
   const existingChurch = await prisma.church.findUnique({ where: { churchCode: 'CH001' } });
-  const totalUsers = await prisma.user.count();
-  const existingMemberships = await prisma.memberChurch.count();
+  const eligibleUsers = await prisma.user.findMany({
+    where: {
+      id: { in: VERIFIED_USER_IDS },
+      member: {
+        status: 'ACTIVE',
+        memberCode: { startsWith: 'CSIM-' },
+      },
+    },
+    include: { member: true },
+    orderBy: { id: 'asc' },
+  });
 
   console.log(`[Backfill] CH001 exists: ${Boolean(existingChurch)}`);
-  console.log(`[Backfill] Total users in DB: ${totalUsers}`);
-  console.log(`[Backfill] Existing MemberChurch rows: ${existingMemberships}`);
+  console.log(`[Backfill] Eligible verified users found: ${eligibleUsers.length}`);
+  for (const u of eligibleUsers) {
+    console.log(`  - User #${u.id} | ${u.member?.fullName} | ${u.member?.memberCode}`);
+  }
 
   if (dryRun) {
-    console.log('[Backfill] Dry-run complete. Re-run with --apply when approved.');
+    console.log('[Backfill] Dry-run complete. Re-run with --apply when ready.');
     return;
   }
 
@@ -31,9 +44,8 @@ async function main() {
       },
     }));
 
-  const users = await prisma.user.findMany({ select: { id: true } });
   let created = 0;
-  for (const u of users) {
+  for (const u of eligibleUsers) {
     const exists = await prisma.memberChurch.findUnique({
       where: { userId_churchId: { userId: u.id, churchId: church.id } },
     });
@@ -43,6 +55,7 @@ async function main() {
           userId: u.id,
           churchId: church.id,
           membershipType: 'PRIMARY',
+          membershipNo: u.member?.memberCode || null,
           approvalStatus: 'APPROVED',
           isActive: true,
         },
