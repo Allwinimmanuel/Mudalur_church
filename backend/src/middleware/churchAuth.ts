@@ -33,11 +33,13 @@ export async function requireApprovedMembership(
     }
 
     const role = req.user.role || '';
-    if (role === 'SUPER_ADMIN' || role === 'CHURCH_ADMIN' || role === 'PASTOR') {
+    if (role === 'SUPER_ADMIN') {
       next();
       return;
     }
 
+    // Both ordinary members and CHURCH_ADMIN / PASTOR must have an APPROVED
+    // active membership in the requested churchId (prevents cross-church admin access).
     const membership = await prisma.memberChurch.findUnique({
       where: { userId_churchId: { userId: req.user.userId, churchId } },
     });
