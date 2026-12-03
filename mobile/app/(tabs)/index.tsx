@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../src/theme/colors';
 import { useAuth } from '../../src/context/AuthContext';
+import { useChurch } from '../../src/context/ChurchContext';
 import { apiFetch } from '../../src/api/client';
 
 interface EventItem {
@@ -40,6 +41,7 @@ const QUICK_LINKS = [
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { memberships, activeChurch, switchChurch } = useChurch();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -94,10 +96,37 @@ export default function HomeScreen() {
         <View style={styles.heroTop}>
           <Image source={require('../../assets/images/icon.png')} style={styles.logo} />
           <View style={styles.heroTextWrap}>
-            <Text style={styles.churchName}>C.S.I. St. Michael &amp; All Angels</Text>
-            <Text style={styles.churchLoc}>Mudalur, Tamil Nadu</Text>
+            <Text style={styles.churchName}>
+              {activeChurch?.name || 'C.S.I. St. Michael & All Angels'}
+            </Text>
+            <Text style={styles.churchLoc}>
+              {activeChurch ? `${activeChurch.city}, ${activeChurch.state} (${activeChurch.churchCode})` : 'Mudalur, Tamil Nadu'}
+            </Text>
           </View>
         </View>
+        {memberships.length > 1 && (
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+            {memberships.map((m) => {
+              const isSelected = activeChurch?.id === m.church.id;
+              return (
+                <TouchableOpacity
+                  key={m.id}
+                  onPress={() => switchChurch(m.church.id)}
+                  style={{
+                    backgroundColor: isSelected ? COLORS.gold : 'rgba(255,255,255,0.14)',
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 14,
+                  }}
+                >
+                  <Text style={{ color: isSelected ? COLORS.navy : COLORS.white, fontSize: 11, fontWeight: '700' }}>
+                    {m.membershipType}: {m.church.churchCode}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
         <Text style={styles.dateText}>{todayStr}</Text>
         <Text style={styles.welcomeText}>
           {memberName ? `Welcome, ${memberName}` : 'Welcome to Our Church App'}

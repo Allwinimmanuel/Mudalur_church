@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
+import { useChurch } from '../../src/context/ChurchContext';
 
 interface OrderItem {
   id: number;
@@ -23,15 +24,18 @@ interface OrderOfService {
 }
 
 export default function OrderOfServiceScreen() {
+  const { activeChurch } = useChurch();
   const [orders, setOrders] = useState<OrderOfService[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch<{ orders: OrderOfService[] }>('/api/order-of-service?churchId=1')
+    const churchId = activeChurch?.id || 1;
+    setLoading(true);
+    apiFetch<{ orders: OrderOfService[] }>(`/api/order-of-service?churchId=${churchId}`)
       .then((res) => setOrders(res.orders || []))
       .catch(() => setOrders([]))
       .finally(() => setLoading(false));
-  }, []);
+  }, [activeChurch?.id]);
 
   if (loading) return <ActivityIndicator style={{ flex: 1 }} size="large" color={COLORS.navy} />;
 

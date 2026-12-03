@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { requireApprovedMembership } from '../middleware/churchAuth';
 
 const router = Router();
 
@@ -29,7 +30,7 @@ router.get('/churches/lookup/:code', async (req: Request, res: Response) => {
       return;
     }
     res.json({ church });
-  } catch (err) {
+  } catch {
     res.status(500).json({ message: 'Failed to look up church.' });
   }
 });
@@ -38,8 +39,13 @@ router.get('/churches/lookup/:code', async (req: Request, res: Response) => {
 router.get('/churches/my-memberships', requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId;
+    const onlyApproved = req.query.approved === 'true';
     const memberships = await prisma.memberChurch.findMany({
-      where: { userId, isActive: true },
+      where: {
+        userId,
+        isActive: true,
+        ...(onlyApproved ? { approvalStatus: 'APPROVED' } : {}),
+      },
       include: { church: true },
       orderBy: [{ membershipType: 'asc' }, { createdAt: 'asc' }],
     });
@@ -49,7 +55,7 @@ router.get('/churches/my-memberships', requireAuth, async (req: Request, res: Re
   }
 });
 
-// Member: Join a church as PRIMARY or SECONDARY using Unique Church ID
+// Member: Join a church as PRIMARY or SECONDARY using Unique Church ID (always starts PENDING)
 router.post('/churches/join', requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId;
@@ -89,23 +95,111 @@ router.post('/churches/join', requireAuth, async (req: Request, res: Response) =
   }
 });
 
-// Public/Member: Get PUBLISHED Order of Service for a church
-router.get('/order-of-service', async (req: Request, res: Response) => {
-  try {
-    const churchId = Number(req.query.churchId) || 1;
-    const orders = await prisma.orderOfService.findMany({
-      where: { churchId, status: 'PUBLISHED' },
-      include: { items: { orderBy: { sortOrder: 'asc' } } },
-      orderBy: { serviceDate: 'desc' },
-      take: 10,
-    });
-    res.json({ orders });
-  } catch {
-    res.status(500).json({ message: 'Failed to load Order of Service.' });
+// Admin: List pending membership requests
+router.get(
+  '/admin/memberships/pending',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = req.query.churchId ? Number(req.query.churchId) : undefined;
+      const memberships = await prisma.memberChurch.findMany({
+        where: {
+          approvalStatus: 'PENDING',
+          ...(churchId ? { churchId } : {}),
+        },
+        include: { church: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      res.json({ memberships });
+    } catch {
+      res.status(500).json({ message: 'Failed to load pending memberships.' });
+    }
   }
-});
+);
 
-// Church Admin: Create & publish Order of Service
+// Admin: Approve membership
+router.patch(
+  '/admin/memberships/:id/approve',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const membership = await prisma.memberChurch.update({
+        where: { id },
+        data: { approvalStatus: 'APPROVED', isActive: true },
+        include: { church: true },
+      });
+      res.json({ membership, message: 'Membership approved.' });
+    } catch {
+      res.status(500).json({ message: 'Failed to approve membership.' });
+    }
+  }
+);
+
+// Admin: Reject membership
+router.patch(
+  '/admin/memberships/:id/reject',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const membership = await prisma.memberChurch.update({
+        where: { id },
+        data: { approvalStatus: 'REJECTED', isActive: false },
+        include: { church: true },
+      });
+      res.json({ membership, message: 'Membership rejected.' });
+    } catch {
+      res.status(500).json({ message: 'Failed to reject membership.' });
+    }
+  }
+);
+
+// Member (Approved): Get PUBLISHED Order of Service for a specific church
+router.get(
+  '/order-of-service',
+  requireAuth,
+  requireApprovedMembership,
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = Number(req.query.churchId);
+      const orders = await prisma.orderOfService.findMany({
+        where: { churchId, status: 'PUBLISHED' },
+        include: { items: { orderBy: { sortOrder: 'asc' } } },
+        orderBy: { serviceDate: 'desc' },
+        take: 10,
+      });
+      res.json({ orders });
+    } catch {
+      res.status(500).json({ message: 'Failed to load Order of Service.' });
+    }
+  }
+);
+
+// Admin: Get all Orders of Service (Draft + Published) for a church
+router.get(
+  '/admin/order-of-service',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = Number(req.query.churchId) || 1;
+      const orders = await prisma.orderOfService.findMany({
+        where: { churchId },
+        include: { items: { orderBy: { sortOrder: 'asc' } } },
+        orderBy: { serviceDate: 'desc' },
+      });
+      res.json({ orders });
+    } catch {
+      res.status(500).json({ message: 'Failed to load Order of Service.' });
+    }
+  }
+);
+
+// Admin: Create Order of Service
 router.post(
   '/order-of-service',
   requireAuth,
@@ -144,6 +238,70 @@ router.post(
   }
 );
 
+// Admin: Update / Publish / Reorder Order of Service
+router.put(
+  '/order-of-service/:id',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const { title, serviceDate, serviceTime, worshipType, status, items } = req.body;
+
+      const order = await prisma.$transaction(async (tx) => {
+        if (Array.isArray(items)) {
+          await tx.orderOfServiceItem.deleteMany({ where: { orderId: id } });
+        }
+        return tx.orderOfService.update({
+          where: { id },
+          data: {
+            ...(title !== undefined ? { title: String(title) } : {}),
+            ...(serviceDate !== undefined ? { serviceDate: new Date(serviceDate) } : {}),
+            ...(serviceTime !== undefined ? { serviceTime: serviceTime || null } : {}),
+            ...(worshipType !== undefined ? { worshipType: worshipType || null } : {}),
+            ...(status !== undefined ? { status: status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT' } : {}),
+            ...(Array.isArray(items)
+              ? {
+                  items: {
+                    create: items.map((it: any, idx: number) => ({
+                      sortOrder: idx + 1,
+                      itemType: String(it.itemType || 'PROGRAMME'),
+                      title: String(it.title || ''),
+                      assignedPerson: it.assignedPerson || null,
+                      bibleReference: it.bibleReference || null,
+                      songInfo: it.songInfo || null,
+                      notes: it.notes || null,
+                    })),
+                  },
+                }
+              : {}),
+          },
+          include: { items: { orderBy: { sortOrder: 'asc' } } },
+        });
+      });
+      res.json({ order });
+    } catch {
+      res.status(500).json({ message: 'Failed to update Order of Service.' });
+    }
+  }
+);
+
+// Admin: Delete Order of Service
+router.delete(
+  '/order-of-service/:id',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      await prisma.orderOfService.delete({ where: { id } });
+      res.json({ message: 'Order of Service deleted.' });
+    } catch {
+      res.status(500).json({ message: 'Failed to delete Order of Service.' });
+    }
+  }
+);
+
 // Super Admin: List all churches across India
 router.get(
   '/super-admin/churches',
@@ -151,9 +309,7 @@ router.get(
   requireRole('SUPER_ADMIN'),
   async (_req: Request, res: Response) => {
     try {
-      const churches = await prisma.church.findMany({
-        orderBy: { id: 'asc' },
-      });
+      const churches = await prisma.church.findMany({ orderBy: { id: 'asc' } });
       res.json({ churches });
     } catch {
       res.status(500).json({ message: 'Failed to load churches.' });
@@ -161,7 +317,7 @@ router.get(
   }
 );
 
-// Super Admin: Register a new church with auto-generated unique Church ID (CH001, CH002...)
+// Super Admin: Concurrency-safe Church registration with atomic retry on P2002
 router.post(
   '/super-admin/churches',
   requireAuth,
@@ -174,23 +330,36 @@ router.post(
         res.status(400).json({ message: 'Name, state, district, and city are required.' });
         return;
       }
-      const count = await prisma.church.count();
-      const churchCode = `CH${String(count + 1).padStart(3, '0')}`;
-      const church = await prisma.church.create({
-        data: {
-          churchCode,
-          name: String(name).trim(),
-          denomination: denomination || null,
-          state: String(state).trim(),
-          district: String(district).trim(),
-          city: String(city).trim(),
-          address: address || null,
-          logoUrl: logoUrl || null,
-          pastorName: pastorName || null,
-          pastorPhone: pastorPhone || null,
-        },
-      });
-      res.status(201).json({ church });
+
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const last = await prisma.church.findFirst({
+          orderBy: { id: 'desc' },
+          select: { id: true },
+        });
+        const nextNum = (last?.id ?? 0) + 1 + attempt;
+        const churchCode = `CH${String(nextNum).padStart(3, '0')}`;
+        try {
+          const church = await prisma.church.create({
+            data: {
+              churchCode,
+              name: String(name).trim(),
+              denomination: denomination || null,
+              state: String(state).trim(),
+              district: String(district).trim(),
+              city: String(city).trim(),
+              address: address || null,
+              logoUrl: logoUrl || null,
+              pastorName: pastorName || null,
+              pastorPhone: pastorPhone || null,
+            },
+          });
+          res.status(201).json({ church });
+          return;
+        } catch (err: any) {
+          if (err?.code === 'P2002' && attempt < 4) continue;
+          throw err;
+        }
+      }
     } catch {
       res.status(500).json({ message: 'Failed to register church.' });
     }
