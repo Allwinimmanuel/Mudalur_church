@@ -7,12 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "csimudalur",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/images/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B1F3A"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.csimudalur.church",
@@ -35,10 +29,29 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B1F3A"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "7b0f5e9f-e6b1-42bc-a53b-22d52979e51d"
+      }
     }
   }
 }

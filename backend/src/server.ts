@@ -19,6 +19,7 @@ import eventsRoutes from './routes/events.routes';
 import communityRoutes from './routes/community.routes';
 import adminRoutes from './routes/admin.routes';
 import pastoralRoutes from './routes/pastoral.routes';
+import churchesRoutes from './routes/churches.routes';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -184,6 +185,7 @@ app.use('/api', eventsRoutes);
 app.use('/api', communityRoutes);
 app.use('/api', adminRoutes);
 app.use('/api/pastoral', pastoralRoutes);
+app.use('/api', churchesRoutes);
 
 // Error handler
 app.use(

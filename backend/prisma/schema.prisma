@@ -629,3 +629,79 @@ model MembershipCard {
 
   @@map("membership_cards")
 }
+
+model Church {
+  id           Int      @id @default(autoincrement())
+  churchCode   String   @unique @map("church_code") @db.VarChar(20)
+  name         String   @db.VarChar(255)
+  denomination String?  @db.VarChar(120)
+  state        String   @db.VarChar(100)
+  district     String   @db.VarChar(100)
+  city         String   @db.VarChar(100)
+  address      String?  @db.Text
+  logoUrl      String?  @map("logo_url") @db.VarChar(500)
+  pastorName   String?  @map("pastor_name") @db.VarChar(150)
+  pastorPhone  String?  @map("pastor_phone") @db.VarChar(30)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  memberships     MemberChurch[]
+  ordersOfService OrderOfService[]
+
+  @@index([state, district, city])
+  @@map("churches")
+}
+
+model MemberChurch {
+  id             Int      @id @default(autoincrement())
+  userId         Int      @map("user_id")
+  churchId       Int      @map("church_id")
+  membershipType String   @default("PRIMARY") @map("membership_type") @db.VarChar(20)
+  membershipNo   String?  @map("membership_no") @db.VarChar(50)
+  approvalStatus String   @default("PENDING") @map("approval_status") @db.VarChar(20)
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, churchId])
+  @@index([churchId, approvalStatus])
+  @@map("member_churches")
+}
+
+model OrderOfService {
+  id          Int      @id @default(autoincrement())
+  churchId    Int      @map("church_id")
+  title       String   @db.VarChar(255)
+  serviceDate DateTime @map("service_date")
+  serviceTime String?  @map("service_time") @db.VarChar(50)
+  worshipType String?  @map("worship_type") @db.VarChar(100)
+  status      String   @default("DRAFT") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  church Church               @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  items  OrderOfServiceItem[]
+
+  @@index([churchId, status, serviceDate])
+  @@map("orders_of_service")
+}
+
+model OrderOfServiceItem {
+  id             Int     @id @default(autoincrement())
+  orderId        Int     @map("order_id")
+  sortOrder      Int     @default(0) @map("sort_order")
+  itemType       String  @map("item_type") @db.VarChar(60)
+  title          String  @db.VarChar(255)
+  assignedPerson String? @map("assigned_person") @db.VarChar(150)
+  bibleReference String? @map("bible_reference") @db.VarChar(150)
+  songInfo       String? @map("song_info") @db.VarChar(255)
+  notes          String? @db.Text
+
+  order OrderOfService @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, sortOrder])
+  @@map("order_of_service_items")
+}

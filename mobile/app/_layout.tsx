@@ -20,6 +20,7 @@ export default function RootLayout() {
         <Stack.Screen name="auth/register" options={{ title: 'Member Registration', headerShown: false }} />
         <Stack.Screen name="screens/announcements" options={{ title: 'Announcements' }} />
         <Stack.Screen name="screens/worship" options={{ title: 'Worship Services' }} />
+        <Stack.Screen name="screens/order-of-service" options={{ title: 'Order of Service' }} />
         <Stack.Screen name="screens/bible" options={{ title: 'Tamil Holy Bible' }} />
         <Stack.Screen name="screens/about" options={{ title: 'About Our Church' }} />
         <Stack.Screen name="screens/gallery" options={{ title: 'Church Gallery' }} />

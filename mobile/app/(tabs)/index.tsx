@@ -30,10 +30,10 @@ interface AnnouncementItem {
 
 const QUICK_LINKS = [
   { label: 'Worship', icon: 'time-outline' as const, route: '/screens/worship' as const },
+  { label: 'Order', icon: 'list-outline' as const, route: '/screens/order-of-service' as const },
   { label: 'Tamil Bible', icon: 'book-outline' as const, route: '/screens/bible' as const },
   { label: 'Notices', icon: 'megaphone-outline' as const, route: '/screens/announcements' as const },
   { label: 'Gallery', icon: 'images-outline' as const, route: '/screens/gallery' as const },
-  { label: 'About', icon: 'information-circle-outline' as const, route: '/screens/about' as const },
   { label: 'Contact', icon: 'location-outline' as const, route: '/screens/contact' as const },
 ];
 
@@ -120,7 +120,7 @@ export default function HomeScreen() {
             <TouchableOpacity
               key={item.label}
               style={styles.gridItem}
-              onPress={() => router.push(item.route)}
+              onPress={() => router.push(item.route as never)}
             >
               <View style={styles.gridIconBox}>
                 <Ionicons name={item.icon} size={22} color={COLORS.navy} />
