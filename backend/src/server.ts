@@ -28,9 +28,28 @@ app.set('trust proxy', 1);
 
 app.use(helmet());
 
+const ALLOWED_ORIGINS = Array.from(
+  new Set(
+    [
+      process.env.FRONTEND_URL,
+      'https://mudalur-church.vercel.app',
+      'http://localhost:3000',
+      'http://localhost:8081',
+      'http://localhost:8083',
+    ].filter((o): o is string => Boolean(o))
+  )
+);
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    origin: (origin, callback) => {
+      // Allow native mobile/curl requests (no Origin header) or explicitly allowlisted origins
+      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error('Not allowed by CORS'));
+    },
     credentials: true,
   })
 );
