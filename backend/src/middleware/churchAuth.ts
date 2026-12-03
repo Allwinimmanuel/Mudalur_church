@@ -32,8 +32,8 @@ export async function requireApprovedMembership(
       return;
     }
 
-    const roles = req.user.roles || [];
-    if (roles.includes('SUPER_ADMIN') || roles.includes('CHURCH_ADMIN') || roles.includes('PASTOR')) {
+    const role = req.user.role || '';
+    if (role === 'SUPER_ADMIN' || role === 'CHURCH_ADMIN' || role === 'PASTOR') {
       next();
       return;
     }
