@@ -1,4 +1,4 @@
-﻿-- AlterTable
+-- AlterTable
 ALTER TABLE `announcements` ADD COLUMN `church_id` INTEGER NULL;
 
 -- AlterTable
