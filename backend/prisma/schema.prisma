@@ -77,7 +77,8 @@ model User {
   id               Int               @id @default(autoincrement())
   phone            String            @unique @db.VarChar(20)
   fullName         String            @map("full_name") @db.VarChar(150)
-  passwordHash     String?           @map("password_hash") @db.VarChar(255)
+  passwordHash       String?           @map("password_hash") @db.VarChar(255)
+  mustChangePassword Boolean           @default(false) @map("must_change_password")
   roleId           Int               @map("role_id")
   role             UserRole          @relation(fields: [roleId], references: [id])
   isVerified       Boolean           @default(false) @map("is_verified")
@@ -125,6 +126,9 @@ model Family {
   createdAt      DateTime        @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("families")
 }
 
@@ -137,6 +141,9 @@ model Ministry {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("ministries")
 }
 
@@ -194,6 +201,9 @@ model Member {
   @@index([phone])
   @@index([familyId])
   @@index([ministryId])
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("members")
 }
 
@@ -313,6 +323,9 @@ model Event {
 
   @@index([startDate])
   @@index([category])
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("events")
 }
 
@@ -373,6 +386,9 @@ model WorshipSchedule {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("worship_schedules")
 }
 
@@ -390,23 +406,77 @@ model Announcement {
   updatedAt      DateTime       @updatedAt @map("updated_at")
 
   @@index([publishedAt])
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("announcements")
 }
 
 model Notification {
   id             Int           @id @default(autoincrement())
+  churchId       Int           @default(1) @map("church_id")
   userId         Int           @map("user_id")
   user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   announcementId Int?          @map("announcement_id")
   announcement   Announcement? @relation(fields: [announcementId], references: [id], onDelete: SetNull)
   title          String        @db.VarChar(200)
   message        String        @db.Text
+  category       String        @default("GENERAL") @db.VarChar(60)
+  dedupKey       String?       @map("dedup_key") @db.VarChar(180)
   channel        String        @default("IN_APP") @db.VarChar(30)
+  status         String        @default("SENT") @db.VarChar(30)
+  scheduledFor   DateTime?     @map("scheduled_for")
   isRead         Boolean       @default(false) @map("is_read")
+  readAt         DateTime?     @map("read_at")
   createdAt      DateTime      @default(now()) @map("created_at")
 
+  @@unique([churchId, userId, dedupKey])
+  @@index([churchId, userId, isRead])
   @@index([userId, isRead])
   @@map("notifications")
+}
+
+model NotificationPreference {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  churchId  Int      @map("church_id")
+  category  String   @db.VarChar(60)
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, churchId, category])
+  @@index([churchId, userId])
+  @@map("notification_preferences")
+}
+
+model DeviceToken {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  churchId  Int      @map("church_id")
+  token     String   @db.VarChar(255)
+  platform  String   @default("android") @db.VarChar(30)
+  isActive  Boolean  @default(true) @map("is_active")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, churchId, token])
+  @@index([churchId, userId])
+  @@map("device_tokens")
+}
+
+model ChurchInvitation {
+  id               Int       @id @default(autoincrement())
+  churchId         Int       @map("church_id")
+  code             String    @unique @db.VarChar(64)
+  invitedEmail     String?   @map("invited_email") @db.VarChar(200)
+  invitedName      String?   @map("invited_name") @db.VarChar(200)
+  status           String    @default("PENDING") @db.VarChar(30)
+  expiresAt        DateTime  @map("expires_at")
+  createdBy        Int       @map("created_by")
+  acceptedByUserId Int?      @map("accepted_by_user_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@index([churchId, status])
+  @@map("church_invitations")
 }
 
 model Gallery {
@@ -423,6 +493,9 @@ model Gallery {
 
   @@index([category])
   @@index([albumYear])
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("gallery")
 }
 
@@ -461,6 +534,9 @@ model PrayerRequest {
   updatedAt   DateTime     @updatedAt @map("updated_at")
 
   @@index([status])
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("prayer_requests")
 }
 
@@ -477,6 +553,9 @@ model Attendance {
 
   @@index([serviceDate])
   @@index([memberId])
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("attendance")
 }
 
@@ -495,7 +574,44 @@ model Donation {
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@index([donationDate])
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("donations")
+}
+
+model Offering {
+  id            Int      @id @default(autoincrement())
+  churchId      Int?     @map("church_id")
+  amount        Decimal  @db.Decimal(12, 2)
+  category      String   @db.VarChar(100)
+  paymentMethod String   @map("payment_method") @db.VarChar(60)
+  offeringDate  DateTime @map("offering_date") @db.Date
+  notes         String?  @db.Text
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([churchId])
+  @@index([offeringDate])
+  @@map("offerings")
+}
+
+model Expense {
+  id            Int      @id @default(autoincrement())
+  churchId      Int?     @map("church_id")
+  category      String   @db.VarChar(100)
+  description   String   @db.VarChar(255)
+  amount        Decimal  @db.Decimal(12, 2)
+  paymentMethod String   @map("payment_method") @db.VarChar(60)
+  expenseDate   DateTime @map("expense_date") @db.Date
+  isArchived    Boolean  @default(false) @map("is_archived")
+  notes         String?  @db.Text
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([churchId])
+  @@index([expenseDate])
+  @@map("expenses")
 }
 
 model ActivityLog {
@@ -541,6 +657,9 @@ model PastoralVisit {
 
   @@index([visitDate])
   @@index([status])
+  churchId  Int?     @map("church_id")
+
+  @@index([churchId])
   @@map("pastoral_visits")
 }
 
@@ -642,8 +761,13 @@ model Church {
   logoUrl      String?  @map("logo_url") @db.VarChar(500)
   pastorName   String?  @map("pastor_name") @db.VarChar(150)
   pastorPhone  String?  @map("pastor_phone") @db.VarChar(30)
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
+  isActive           Boolean   @default(true) @map("is_active")
+  documents          ChurchDocument[]
+  registrationStatus String    @default("APPROVED") @map("registration_status") @db.VarChar(20)
+  rejectionReason    String?   @map("rejection_reason") @db.VarChar(500)
+  approvedAt         DateTime? @map("approved_at")
+  approvedBy         Int?      @map("approved_by")
+  createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   memberships     MemberChurch[]
@@ -704,4 +828,211 @@ model OrderOfServiceItem {
 
   @@index([orderId, sortOrder])
   @@map("order_of_service_items")
+}
+
+model VolunteerDepartment {
+  id          Int      @id @default(autoincrement())
+  churchId    Int      @map("church_id")
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(300)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  memberships VolunteerMembership[]
+  assignments VolunteerAssignment[]
+
+  @@unique([churchId, name])
+  @@index([churchId])
+  @@map("volunteer_departments")
+}
+
+model VolunteerMembership {
+  id           Int      @id @default(autoincrement())
+  churchId     Int      @map("church_id")
+  departmentId Int      @map("department_id")
+  memberId     Int      @map("member_id")
+  role         String?  @db.VarChar(80)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  department VolunteerDepartment @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@unique([departmentId, memberId])
+  @@index([churchId, memberId])
+  @@map("volunteer_memberships")
+}
+
+model VolunteerAssignment {
+  id             Int      @id @default(autoincrement())
+  churchId       Int      @map("church_id")
+  departmentId   Int      @map("department_id")
+  memberId       Int      @map("member_id")
+  title          String   @db.VarChar(200)
+  assignmentDate DateTime @map("assignment_date")
+  startTime      String?  @map("start_time") @db.VarChar(30)
+  endTime        String?  @map("end_time") @db.VarChar(30)
+  status         String   @default("SCHEDULED") @db.VarChar(30)
+  notes          String?  @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  department VolunteerDepartment @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@index([churchId, assignmentDate])
+  @@index([memberId])
+  @@map("volunteer_assignments")
+}
+
+model BaptismRecord {
+  id                Int      @id @default(autoincrement())
+  churchId          Int      @map("church_id")
+  memberId          Int?     @map("member_id")
+  memberName        String   @map("member_name") @db.VarChar(200)
+  baptismDate       DateTime @map("baptism_date")
+  baptismPlace      String?  @map("baptism_place") @db.VarChar(200)
+  officiatingPastor String?  @map("officiating_pastor") @db.VarChar(200)
+  baptismType       String   @default("INFANT") @map("baptism_type") @db.VarChar(50)
+  certificateNumber String   @map("certificate_number") @db.VarChar(100)
+  parentsNames      String?  @map("parents_names") @db.VarChar(300)
+  notes             String?  @db.Text
+  isArchived        Boolean  @default(false) @map("is_archived")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([churchId, certificateNumber])
+  @@index([churchId, baptismDate])
+  @@index([memberId])
+  @@map("baptism_records")
+}
+
+model ConfirmationRecord {
+  id                Int      @id @default(autoincrement())
+  churchId          Int      @map("church_id")
+  memberId          Int?     @map("member_id")
+  memberName        String   @map("member_name") @db.VarChar(200)
+  confirmationDate  DateTime @map("confirmation_date")
+  confirmationPlace String?  @map("confirmation_place") @db.VarChar(200)
+  officiatingBishop String?  @map("officiating_bishop") @db.VarChar(200)
+  certificateNumber String   @map("certificate_number") @db.VarChar(100)
+  remarks           String?  @db.Text
+  isArchived        Boolean  @default(false) @map("is_archived")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([churchId, certificateNumber])
+  @@index([churchId, confirmationDate])
+  @@index([memberId])
+  @@map("confirmation_records")
+}
+
+model MarriageRecord {
+  id                Int      @id @default(autoincrement())
+  churchId          Int      @map("church_id")
+  groomMemberId     Int?     @map("groom_member_id")
+  groomName         String   @map("groom_name") @db.VarChar(200)
+  brideMemberId     Int?     @map("bride_member_id")
+  brideName         String   @map("bride_name") @db.VarChar(200)
+  marriageDate      DateTime @map("marriage_date")
+  certificateNumber String   @map("certificate_number") @db.VarChar(100)
+  marriageVenue     String?  @map("marriage_venue") @db.VarChar(200)
+  officiatingPastor String?  @map("officiating_pastor") @db.VarChar(200)
+  witnessNames      String?  @map("witness_names") @db.VarChar(300)
+  remarks           String?  @db.Text
+  isArchived        Boolean  @default(false) @map("is_archived")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([churchId, certificateNumber])
+  @@index([churchId, marriageDate])
+  @@index([groomMemberId])
+  @@index([brideMemberId])
+  @@map("marriage_records")
+}
+
+model FuneralRecord {
+  id                Int       @id @default(autoincrement())
+  churchId          Int       @map("church_id")
+  memberId          Int?      @map("member_id")
+  deceasedName      String    @map("deceased_name") @db.VarChar(200)
+  dateOfDeath       DateTime  @map("date_of_death")
+  funeralDate       DateTime? @map("funeral_date")
+  funeralVenue      String?   @map("funeral_venue") @db.VarChar(200)
+  burialLocation    String?   @map("burial_location") @db.VarChar(200)
+  officiatingPastor String?   @map("officiating_pastor") @db.VarChar(200)
+  certificateNumber String    @map("certificate_number") @db.VarChar(100)
+  nextOfKinName     String?   @map("next_of_kin_name") @db.VarChar(200)
+  nextOfKinContact  String?   @map("next_of_kin_contact") @db.VarChar(100)
+  remarks           String?   @db.Text
+  isArchived        Boolean   @default(false) @map("is_archived")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@unique([churchId, certificateNumber])
+  @@index([churchId, dateOfDeath])
+  @@index([memberId])
+  @@map("funeral_records")
+}
+
+enum DocumentVisibility {
+  ADMIN_ONLY
+  PASTOR_AND_ADMIN
+  ALL_APPROVED_MEMBERS
+}
+
+enum DocumentReviewStatus {
+  PENDING
+  REVIEWED
+  OVERDUE
+}
+
+model ChurchDocument {
+  id                  Int                  @id @default(autoincrement())
+  churchId            Int                  @map("church_id")
+  title               String               @db.VarChar(200)
+  description         String?              @db.Text
+  category            String               @default("Other") @db.VarChar(80)
+  visibility          DocumentVisibility   @default(ADMIN_ONLY)
+  expiryDate          DateTime?            @map("expiry_date")
+  reviewDate          DateTime?            @map("review_date")
+  reviewStatus        DocumentReviewStatus @default(PENDING) @map("review_status")
+  lastReviewedAt      DateTime?            @map("last_reviewed_at")
+  lastReviewedBy      Int?                 @map("last_reviewed_by")
+  renewalOfDocumentId Int?                 @map("renewal_of_document_id")
+  renewalNotes        String?              @map("renewal_notes") @db.Text
+  originalFileName    String               @map("original_file_name") @db.VarChar(255)
+  storageKey          String               @map("storage_key") @db.VarChar(500)
+  mimeType            String               @map("mime_type") @db.VarChar(120)
+  fileSize            Int                  @map("file_size")
+  uploadedBy          Int                  @map("uploaded_by")
+  isArchived          Boolean              @default(false) @map("is_archived")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+
+  church            Church           @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  renewalOf         ChurchDocument?  @relation("DocumentRenewal", fields: [renewalOfDocumentId], references: [id], onDelete: SetNull)
+  renewedBy         ChurchDocument[] @relation("DocumentRenewal")
+  reviews           DocumentReview[]
+
+  @@index([churchId, category])
+  @@index([churchId, visibility])
+  @@index([churchId, expiryDate])
+  @@index([churchId, reviewStatus])
+  @@index([churchId, createdAt])
+  @@map("church_documents")
+}
+
+model DocumentReview {
+  id         Int                  @id @default(autoincrement())
+  churchId   Int                  @map("church_id")
+  documentId Int                  @map("document_id")
+  reviewedBy Int                  @map("reviewed_by")
+  reviewDate DateTime             @default(now()) @map("review_date")
+  status     DocumentReviewStatus @default(REVIEWED)
+  notes      String?              @db.Text
+  createdAt  DateTime             @default(now()) @map("created_at")
+
+  document ChurchDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([churchId, documentId])
+  @@map("document_reviews")
 }
