@@ -226,8 +226,22 @@ router.post('/email/send-otp', otpLimiter, async (req: Request, res: Response) =
       where: { email: normalizedEmail, status: 'ACTIVE' },
     });
 
-    // Generic response to prevent account enumeration
+    // Check if this email has a pending church invitation instead of an active member account
     if (!member) {
+      const pendingInvite = await prisma.churchInvitation.findFirst({
+        where: {
+          invitedEmail: normalizedEmail,
+          status: { in: ['PENDING', 'SENT', 'SHARED'] },
+          expiresAt: { gt: new Date() },
+        },
+      });
+      if (pendingInvite) {
+        res.status(403).json({
+          error: 'You have a pending church invitation. Please open your invitation link or tap "Accept Church Invitation" to complete verification.',
+          code: 'INVITATION_PENDING',
+        });
+        return;
+      }
       res.json({ message: 'If this email is registered, a verification code has been sent.' });
       return;
     }
