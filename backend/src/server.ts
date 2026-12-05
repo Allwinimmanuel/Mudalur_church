@@ -1,5 +1,7 @@
 
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import path from 'node:path';
+dotenv.config({ path: path.resolve(process.cwd(), process.env.NODE_ENV === 'test' ? '.env.test' : '.env') });
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -7,7 +9,6 @@ import rateLimit from 'express-rate-limit';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import fs from 'node:fs';
-import path from 'node:path';
 
 import { prisma } from './lib/prisma';
 
@@ -18,8 +19,18 @@ import songsRoutes from './routes/songs.routes';
 import eventsRoutes from './routes/events.routes';
 import communityRoutes from './routes/community.routes';
 import adminRoutes from './routes/admin.routes';
+import financeRoutes from './routes/finance.routes';
+import reportsSettingsRoutes from './routes/reports-settings.routes';
 import pastoralRoutes from './routes/pastoral.routes';
 import churchesRoutes from './routes/churches.routes';
+import tenantRoutes from './routes/tenant.routes';
+import volunteersRoutes from './routes/volunteers.routes';
+import sacramentalRoutes from './routes/sacramental.routes';
+import documentsRoutes from './routes/documents.routes';
+import notificationsRoutes from './routes/notifications.routes';
+import analyticsRoutes from './routes/analytics.routes';
+import invitationsRoutes from './routes/invitations.routes';
+import { enforceTenantScope } from './middleware/churchAuth';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -31,10 +42,11 @@ app.use(helmet());
 const ALLOWED_ORIGINS = Array.from(
   new Set(
     [
-      process.env.FRONTEND_URL,
+      ...(process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(',').map((u) => u.trim()) : []),
       'https://mudalur-church.vercel.app',
       'http://localhost:3000',
       'http://localhost:8081',
+      'http://localhost:8084',
       'http://localhost:8083',
     ].filter((o): o is string => Boolean(o))
   )
@@ -203,8 +215,17 @@ app.use('/api/songs', songsRoutes);
 app.use('/api', eventsRoutes);
 app.use('/api', communityRoutes);
 app.use('/api', adminRoutes);
+app.use('/api/finance', financeRoutes);
+app.use('/api/admin', reportsSettingsRoutes);
 app.use('/api/pastoral', pastoralRoutes);
 app.use('/api', churchesRoutes);
+app.use('/api', tenantRoutes);
+app.use('/api/volunteers', volunteersRoutes);
+app.use('/api/sacramental', sacramentalRoutes);
+app.use('/api/documents', documentsRoutes);
+app.use('/api/notifications', notificationsRoutes);
+app.use('/api/analytics', analyticsRoutes);
+app.use('/api/invitations', invitationsRoutes);
 
 // Error handler
 app.use(
