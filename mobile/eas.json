@@ -12,12 +12,30 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://mudalur-church.onrender.com",
+        "EXPO_PUBLIC_WEB_URL": "https://mudalur-church.vercel.app"
+      }
+    },
+    "qa": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://church-connect-qa-api.onrender.com",
+        "EXPO_PUBLIC_WEB_URL": "https://church-connect-qa-api.onrender.com"
       }
     },
     "production": {
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://mudalur-church.onrender.com",
+        "EXPO_PUBLIC_WEB_URL": "https://mudalur-church.vercel.app"
       }
     }
   },

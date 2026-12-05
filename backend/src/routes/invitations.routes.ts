@@ -1,0 +1,621 @@
+import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
+import { prisma } from '../lib/prisma';
+import { RoleType } from '@prisma/client';
+import { requireAuth, requireRole, signSessionToken } from '../middleware/auth';
+import { enforceTenantScope } from '../middleware/churchAuth';
+import { notifyChurchAdminsAndPastors } from '../lib/notificationService';
+import { sendInvitationEmail, isEmailConfigured } from '../lib/emailService';
+import { generateEmailOtpCode, hashEmailOtp, sendOtpEmail, verifyEmailOtpHash } from '../utils/emailOtp';
+import { normalizePhoneNumber } from '../services/sms.service';
+
+const router = Router();
+const MANAGE_ROLES = ['SUPER_ADMIN', 'CHURCH_ADMIN'] as const;
+
+function getChurchId(req: Request): number {
+  return (req as Request & { authorizedChurchId?: number }).authorizedChurchId || 1;
+}
+
+function getUserId(req: Request): number {
+  const u = (req as Request & { user?: { id?: number; userId?: number } }).user;
+  return u?.id || u?.userId || 1;
+}
+
+router.get('/', requireAuth, enforceTenantScope, requireRole(...MANAGE_ROLES), async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const invitations = await prisma.churchInvitation.findMany({
+      where: { churchId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json({ invitations });
+  } catch (err) {
+    console.error('list invitations error:', err);
+    res.status(500).json({ error: 'Failed to load invitations' });
+  }
+});
+
+router.post('/', requireAuth, enforceTenantScope, requireRole(...MANAGE_ROLES), async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const createdBy = getUserId(req);
+    const invitedEmail = req.body?.invitedEmail ? String(req.body.invitedEmail).trim() : null;
+    const invitedName = req.body?.invitedName ? String(req.body.invitedName).trim() : null;
+    const days = Math.min(90, Math.max(1, Number(req.body?.expiresInDays) || 7));
+    const expiresAt = new Date(Date.now() + days * 86400000);
+    const code = crypto.randomBytes(6).toString('hex').toUpperCase();
+
+    const invitation = await prisma.churchInvitation.create({
+      data: { churchId, code, invitedEmail, invitedName, expiresAt, createdBy },
+    });
+    res.status(201).json({ ...invitation, invitePath: `/join?code=${code}` });
+  } catch (err) {
+    console.error('create invitation error:', err);
+    res.status(500).json({ error: 'Failed to create invitation' });
+  }
+});
+
+// Bulk invite members belonging ONLY to the authenticated church
+router.post('/bulk', requireAuth, enforceTenantScope, requireRole(...MANAGE_ROLES), async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const createdBy = getUserId(req);
+    const memberIds: number[] = Array.isArray(req.body?.memberIds)
+      ? req.body.memberIds.map((id: unknown) => Number(id)).filter((n: number) => Number.isInteger(n) && n > 0)
+      : [];
+    if (memberIds.length === 0) {
+      res.status(400).json({ error: 'Select at least one member to invite.' });
+      return;
+    }
+
+    const userRole = (req as Request & { user?: { role?: string } }).user?.role;
+    const members = await prisma.member.findMany({
+      where: userRole === 'SUPER_ADMIN'
+        ? { id: { in: memberIds }, OR: [{ churchId }, { churchId: null }] }
+        : { id: { in: memberIds }, churchId },
+      select: { id: true, fullName: true, email: true, phone: true },
+    });
+    if (members.length === 0) {
+      res.status(404).json({ error: 'No matching members found in your church.' });
+      return;
+    }
+
+    const days = Math.min(90, Math.max(1, Number(req.body?.expiresInDays) || 7));
+    const expiresAt = new Date(Date.now() + days * 86400000);
+
+    const created: Array<Record<string, unknown>> = [];
+    const skippedAlreadyInvited: Array<{ id: number; fullName: string; reason: string }> = [];
+
+    const activeInvites = await prisma.churchInvitation.findMany({
+      where: {
+        churchId,
+        status: { in: ['PENDING', 'SENT', 'SHARED', 'ACCEPTED'] },
+        expiresAt: { gt: new Date() },
+      },
+      select: { invitedEmail: true },
+    });
+    const invitedKeys = new Set(activeInvites.map((i) => String(i.invitedEmail || '').toLowerCase()).filter(Boolean));
+
+    for (const m of members) {
+      const keyEmail = String(m.email || '').toLowerCase();
+      const keyPhone = String(m.phone || '').toLowerCase();
+      if ((keyEmail && invitedKeys.has(keyEmail)) || (keyPhone && invitedKeys.has(keyPhone))) {
+        skippedAlreadyInvited.push({ id: m.id, fullName: m.fullName, reason: 'Already invite sent' });
+        continue;
+      }
+      const code = crypto.randomBytes(6).toString('hex').toUpperCase();
+      const inv = await prisma.churchInvitation.create({
+        data: {
+          churchId,
+          code,
+          invitedName: m.fullName,
+          invitedEmail: m.email || m.phone || null,
+          expiresAt,
+          createdBy,
+        },
+      });
+      let finalInv = inv;
+      if (m.email && m.email.includes('@')) {
+        const church = await prisma.church.findUnique({ where: { id: churchId }, select: { name: true, churchCode: true } });
+        const frontendBase = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',')[0].trim();
+        const emailRes = await sendInvitationEmail({
+          to: m.email,
+          memberName: m.fullName,
+          churchName: church?.name || 'Church Connect',
+          churchCode: church?.churchCode || `CH${String(churchId).padStart(3, '0')}`,
+          inviteUrl: `${frontendBase}/join?code=${code}`,
+          expiresAt,
+        }).catch(() => ({ sent: false }));
+        if (emailRes.sent) {
+          finalInv = await prisma.churchInvitation.update({ where: { id: inv.id }, data: { status: 'SENT' } });
+        }
+      }
+      if (keyEmail) invitedKeys.add(keyEmail);
+      if (keyPhone) invitedKeys.add(keyPhone);
+      created.push({ ...finalInv, invitePath: `/join?code=${code}`, phone: m.phone });
+    }
+
+    res.status(201).json({
+      invitations: created,
+      skippedAlreadyInvited,
+      message: created.length === 0 && skippedAlreadyInvited.length > 0
+        ? 'Already invite sent for selected member(s).'
+        : `Created ${created.length} invitation(s)${skippedAlreadyInvited.length ? `, skipped ${skippedAlreadyInvited.length} already invited` : ''}.`,
+    });
+  } catch (err) {
+    console.error('bulk invite error:', err);
+    res.status(500).json({ error: 'Failed to create bulk invitations' });
+  }
+});
+
+// Mark invitation as SENT / SHARED
+router.patch('/:id/share', requireAuth, enforceTenantScope, requireRole(...MANAGE_ROLES), async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const id = Number(req.params.id);
+    const existing = await prisma.churchInvitation.findFirst({ where: { id, churchId } });
+    if (!existing) {
+      res.status(404).json({ error: 'Invitation not found.' });
+      return;
+    }
+    const updated = await prisma.churchInvitation.update({
+      where: { id },
+      data: { status: 'SHARED' },
+    });
+    res.json(updated);
+  } catch (err) {
+    console.error('share invitation error:', err);
+    res.status(500).json({ error: 'Failed to update invitation status' });
+  }
+});
+
+// Revoke invitation
+router.patch('/:id/revoke', requireAuth, enforceTenantScope, requireRole(...MANAGE_ROLES), async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const id = Number(req.params.id);
+    const existing = await prisma.churchInvitation.findFirst({ where: { id, churchId } });
+    if (!existing) {
+      res.status(404).json({ error: 'Invitation not found.' });
+      return;
+    }
+    const updated = await prisma.churchInvitation.update({
+      where: { id },
+      data: { status: 'REVOKED' },
+    });
+    res.json(updated);
+  } catch (err) {
+    console.error('revoke invitation error:', err);
+    res.status(500).json({ error: 'Failed to revoke invitation' });
+  }
+});
+
+// Manual Add & Invite: create/reuse member under authenticated church + generate invitation
+router.post('/manual-add-invite', requireAuth, enforceTenantScope, requireRole(...MANAGE_ROLES), async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const createdBy = getUserId(req);
+    const fullName = String(req.body?.fullName || '').trim();
+    const phone = String(req.body?.phone || '').trim();
+    const email = String(req.body?.email || '').trim();
+    const rawGender = req.body?.gender ? String(req.body.gender).trim().toUpperCase() : '';
+    const gender = (['MALE', 'FEMALE', 'OTHER'].includes(rawGender) ? rawGender : null) as 'MALE' | 'FEMALE' | 'OTHER' | null;
+    const address = req.body?.address ? String(req.body.address).trim() : null;
+
+    if (!fullName || !phone || !email) {
+      res.status(400).json({ error: 'Full Name, Phone Number, and Email Address are required.' });
+      return;
+    }
+
+    let member = await prisma.member.findFirst({
+      where: { churchId, OR: [{ phone }, { email }] },
+    });
+    let reused = false;
+    if (member) {
+      reused = true;
+      const existingInvite = await prisma.churchInvitation.findFirst({
+        where: {
+          churchId,
+          status: { in: ['PENDING', 'SENT', 'SHARED', 'ACCEPTED'] },
+          expiresAt: { gt: new Date() },
+          OR: [
+            ...(member.email ? [{ invitedEmail: member.email }] : []),
+            ...(member.phone ? [{ invitedEmail: member.phone }] : []),
+          ],
+        },
+      });
+      if (existingInvite) {
+        res.status(409).json({ error: 'Already invite sent for this member (duplicate phone or email).' });
+        return;
+      }
+    } else {
+      const memberCode = `MEM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      member = await prisma.member.create({
+        data: { churchId, memberCode, fullName, phone, email, gender, address, status: 'ACTIVE' },
+      });
+    }
+
+    const code = crypto.randomBytes(6).toString('hex').toUpperCase();
+    const expiresAt = new Date(Date.now() + 7 * 86400000);
+    let invitation = await prisma.churchInvitation.create({
+      data: {
+        churchId,
+        code,
+        invitedName: member.fullName,
+        invitedEmail: member.email || member.phone || null,
+        expiresAt,
+        createdBy,
+      },
+    });
+
+    if (member.email && member.email.includes('@')) {
+      const church = await prisma.church.findUnique({ where: { id: churchId }, select: { name: true, churchCode: true } });
+      const frontendBase = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',')[0].trim();
+      const emailRes = await sendInvitationEmail({
+        to: member.email,
+        memberName: member.fullName,
+        churchName: church?.name || 'Church Connect',
+        churchCode: church?.churchCode || `CH${String(churchId).padStart(3, '0')}`,
+        inviteUrl: `${frontendBase}/join?code=${code}`,
+        expiresAt,
+      }).catch(() => ({ sent: false }));
+      if (emailRes.sent) {
+        invitation = await prisma.churchInvitation.update({ where: { id: invitation.id }, data: { status: 'SENT' } });
+      }
+    }
+
+    res.status(201).json({
+      member,
+      reused,
+      invitation: { ...invitation, invitePath: `/join?code=${code}` },
+    });
+  } catch (err) {
+    console.error('manual-add-invite error:', err);
+    res.status(500).json({ error: 'Failed to add and invite member.' });
+  }
+});
+
+// Import validated members under authenticated church
+router.post('/import-members', requireAuth, enforceTenantScope, requireRole(...MANAGE_ROLES), async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+    if (rows.length === 0) {
+      res.status(400).json({ error: 'No valid rows provided for import.' });
+      return;
+    }
+
+    const importedMembers: Array<{ id: number; fullName: string; phone: string | null; email: string | null }> = [];
+    const skippedDuplicates: Array<{ fullName: string; phone: string; reason: string }> = [];
+
+    for (const r of rows) {
+      const fullName = String(r?.fullName || '').trim();
+      const phone = String(r?.phone || '').trim();
+      const email = String(r?.email || '').trim();
+      if (!fullName || !phone || !email) continue;
+
+      const existing = await prisma.member.findFirst({
+        where: { churchId, OR: [{ phone }, { email }] },
+      });
+      if (existing) {
+        skippedDuplicates.push({ fullName, phone, reason: 'Duplicate phone or email in this church' });
+        continue;
+      }
+
+      const rawG = r?.gender ? String(r.gender).trim().toUpperCase() : '';
+      const parsedG = (['MALE', 'FEMALE', 'OTHER'].includes(rawG) ? rawG : null) as 'MALE' | 'FEMALE' | 'OTHER' | null;
+      const memberCode = `MEM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const created = await prisma.member.create({
+        data: {
+          churchId,
+          memberCode,
+          fullName,
+          phone,
+          email,
+          gender: parsedG,
+          address: r?.address ? String(r.address).trim() : null,
+          status: 'ACTIVE',
+        },
+        select: { id: true, fullName: true, phone: true, email: true },
+      });
+      importedMembers.push(created);
+    }
+
+    res.status(201).json({ importedMembers, skippedDuplicates });
+  } catch (err) {
+    console.error('import-members error:', err);
+    res.status(500).json({ error: 'Failed to import members.' });
+  }
+});
+
+router.get('/lookup/:code', async (req: Request, res: Response) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const inv = await prisma.churchInvitation.findUnique({ where: { code } });
+    if (!inv || (inv.status !== 'PENDING' && inv.status !== 'SENT' && inv.status !== 'SHARED') || inv.expiresAt < new Date()) {
+      res.status(404).json({ error: 'Invitation is invalid, revoked, or expired.' });
+      return;
+    }
+    const church = await prisma.church.findUnique({
+      where: { id: inv.churchId },
+      select: { id: true, churchCode: true, name: true, city: true, district: true, state: true },
+    });
+    res.json({ valid: true, code: inv.code, expiresAt: inv.expiresAt, church });
+  } catch (err) {
+    console.error('lookup invitation error:', err);
+    res.status(500).json({ error: 'Failed to lookup invitation' });
+  }
+});
+
+router.post('/accept/:code', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = getUserId(req);
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const inv = await prisma.churchInvitation.findUnique({ where: { code } });
+    if (!inv || (inv.status !== 'PENDING' && inv.status !== 'SENT' && inv.status !== 'SHARED') || inv.expiresAt < new Date()) {
+      res.status(400).json({ error: 'Invitation is invalid, revoked, already used, or expired.' });
+      return;
+    }
+
+    const existingMembership = await prisma.memberChurch.findUnique({
+      where: { userId_churchId: { userId, churchId: inv.churchId } },
+    });
+    const membership = existingMembership || (await prisma.memberChurch.create({
+      data: {
+        userId,
+        churchId: inv.churchId,
+        membershipType: 'SECONDARY',
+        approvalStatus: 'PENDING',
+        isActive: true,
+      },
+    }));
+
+    await prisma.churchInvitation.update({
+      where: { id: inv.id },
+      data: { status: 'ACCEPTED', acceptedByUserId: userId },
+    });
+
+    await notifyChurchAdminsAndPastors({
+      churchId: inv.churchId,
+      category: 'GENERAL',
+      title: 'New Membership Request via Invitation',
+      message: `A member accepted invitation ${inv.code} and is awaiting approval.`,
+      dedupKey: `INVITE_ACCEPTED:${inv.id}:${userId}`,
+    });
+
+    res.status(201).json({ accepted: true, membership });
+  } catch (err) {
+    console.error('accept invitation error:', err);
+    res.status(500).json({ error: 'Failed to accept invitation' });
+  }
+});
+
+// Send Email OTP specifically for an invitation (enforces invitedEmail if present)
+router.post('/:code/send-email-otp', async (req: Request, res: Response) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const { email } = req.body as { email?: string };
+    const normalizedEmail = email?.trim().toLowerCase() || '';
+
+    const inv = await prisma.churchInvitation.findUnique({ where: { code } });
+    if (!inv || (inv.status !== 'PENDING' && inv.status !== 'SENT' && inv.status !== 'SHARED') || inv.expiresAt < new Date()) {
+      res.status(404).json({ error: 'Invitation is invalid, revoked, already used, or expired.' });
+      return;
+    }
+
+    if (inv.invitedEmail && inv.invitedEmail.trim().toLowerCase() !== normalizedEmail) {
+      res.status(403).json({ error: 'Email does not match the invited email address for this invitation.' });
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+
+    const recentOtp = await prisma.otpVerification.findFirst({
+      where: { email: normalizedEmail },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (recentOtp && Date.now() - recentOtp.createdAt.getTime() < 60 * 1000) {
+      res.status(429).json({ error: 'Please wait 60 seconds before requesting another OTP.' });
+      return;
+    }
+
+    await prisma.otpVerification.updateMany({
+      where: { email: normalizedEmail, verified: false },
+      data: { verified: true },
+    });
+
+    const otp = generateEmailOtpCode();
+    const otpHash = hashEmailOtp(normalizedEmail, otp);
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+    await prisma.otpVerification.create({
+      data: { email: normalizedEmail, otpHash, expiresAt },
+    });
+
+    if (process.env.NODE_ENV !== 'test') {
+      await sendOtpEmail(normalizedEmail, otp);
+    }
+
+    res.json({ message: 'Verification code sent to your email address.' });
+  } catch (err) {
+    console.error('invitation send-email-otp error:', err);
+    res.status(500).json({ error: 'Failed to send verification email.' });
+  }
+});
+
+// Complete Invitation Join: Email OTP + Phone OTP -> Existing/New Member -> PENDING MemberChurch
+router.post('/complete-join/:code', async (req: Request, res: Response) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const { email, emailOtp, phone, phoneOtp, fullName } = req.body as {
+      email?: string;
+      emailOtp?: string;
+      phone?: string;
+      phoneOtp?: string;
+      fullName?: string;
+    };
+
+    const normalizedEmail = email?.trim().toLowerCase() || '';
+    const normalizedPhone = normalizePhoneNumber(phone || '');
+    const cleanEmailOtp = emailOtp?.trim() || '';
+    const cleanPhoneOtp = phoneOtp?.trim() || '';
+
+    if (!normalizedEmail || !/^\d{6}$/.test(cleanEmailOtp) || !normalizedPhone || !/^\d{6}$/.test(cleanPhoneOtp)) {
+      res.status(400).json({ error: 'Valid email, 6-digit email OTP, mobile number, and 6-digit SMS OTP are required.' });
+      return;
+    }
+
+    const inv = await prisma.churchInvitation.findUnique({ where: { code } });
+    if (!inv || (inv.status !== 'PENDING' && inv.status !== 'SENT' && inv.status !== 'SHARED') || inv.expiresAt < new Date()) {
+      res.status(400).json({ error: 'Invitation is invalid, revoked, already used, or expired.' });
+      return;
+    }
+
+    if (inv.invitedEmail && inv.invitedEmail.trim().toLowerCase() !== normalizedEmail) {
+      res.status(403).json({ error: 'Email does not match the invited email address.' });
+      return;
+    }
+
+    // Verify Email OTP
+    const emailRecord = await prisma.otpVerification.findFirst({
+      where: { email: normalizedEmail, verified: false, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!emailRecord) {
+      res.status(400).json({ error: 'Email OTP expired or not found. Please request a new OTP.' });
+      return;
+    }
+    if (emailRecord.attempts >= 5) {
+      res.status(429).json({ error: 'Maximum email OTP attempts exceeded.' });
+      return;
+    }
+    if (!verifyEmailOtpHash(normalizedEmail, cleanEmailOtp, emailRecord.otpHash)) {
+      await prisma.otpVerification.update({ where: { id: emailRecord.id }, data: { attempts: { increment: 1 } } });
+      res.status(400).json({ error: 'Invalid email OTP code.' });
+      return;
+    }
+
+    // Verify Phone OTP
+    const phoneRecord = await prisma.otpVerification.findFirst({
+      where: { phone: normalizedPhone, verified: false, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!phoneRecord) {
+      res.status(400).json({ error: 'SMS OTP expired or not found. Please request a new OTP.' });
+      return;
+    }
+    if (phoneRecord.attempts >= 5) {
+      res.status(429).json({ error: 'Maximum SMS OTP attempts exceeded.' });
+      return;
+    }
+    if (!verifyEmailOtpHash(normalizedPhone, cleanPhoneOtp, phoneRecord.otpHash)) {
+      await prisma.otpVerification.update({ where: { id: phoneRecord.id }, data: { attempts: { increment: 1 } } });
+      res.status(400).json({ error: 'Invalid SMS OTP code.' });
+      return;
+    }
+
+    // Mark both OTPs as verified (prevent reuse)
+    await prisma.otpVerification.updateMany({
+      where: { id: { in: [emailRecord.id, phoneRecord.id] } },
+      data: { verified: true },
+    });
+
+    // Identify existing member/user or create new one
+    let existingMember = await prisma.member.findFirst({
+      where: { OR: [{ email: normalizedEmail }, { phone: normalizedPhone }] },
+    });
+    let existingUser = existingMember?.userId
+      ? await prisma.user.findUnique({ where: { id: existingMember.userId }, include: { role: true } })
+      : await prisma.user.findFirst({ where: { phone: normalizedPhone }, include: { role: true } });
+
+    let isNewMember = false;
+    if (!existingUser) {
+      isNewMember = true;
+      const memberRole = await prisma.userRole.upsert({
+        where: { name: RoleType.CHURCH_MEMBER },
+        update: {},
+        create: { name: RoleType.CHURCH_MEMBER, description: 'Church Member' },
+      });
+      const resolvedName = fullName?.trim() || inv.invitedName || normalizedEmail.split('@')[0];
+      existingUser = await prisma.user.create({
+        data: {
+          phone: normalizedPhone,
+          fullName: resolvedName,
+          roleId: memberRole.id,
+          isActive: true,
+        },
+        include: { role: true },
+      });
+    }
+
+    if (!existingMember) {
+      const memberCode = `MEM-${Date.now().toString().slice(-6)}-${crypto.randomInt(100, 999)}`;
+      existingMember = await prisma.member.create({
+        data: {
+          memberCode,
+          userId: existingUser.id,
+          fullName: existingUser.fullName,
+          email: normalizedEmail,
+          phone: normalizedPhone,
+          status: 'ACTIVE',
+        },
+      });
+    }
+
+    const existingMembership = await prisma.memberChurch.findUnique({
+      where: { userId_churchId: { userId: existingUser.id, churchId: inv.churchId } },
+    });
+
+    const membership = existingMembership || (await prisma.memberChurch.create({
+      data: {
+        userId: existingUser.id,
+        churchId: inv.churchId,
+        membershipType: isNewMember ? 'PRIMARY' : 'SECONDARY',
+        approvalStatus: 'PENDING',
+        isActive: true,
+      },
+    }));
+
+    await prisma.churchInvitation.update({
+      where: { id: inv.id },
+      data: { status: 'ACCEPTED', acceptedByUserId: existingUser.id },
+    });
+
+    await notifyChurchAdminsAndPastors({
+      churchId: inv.churchId,
+      category: 'GENERAL',
+      title: 'New Membership Request via Invitation',
+      message: `${existingUser.fullName} accepted invitation ${inv.code} and is awaiting approval.`,
+      dedupKey: `INVITE_COMPLETE:${inv.id}:${existingUser.id}`,
+    });
+
+    const token = signSessionToken({
+      userId: existingUser.id,
+      phone: existingUser.phone,
+      fullName: existingUser.fullName,
+      role: existingUser.role.name,
+    });
+
+    res.status(201).json({
+      accepted: true,
+      isNewMember,
+      membership,
+      token,
+      user: {
+        id: existingUser.id,
+        phone: existingUser.phone,
+        fullName: existingUser.fullName,
+        role: existingUser.role.name,
+      },
+    });
+  } catch (err) {
+    console.error('complete-join error:', err);
+    res.status(500).json({ error: 'Failed to complete invitation join.' });
+  }
+});
+
+export default router;

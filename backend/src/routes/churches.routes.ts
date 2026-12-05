@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
-import { requireApprovedMembership } from '../middleware/churchAuth';
+import { requireApprovedMembership, enforceTenantScope } from '../middleware/churchAuth';
 
 const router = Router();
 
@@ -95,18 +97,37 @@ router.post('/churches/join', requireAuth, async (req: Request, res: Response) =
   }
 });
 
-// Admin: List pending membership requests
+// Admin: List pending membership requests (strictly scoped to admin's approved church)
 router.get(
   '/admin/memberships/pending',
   requireAuth,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
   async (req: Request, res: Response) => {
     try {
-      const churchId = req.query.churchId ? Number(req.query.churchId) : undefined;
+      const requestedChurchId = req.query.churchId ? Number(req.query.churchId) : undefined;
+      const isSuperAdmin = req.user!.role === 'SUPER_ADMIN';
+
+      let allowedChurchIds: number[] | undefined;
+      if (!isSuperAdmin) {
+        const adminMemberships = await prisma.memberChurch.findMany({
+          where: { userId: req.user!.userId, approvalStatus: 'APPROVED', isActive: true },
+          select: { churchId: true },
+        });
+        allowedChurchIds = adminMemberships.map((m) => m.churchId);
+        if (requestedChurchId && !allowedChurchIds.includes(requestedChurchId)) {
+          res.status(403).json({ message: 'Access denied for this church.' });
+          return;
+        }
+      }
+
       const memberships = await prisma.memberChurch.findMany({
         where: {
           approvalStatus: 'PENDING',
-          ...(churchId ? { churchId } : {}),
+          ...(requestedChurchId
+            ? { churchId: requestedChurchId }
+            : allowedChurchIds
+              ? { churchId: { in: allowedChurchIds } }
+              : {}),
         },
         include: { church: true },
         orderBy: { createdAt: 'desc' },
@@ -118,7 +139,7 @@ router.get(
   }
 );
 
-// Admin: Approve membership
+// Admin: Approve membership (strictly scoped to admin's approved church)
 router.patch(
   '/admin/memberships/:id/approve',
   requireAuth,
@@ -126,11 +147,37 @@ router.patch(
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
+      const target = await prisma.memberChurch.findUnique({ where: { id } });
+      if (!target) {
+        res.status(404).json({ message: 'Membership request not found.' });
+        return;
+      }
+
+      if (req.user!.role !== 'SUPER_ADMIN') {
+        const adminMembership = await prisma.memberChurch.findUnique({
+          where: { userId_churchId: { userId: req.user!.userId, churchId: target.churchId } },
+        });
+        if (!adminMembership || !adminMembership.isActive || adminMembership.approvalStatus !== 'APPROVED') {
+          res.status(403).json({ message: 'Access denied. You cannot approve memberships for another church.' });
+          return;
+        }
+      }
+
       const membership = await prisma.memberChurch.update({
         where: { id },
         data: { approvalStatus: 'APPROVED', isActive: true },
         include: { church: true },
       });
+      await prisma.notification.create({
+        data: {
+          churchId: target.churchId,
+          userId: target.userId,
+          category: 'GENERAL',
+          title: 'Membership Approved',
+          message: `Your membership request for ${membership.church.name} has been approved.`,
+          dedupKey: `MEMBERSHIP_APPROVED:${id}`,
+        },
+      }).catch(() => {});
       res.json({ membership, message: 'Membership approved.' });
     } catch {
       res.status(500).json({ message: 'Failed to approve membership.' });
@@ -138,7 +185,7 @@ router.patch(
   }
 );
 
-// Admin: Reject membership
+// Admin: Reject membership (strictly scoped to admin's approved church)
 router.patch(
   '/admin/memberships/:id/reject',
   requireAuth,
@@ -146,11 +193,37 @@ router.patch(
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
+      const target = await prisma.memberChurch.findUnique({ where: { id } });
+      if (!target) {
+        res.status(404).json({ message: 'Membership request not found.' });
+        return;
+      }
+
+      if (req.user!.role !== 'SUPER_ADMIN') {
+        const adminMembership = await prisma.memberChurch.findUnique({
+          where: { userId_churchId: { userId: req.user!.userId, churchId: target.churchId } },
+        });
+        if (!adminMembership || !adminMembership.isActive || adminMembership.approvalStatus !== 'APPROVED') {
+          res.status(403).json({ message: 'Access denied. You cannot reject memberships for another church.' });
+          return;
+        }
+      }
+
       const membership = await prisma.memberChurch.update({
         where: { id },
         data: { approvalStatus: 'REJECTED', isActive: false },
         include: { church: true },
       });
+      await prisma.notification.create({
+        data: {
+          churchId: target.churchId,
+          userId: target.userId,
+          category: 'GENERAL',
+          title: 'Membership Update',
+          message: `Your membership request for ${membership.church.name} was not approved.`,
+          dedupKey: `MEMBERSHIP_REJECTED:${id}`,
+        },
+      }).catch(() => {});
       res.json({ membership, message: 'Membership rejected.' });
     } catch {
       res.status(500).json({ message: 'Failed to reject membership.' });
@@ -183,10 +256,12 @@ router.get(
 router.get(
   '/admin/order-of-service',
   requireAuth,
+  enforceTenantScope,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
   async (req: Request, res: Response) => {
     try {
-      const churchId = Number(req.query.churchId) || 1;
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const churchId = authChurchId ?? (Number(req.query.churchId) || 1);
       const orders = await prisma.orderOfService.findMany({
         where: { churchId },
         include: { items: { orderBy: { sortOrder: 'asc' } } },
@@ -203,13 +278,15 @@ router.get(
 router.post(
   '/order-of-service',
   requireAuth,
+  enforceTenantScope,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
   async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const { churchId, title, serviceDate, serviceTime, worshipType, status, items } = req.body;
       const order = await prisma.orderOfService.create({
         data: {
-          churchId: Number(churchId) || 1,
+          churchId: authChurchId ?? (Number(churchId) || 1),
           title: String(title || 'Sunday Worship Service'),
           serviceDate: serviceDate ? new Date(serviceDate) : new Date(),
           serviceTime: serviceTime || null,
@@ -242,10 +319,21 @@ router.post(
 router.put(
   '/order-of-service/:id',
   requireAuth,
+  enforceTenantScope,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const existing = await prisma.orderOfService.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ message: 'Order of Service not found.' });
+        return;
+      }
+      if (authChurchId && existing.churchId !== authChurchId) {
+        res.status(403).json({ message: 'Forbidden: cross-church access denied.' });
+        return;
+      }
       const { title, serviceDate, serviceTime, worshipType, status, items } = req.body;
 
       const order = await prisma.$transaction(async (tx) => {
@@ -290,10 +378,21 @@ router.put(
 router.delete(
   '/order-of-service/:id',
   requireAuth,
+  enforceTenantScope,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const existing = await prisma.orderOfService.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ message: 'Order of Service not found.' });
+        return;
+      }
+      if (authChurchId && existing.churchId !== authChurchId) {
+        res.status(403).json({ message: 'Forbidden: cross-church access denied.' });
+        return;
+      }
       await prisma.orderOfService.delete({ where: { id } });
       res.json({ message: 'Order of Service deleted.' });
     } catch {
@@ -302,14 +401,28 @@ router.delete(
   }
 );
 
-// Super Admin: List all churches across India
+// Super Admin: List all churches across India with search & filters
 router.get(
   '/super-admin/churches',
   requireAuth,
   requireRole('SUPER_ADMIN'),
-  async (_req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     try {
-      const churches = await prisma.church.findMany({ orderBy: { id: 'asc' } });
+      const { search, registrationStatus, operationalStatus } = req.query as Record<string, string | undefined>;
+      const where: Record<string, unknown> = {};
+      if (registrationStatus && ['PENDING', 'APPROVED', 'REJECTED'].includes(registrationStatus)) {
+        where.registrationStatus = registrationStatus;
+      }
+      if (operationalStatus === 'ACTIVE') where.isActive = true;
+      if (operationalStatus === 'SUSPENDED') where.isActive = false;
+      if (search?.trim()) {
+        const q = search.trim();
+        where.OR = [
+          { churchCode: { contains: q } },
+          { name: { contains: q } },
+        ];
+      }
+      const churches = await prisma.church.findMany({ where, orderBy: { id: 'asc' } });
       res.json({ churches });
     } catch {
       res.status(500).json({ message: 'Failed to load churches.' });
@@ -339,21 +452,71 @@ router.post(
         const nextNum = (last?.id ?? 0) + 1 + attempt;
         const churchCode = `CH${String(nextNum).padStart(3, '0')}`;
         try {
-          const church = await prisma.church.create({
-            data: {
-              churchCode,
-              name: String(name).trim(),
-              denomination: denomination || null,
-              state: String(state).trim(),
-              district: String(district).trim(),
-              city: String(city).trim(),
-              address: address || null,
-              logoUrl: logoUrl || null,
-              pastorName: pastorName || null,
-              pastorPhone: pastorPhone || null,
+          const adminUsername = req.body.adminUsername
+            ? String(req.body.adminUsername).trim()
+            : `admin_${churchCode.toLowerCase()}`;
+          const adminPhone = req.body.adminPhone
+            ? String(req.body.adminPhone).trim()
+            : `+910000${String(nextNum).padStart(6, '0')}`;
+          const tempPassword = crypto.randomBytes(8).toString('base64url') + '!1A';
+          const passwordHash = await bcrypt.hash(tempPassword, 10);
+
+          const result = await prisma.$transaction(async (tx) => {
+            const church = await tx.church.create({
+              data: {
+                churchCode,
+                name: String(name).trim(),
+                denomination: denomination || null,
+                state: String(state).trim(),
+                district: String(district).trim(),
+                city: String(city).trim(),
+                address: address || null,
+                logoUrl: logoUrl || null,
+                pastorName: pastorName || null,
+                pastorPhone: pastorPhone || null,
+                registrationStatus: req.body.registrationStatus === 'PENDING' ? 'PENDING' : 'APPROVED',
+                isActive: req.body.registrationStatus === 'PENDING' ? false : true,
+              },
+            });
+
+            const role = await tx.userRole.findUnique({ where: { name: 'CHURCH_ADMIN' } });
+            if (!role) throw new Error('CHURCH_ADMIN role not found');
+
+            const adminUser = await tx.user.create({
+              data: {
+                phone: adminPhone,
+                fullName: adminUsername,
+                roleId: role.id,
+                passwordHash,
+                mustChangePassword: true,
+                isVerified: true,
+                isActive: true,
+              },
+            });
+
+            await tx.memberChurch.create({
+              data: {
+                userId: adminUser.id,
+                churchId: church.id,
+                membershipType: 'PRIMARY',
+                approvalStatus: 'APPROVED',
+                isActive: true,
+              },
+            });
+
+            return { church, adminUser };
+          });
+
+          res.status(201).json({
+            church: result.church,
+            adminPortalUrl: `/admin/${result.church.churchCode.toLowerCase()}`,
+            adminProvisioning: {
+              username: result.adminUser.fullName,
+              tempPassword,
+              emailSent: false,
+              note: 'Email delivery is not configured; share these credentials securely with the Church Admin.',
             },
           });
-          res.status(201).json({ church });
           return;
         } catch (err: any) {
           if (err?.code === 'P2002' && attempt < 4) continue;
@@ -367,6 +530,23 @@ router.post(
 );
 
 // Super Admin: Activate or deactivate a church
+router.patch(
+  '/super-admin/churches/:id/archive',
+  requireAuth,
+  requireRole('SUPER_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const church = await prisma.church.update({
+        where: { id },
+        data: { isActive: false },
+      });
+      res.json({ archived: true, church });
+    } catch {
+      res.status(500).json({ message: 'Failed to archive church.' });
+    }
+  }
+);
 router.patch(
   '/super-admin/churches/:id/status',
   requireAuth,
@@ -382,6 +562,228 @@ router.patch(
       res.json({ church });
     } catch {
       res.status(500).json({ message: 'Failed to update church status.' });
+    }
+  }
+);
+
+// Super Admin: Edit church details
+router.put(
+  '/super-admin/churches/:id',
+  requireAuth,
+  requireRole('SUPER_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ message: 'Invalid church ID.' });
+        return;
+      }
+      const { name, state, district, city, address, pastorName, pastorPhone, denomination, logoUrl } = req.body as Record<string, string | undefined>;
+      if (name !== undefined && !String(name).trim()) {
+        res.status(400).json({ message: 'Church name cannot be empty.' });
+        return;
+      }
+      const church = await prisma.church.update({
+        where: { id },
+        data: {
+          ...(name !== undefined ? { name: String(name).trim() } : {}),
+          ...(state !== undefined ? { state: String(state).trim() } : {}),
+          ...(district !== undefined ? { district: String(district).trim() } : {}),
+          ...(city !== undefined ? { city: String(city).trim() } : {}),
+          ...(address !== undefined ? { address: address ? String(address).trim() : null } : {}),
+          ...(pastorName !== undefined ? { pastorName: pastorName ? String(pastorName).trim() : null } : {}),
+          ...(pastorPhone !== undefined ? { pastorPhone: pastorPhone ? String(pastorPhone).trim() : null } : {}),
+          ...(denomination !== undefined ? { denomination: denomination ? String(denomination).trim() : null } : {}),
+          ...(logoUrl !== undefined ? { logoUrl: logoUrl ? String(logoUrl).trim() : null } : {}),
+        },
+      });
+      res.json({ church });
+    } catch {
+      res.status(500).json({ message: 'Failed to update church details.' });
+    }
+  }
+);
+
+// Super Admin: Approve pending church registration
+router.patch(
+  '/super-admin/churches/:id/approve',
+  requireAuth,
+  requireRole('SUPER_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ message: 'Invalid church ID.' });
+        return;
+      }
+      const church = await prisma.church.update({
+        where: { id },
+        data: {
+          registrationStatus: 'APPROVED',
+          isActive: true,
+          approvedAt: new Date(),
+          approvedBy: req.user!.userId,
+          rejectionReason: null,
+        },
+      });
+      res.json({ church });
+    } catch {
+      res.status(500).json({ message: 'Failed to approve church.' });
+    }
+  }
+);
+
+// Super Admin: Reject pending church registration
+router.patch(
+  '/super-admin/churches/:id/reject',
+  requireAuth,
+  requireRole('SUPER_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const reason = String(req.body.reason || '').trim();
+      if (!Number.isInteger(id) || id <= 0 || !reason) {
+        res.status(400).json({ message: 'Valid church ID and rejection reason are required.' });
+        return;
+      }
+      const church = await prisma.church.update({
+        where: { id },
+        data: {
+          registrationStatus: 'REJECTED',
+          isActive: false,
+          rejectionReason: reason,
+        },
+      });
+      res.json({ church });
+    } catch {
+      res.status(500).json({ message: 'Failed to reject church.' });
+    }
+  }
+);
+
+// Super Admin: List assigned Church Admins for a church
+router.get(
+  '/super-admin/churches/:id/admins',
+  requireAuth,
+  requireRole('SUPER_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = Number(req.params.id);
+      const assignments = await prisma.memberChurch.findMany({ where: { churchId } });
+      const userIds = assignments.map((a) => a.userId);
+      const admins = userIds.length
+        ? await prisma.user.findMany({
+            where: { id: { in: userIds }, role: { name: 'CHURCH_ADMIN' } },
+            select: { id: true, fullName: true, phone: true, isActive: true },
+          })
+        : [];
+      res.json({ admins });
+    } catch {
+      res.status(500).json({ message: 'Failed to load church admins.' });
+    }
+  }
+);
+
+// Super Admin: Assign an eligible CHURCH_ADMIN user to a church
+router.post(
+  '/super-admin/churches/:id/admins',
+  requireAuth,
+  requireRole('SUPER_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = Number(req.params.id);
+      const userId = Number(req.body.userId);
+      if (!Number.isInteger(churchId) || !Number.isInteger(userId) || userId <= 0) {
+        res.status(400).json({ message: 'Valid churchId and userId are required.' });
+        return;
+      }
+      const user = await prisma.user.findUnique({ where: { id: userId }, include: { role: true } });
+      if (!user || user.role.name !== 'CHURCH_ADMIN' || !user.isActive) {
+        res.status(400).json({ message: 'User must be an active CHURCH_ADMIN.' });
+        return;
+      }
+      const existing = await prisma.memberChurch.findUnique({
+        where: { userId_churchId: { userId, churchId } },
+      });
+      if (existing) {
+        res.status(409).json({ message: 'Admin is already assigned to this church.' });
+        return;
+      }
+      const assignment = await prisma.memberChurch.create({
+        data: { userId, churchId, membershipType: 'SECONDARY', approvalStatus: 'APPROVED' },
+      });
+      res.status(201).json({ assignment });
+    } catch {
+      res.status(500).json({ message: 'Failed to assign church admin.' });
+    }
+  }
+);
+
+// Super Admin: Revoke Church Admin assignment for a church
+router.delete(
+  '/super-admin/churches/:id/admins/:userId',
+  requireAuth,
+  requireRole('SUPER_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = Number(req.params.id);
+      const userId = Number(req.params.userId);
+      await prisma.memberChurch.delete({
+        where: { userId_churchId: { userId, churchId } },
+      });
+      res.json({ success: true });
+    } catch {
+      res.status(404).json({ message: 'Admin assignment not found.' });
+    }
+  }
+);
+
+// Super Admin: Reset Church Admin temporary password
+router.post(
+  '/super-admin/churches/:id/admins/:userId/reset-password',
+  requireAuth,
+  requireRole('SUPER_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = Number(req.params.id);
+      const userId = Number(req.params.userId);
+      if (!churchId || !userId) {
+        return res.status(400).json({ message: 'Valid churchId and userId are required.' });
+      }
+
+      const assignment = await prisma.memberChurch.findUnique({
+        where: { userId_churchId: { userId, churchId } },
+      });
+      if (!assignment) {
+        return res.status(404).json({ message: 'Admin assignment not found for this church.' });
+      }
+      const [user, church] = await Promise.all([
+        prisma.user.findUnique({ where: { id: userId } }),
+        prisma.church.findUnique({ where: { id: churchId } }),
+      ]);
+      if (!user || !church) {
+        return res.status(404).json({ message: 'User or church not found.' });
+      }
+
+      const bcrypt = await import('bcryptjs');
+      const crypto = await import('crypto');
+      const tempPassword = crypto.randomBytes(6).toString('base64url') + 'A1!';
+      const passwordHash = await bcrypt.default.hash(tempPassword, 10);
+
+      await prisma.user.update({
+        where: { id: userId },
+        data: { passwordHash, mustChangePassword: true },
+      });
+
+      res.json({
+        message: 'Temporary password reset successfully.',
+        username: user.fullName,
+        tempPassword,
+        adminUrl: `/admin/${church.churchCode.toLowerCase()}`,
+      });
+    } catch (err) {
+      console.error('reset-password error:', err);
+      res.status(500).json({ message: 'Failed to reset admin password.' });
     }
   }
 );

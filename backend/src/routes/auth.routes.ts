@@ -1,10 +1,11 @@
 import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../lib/prisma';
-import { requireAuth, signSessionToken } from '../middleware/auth';
+import { requireAuth, requireRole, signSessionToken } from '../middleware/auth';
 import { logActivity } from '../utils/audit';
 import { verifyFirebaseIdToken } from '../lib/firebaseAdmin';
 import { generateEmailOtpCode, hashEmailOtp, sendOtpEmail, verifyEmailOtpHash, verifySmtpConnection } from '../utils/emailOtp';
+import { generateSmsOtpCode, getTestSmsOtp, normalizePhoneNumber, sendSmsOtp } from '../services/sms.service';
 
 const router = Router();
 
@@ -120,18 +121,59 @@ router.post('/admin/login', async (req: Request, res: Response) => {
 
     res.json({
       token,
-      redirectTo: '/admin',
+      redirectTo: adminUser.mustChangePassword ? '/admin/change-password' : '/admin',
       user: {
         id: adminUser.id,
         phone: adminUser.phone,
         fullName: adminUser.fullName,
         role: adminUser.role.name,
         memberId: adminUser.member?.id ?? null,
+        mustChangePassword: adminUser.mustChangePassword,
       },
     });
   } catch (err) {
     console.error('admin/login error:', err);
     res.status(500).json({ error: 'Admin login failed.' });
+  }
+});
+
+router.post('/admin/change-password', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
+  try {
+    const bcrypt = require('bcryptjs');
+    const userId = req.user?.userId;
+    const { currentPassword, newPassword } = req.body as { currentPassword?: string; newPassword?: string };
+
+    if (!currentPassword || !newPassword || newPassword.length < 8) {
+      res.status(400).json({ error: 'Current password and a new password (>= 8 characters) are required.' });
+      return;
+    }
+    if (currentPassword === newPassword) {
+      res.status(400).json({ error: 'New password must be different from current password.' });
+      return;
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.passwordHash) {
+      res.status(404).json({ error: 'Admin account not found.' });
+      return;
+    }
+
+    const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!valid) {
+      res.status(401).json({ error: 'Current password is incorrect.' });
+      return;
+    }
+
+    const nextHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: nextHash, mustChangePassword: false },
+    });
+
+    res.json({ updated: true, mustChangePassword: false });
+  } catch (err) {
+    console.error('admin change-password error:', err);
+    res.status(500).json({ error: 'Failed to change password.' });
   }
 });
 
@@ -147,6 +189,28 @@ if (process.env.NODE_ENV !== 'production') {
     });
   });
 }
+
+const testOtpStore = new Map<string, string>();
+
+function isQaOtpRetrievalAllowed(req: Request): boolean {
+  if (process.env.NODE_ENV === 'production') return false;
+  if (process.env.NODE_ENV === 'test') return true;
+  if (process.env.NODE_ENV === 'staging' && process.env.OTP_PROVIDER === 'test') {
+    const secret = process.env.QA_OTP_SECRET;
+    return Boolean(secret && req.headers['x-qa-otp-secret'] === secret);
+  }
+  return false;
+}
+
+// Test-only endpoint to retrieve latest OTP in test or protected QA staging
+router.get('/test/latest-otp', (req: Request, res: Response) => {
+  if (!isQaOtpRetrievalAllowed(req)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  const email = String(req.query.email || '').trim().toLowerCase();
+  res.json({ email, otp: testOtpStore.get(email) || null });
+});
 
 router.post('/email/send-otp', otpLimiter, async (req: Request, res: Response) => {
   try {
@@ -193,8 +257,19 @@ router.post('/email/send-otp', otpLimiter, async (req: Request, res: Response) =
       data: { email: normalizedEmail, otpHash, expiresAt },
     });
 
-    await sendOtpEmail(normalizedEmail, otp);
+    if (process.env.NODE_ENV === 'test') {
+      testOtpStore.set(normalizedEmail, otp);
+      const smtpConfigured = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+      if (smtpConfigured) {
+        await sendOtpEmail(normalizedEmail, otp);
+        res.json({ message: 'If this email is registered, a verification code has been sent.' });
+      } else {
+        res.json({ message: 'Test mode: SMTP not configured. Retrieve OTP via /api/auth/test/latest-otp.' });
+      }
+      return;
+    }
 
+    await sendOtpEmail(normalizedEmail, otp);
     res.json({ message: 'If this email is registered, a verification code has been sent.' });
   } catch (err) {
     console.error('email/send-otp error:', err);
@@ -360,7 +435,12 @@ router.post('/email/send-registration-otp', otpLimiter, async (req: Request, res
       data: { email: normalizedEmail, otpHash, expiresAt },
     });
 
-    await sendOtpEmail(normalizedEmail, otp);
+    if (process.env.NODE_ENV === 'test') {
+      testOtpStore.set(normalizedEmail, otp);
+      await sendOtpEmail(normalizedEmail, otp).catch(() => {});
+    } else {
+      await sendOtpEmail(normalizedEmail, otp);
+    }
 
     res.json({ message: 'Verification code sent to your email address.' });
   } catch (err) {
@@ -607,6 +687,112 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
 router.post('/logout', requireAuth, async (req: Request, res: Response) => {
   await logActivity({ userId: req.user?.userId, action: 'LOGOUT', entity: 'User', entityId: req.user?.userId, ipAddress: req.ip });
   res.json({ message: 'Logged out successfully' });
+});
+
+// ─── Phone SMS OTP Verification ───────────────────────────────────────────────
+
+router.get('/test/latest-sms-otp', (req: Request, res: Response) => {
+  if (!isQaOtpRetrievalAllowed(req)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  const phone = normalizePhoneNumber(String(req.query.phone || ''));
+  res.json({ phone, otp: phone ? getTestSmsOtp(phone) : null });
+});
+
+router.post('/phone/send-otp', otpLimiter, async (req: Request, res: Response) => {
+  try {
+    const { phone } = req.body as { phone?: string };
+    const normalizedPhone = normalizePhoneNumber(phone || '');
+
+    if (!normalizedPhone) {
+      res.status(400).json({ error: 'Please enter a valid mobile number (e.g., 10-digit or +E.164).' });
+      return;
+    }
+
+    const recentOtp = await prisma.otpVerification.findFirst({
+      where: { phone: normalizedPhone },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (recentOtp && Date.now() - recentOtp.createdAt.getTime() < 60 * 1000) {
+      res.status(429).json({ error: 'Please wait 60 seconds before requesting another SMS OTP.' });
+      return;
+    }
+
+    await prisma.otpVerification.updateMany({
+      where: { phone: normalizedPhone, verified: false },
+      data: { verified: true },
+    });
+
+    const otp = generateSmsOtpCode();
+    const otpHash = hashEmailOtp(normalizedPhone, otp);
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+    const record = await prisma.otpVerification.create({
+      data: { phone: normalizedPhone, otpHash, expiresAt },
+    });
+
+    const smsResult = await sendSmsOtp(normalizedPhone, otp);
+    if (!smsResult.delivered) {
+      await prisma.otpVerification.delete({ where: { id: record.id } }).catch(() => {});
+      res.status(502).json({ error: smsResult.error || 'Failed to deliver SMS verification code.' });
+      return;
+    }
+
+    res.json({ message: 'Verification code sent to your mobile number.', phone: normalizedPhone });
+  } catch (err) {
+    console.error('phone/send-otp error:', err);
+    res.status(500).json({ error: 'Failed to send SMS verification code.' });
+  }
+});
+
+router.post('/phone/verify-otp', async (req: Request, res: Response) => {
+  try {
+    const { phone, otp } = req.body as { phone?: string; otp?: string };
+    const normalizedPhone = normalizePhoneNumber(phone || '');
+    const cleanOtp = otp?.trim() || '';
+
+    if (!normalizedPhone || !/^\d{6}$/.test(cleanOtp)) {
+      res.status(400).json({ error: 'Valid phone number and 6-digit OTP are required.' });
+      return;
+    }
+
+    const record = await prisma.otpVerification.findFirst({
+      where: { phone: normalizedPhone, verified: false, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!record) {
+      res.status(400).json({ error: 'SMS OTP expired or not found. Please request a new OTP.' });
+      return;
+    }
+
+    if (record.attempts >= 5) {
+      res.status(429).json({ error: 'Maximum SMS OTP attempts exceeded. Please request a new OTP.' });
+      return;
+    }
+
+    const isValid = verifyEmailOtpHash(normalizedPhone, cleanOtp, record.otpHash);
+    if (!isValid) {
+      await prisma.otpVerification.update({
+        where: { id: record.id },
+        data: { attempts: { increment: 1 } },
+      });
+      res.status(400).json({ error: 'Invalid SMS OTP code. Please try again.' });
+      return;
+    }
+
+    await prisma.otpVerification.update({
+      where: { id: record.id },
+      data: { verified: true },
+    });
+
+    res.json({ verified: true, phone: normalizedPhone });
+  } catch (err) {
+    console.error('phone/verify-otp error:', err);
+    res.status(500).json({ error: 'Failed to verify SMS OTP.' });
+  }
 });
 
 export default router;
