@@ -37,6 +37,15 @@ export async function sendInvitationEmail(params: {
   const rawApkUrl = (process.env.EXPO_APK_DOWNLOAD_URL || '').trim();
   const apkUrl = rawApkUrl.startsWith('https://') ? rawApkUrl : '';
 
+  let installPageUrl = '';
+  try {
+    const u = new URL(params.inviteUrl);
+    installPageUrl = `${u.origin}/install${u.search}`;
+  } catch {
+    installPageUrl = '';
+  }
+  const downloadHref = apkUrl || installPageUrl;
+
   await transporter.sendMail({
     from: `Church Connect <${SENDER_EMAIL}>`,
     replyTo: SENDER_EMAIL,
@@ -48,7 +57,7 @@ export async function sendInvitationEmail(params: {
       `You have been invited by ${params.churchName} (Church ID: ${params.churchCode}) to join Church Connect.`,
       '',
       `Accept Invitation: ${params.inviteUrl}`,
-      ...(apkUrl ? [`Download Android App (APK): ${apkUrl}`] : []),
+      ...(downloadHref ? [`Download Church Connect App (Android): ${downloadHref}`] : []),
       `Expires on: ${expiryStr}`,
       '',
       'After accepting, your Church Admin will review and approve your membership.',
@@ -67,7 +76,7 @@ export async function sendInvitationEmail(params: {
         Accept Invitation
       </a>
     </p>
-    ${apkUrl ? `<p style="margin:0 0 16px 0;"><a href="${apkUrl}" style="display:inline-block;background:#D4AF37;color:#0B1F3A;padding:10px 18px;text-decoration:none;border-radius:6px;font-weight:bold;font-size:13px;">Download Android App (APK)</a></p>` : ''}
+    ${downloadHref ? `<p style="margin:0 0 16px 0;"><a href="${downloadHref}" style="display:inline-block;background:#D4AF37;color:#0B1F3A;padding:10px 18px;text-decoration:none;border-radius:6px;font-weight:bold;font-size:13px;">Download Church Connect App (Android)</a></p>` : ''}
     <p style="margin:0;font-size:12px;color:#64748b;line-height:1.5;">
       Direct link: ${params.inviteUrl}<br/>
       Expires on: ${expiryStr}<br/>
