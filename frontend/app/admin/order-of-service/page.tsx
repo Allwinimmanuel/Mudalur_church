@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { ListOrdered, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://mudalur-church.onrender.com';
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://mudalur-church.onrender.com').replace(/\/api\/?$/, '');
 
 interface ProgrammeItem {
   itemType: string;
@@ -24,7 +24,7 @@ interface OrderRecord {
 export default function AdminOrderOfServicePage() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [title, setTitle] = useState('Sunday Morning Worship');
-  const [serviceDate, setServiceDate] = useState(new Date().toISOString().slice(0, 10));
+  const [serviceDate, setServiceDate] = useState('');
   const [items, setItems] = useState<ProgrammeItem[]>([
     { itemType: 'OPENING PRAYER', title: 'Invocation & Opening Prayer', assignedPerson: '' },
   ]);
@@ -32,7 +32,10 @@ export default function AdminOrderOfServicePage() {
 
   const loadOrders = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/admin/order-of-service?churchId=1`, { credentials: 'include' });
+      const token = typeof window !== 'undefined' ? (localStorage.getItem('csim_token') || localStorage.getItem('token')) : null;
+      const res = await fetch(`${API_URL}/api/admin/order-of-service?churchId=1`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       const data = await res.json();
       if (res.ok) setOrders(data.orders || []);
     } catch {
@@ -41,6 +44,7 @@ export default function AdminOrderOfServicePage() {
   };
 
   useEffect(() => {
+    setServiceDate(new Date().toISOString().slice(0, 10));
     loadOrders();
   }, []);
 
@@ -50,11 +54,16 @@ export default function AdminOrderOfServicePage() {
 
   const saveOrder = async (status: 'DRAFT' | 'PUBLISHED') => {
     setMsg('');
+    const token = typeof window !== 'undefined' ? (localStorage.getItem('csim_token') || localStorage.getItem('token')) : null;
+    const churchId = Number(typeof window !== 'undefined' ? localStorage.getItem('admin_active_church_id') || '1' : '1');
     const res = await fetch(`${API_URL}/api/order-of-service`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ churchId: 1, title, serviceDate, status, items }),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        'X-Church-Id': String(churchId),
+      },
+      body: JSON.stringify({ churchId, title, serviceDate, status, items }),
     });
     if (res.ok) {
       setMsg(`Order of Service saved as ${status}.`);
@@ -65,9 +74,10 @@ export default function AdminOrderOfServicePage() {
   };
 
   const deleteOrder = async (id: number) => {
+    const token = typeof window !== 'undefined' ? (localStorage.getItem('csim_token') || localStorage.getItem('token')) : null;
     await fetch(`${API_URL}/api/order-of-service/${id}`, {
       method: 'DELETE',
-      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     loadOrders();
   };
