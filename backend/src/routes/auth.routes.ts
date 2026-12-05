@@ -184,7 +184,7 @@ if (process.env.NODE_ENV !== 'production') {
     const result = await verifySmtpConnection();
     res.status(result.ok ? 200 : 500).json({
       ok: result.ok,
-      configured: Boolean(process.env.SMTP_USER && process.env.SMTP_PASS),
+      configured: Boolean(process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL),
       ...(result.error ? { error: result.error } : {}),
     });
   });
