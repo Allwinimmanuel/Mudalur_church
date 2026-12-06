@@ -1,9 +1,20 @@
 import nodemailer from 'nodemailer';
+import { escapeHtml } from '../utils/emailOtp';
 
 const SENDER_EMAIL = process.env.SMTP_USER || process.env.SMTP_FROM || 'noreplaychurchconnect@gmail.com';
 
 export function isEmailConfigured(): boolean {
   return Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+
+export function createInvitationAppUrl(inviteUrl: string): string {
+  try {
+    const url = new URL(inviteUrl);
+    const code = url.searchParams.get('code');
+    return code ? `csimudalur://join?code=${encodeURIComponent(code)}` : '';
+  } catch {
+    return '';
+  }
 }
 
 export async function sendInvitationEmail(params: {
@@ -36,6 +47,13 @@ export async function sendInvitationEmail(params: {
 
   const rawApkUrl = (process.env.EXPO_APK_DOWNLOAD_URL || '').trim();
   const apkUrl = rawApkUrl.startsWith('https://') ? rawApkUrl : '';
+  const appInviteUrl = createInvitationAppUrl(params.inviteUrl);
+  const safeMemberName = escapeHtml(params.memberName);
+  const safeChurchName = escapeHtml(params.churchName);
+  const safeChurchCode = escapeHtml(params.churchCode);
+  const safeInviteUrl = escapeHtml(params.inviteUrl);
+  const safeAppInviteUrl = escapeHtml(appInviteUrl);
+  const safeExpiryStr = escapeHtml(expiryStr);
 
   let installPageUrl = '';
   try {
@@ -45,24 +63,36 @@ export async function sendInvitationEmail(params: {
     installPageUrl = '';
   }
   const downloadHref = apkUrl || installPageUrl;
+  const safeDownloadHref = escapeHtml(downloadHref);
 
-  await transporter.sendMail({
-    from: `Church Connect <${SENDER_EMAIL}>`,
-    replyTo: SENDER_EMAIL,
-    to: params.to,
-    subject: `${params.churchName} (${params.churchCode}) — Member Portal Invitation`,
-    text: [
-      `Hello ${params.memberName},`,
-      '',
-      `You have been invited by ${params.churchName} (Church ID: ${params.churchCode}) to join Church Connect.`,
-      '',
-      `Accept Invitation: ${params.inviteUrl}`,
-      ...(downloadHref ? [`Download Church Connect App (Android): ${downloadHref}`] : []),
-      `Expires on: ${expiryStr}`,
-      '',
-      'After accepting, your Church Admin will review and approve your membership.',
-    ].join('\n'),
-    html: `<!DOCTYPE html>
+  const brevoKey = process.env.BREVO_API_KEY;
+  const brevoSender = process.env.BREVO_SENDER_EMAIL || SENDER_EMAIL;
+  const brevoName = process.env.BREVO_SENDER_NAME || 'Church Connect';
+
+  if (brevoKey && brevoSender) {
+    const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': brevoKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: brevoName, email: brevoSender },
+        to: [{ email: params.to, name: params.memberName }],
+        subject: `${params.churchName} (${params.churchCode}) — Member Portal Invitation`,
+        textContent: [
+          `Hello ${params.memberName},`,
+          '',
+          `You have been invited by ${params.churchName} (Church ID: ${params.churchCode}) to join Church Connect.`,
+          '',
+          `Accept Invitation: ${params.inviteUrl}`,
+          ...(downloadHref ? [`Download Church Connect App (Android): ${downloadHref}`] : []),
+          `Expires on: ${expiryStr}`,
+          '',
+          'After accepting, your Church Admin will review and approve your membership.',
+        ].join('\n'),
+        htmlContent: `<!DOCTYPE html>
 <html lang="en">
 <body style="margin:0;padding:0;background-color:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
   <div style="max-width:560px;margin:24px auto;background:#ffffff;padding:24px;border:1px solid #e2e8f0;border-radius:10px;">
@@ -80,6 +110,55 @@ export async function sendInvitationEmail(params: {
     <p style="margin:0;font-size:12px;color:#64748b;line-height:1.5;">
       Direct link: ${params.inviteUrl}<br/>
       Expires on: ${expiryStr}<br/>
+      After accepting, your Church Admin will review and approve your membership.
+    </p>
+  </div>
+</body>
+</html>`,
+      }),
+    });
+    if (!resp.ok) {
+      throw new Error(`Brevo invitation email failed (${resp.status}).`);
+    }
+    return { sent: true };
+  }
+
+  await transporter.sendMail({
+    from: `Church Connect <${SENDER_EMAIL}>`,
+    replyTo: SENDER_EMAIL,
+    to: params.to,
+    subject: `${params.churchName} (${params.churchCode}) — Member Portal Invitation`,
+    text: [
+      `Hello ${params.memberName},`,
+      '',
+      `You have been invited by ${params.churchName} (Church ID: ${params.churchCode}) to join Church Connect.`,
+      '',
+      ...(appInviteUrl ? [`Open in Church Connect App: ${appInviteUrl}`] : []),
+      `Accept Invitation in Browser: ${params.inviteUrl}`,
+      ...(downloadHref ? [`Download Church Connect App (Android): ${downloadHref}`] : []),
+      `Expires on: ${expiryStr}`,
+      '',
+      'After accepting, your Church Admin will review and approve your membership.',
+    ].join('\n'),
+    html: `<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:0;background-color:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
+  <div style="max-width:560px;margin:24px auto;background:#ffffff;padding:24px;border:1px solid #e2e8f0;border-radius:10px;">
+    <h2 style="color:#0B1F3A;margin:0 0 12px 0;font-size:20px;">Church Connect Invitation</h2>
+    <p style="margin:0 0 12px 0;line-height:1.5;">Hello <strong>${safeMemberName}</strong>,</p>
+    <p style="margin:0 0 20px 0;line-height:1.5;">
+      You have been invited by <strong>${safeChurchName}</strong> (Church ID: <code>${safeChurchCode}</code>) to join the Church Connect Member Portal.
+    </p>
+    <p style="margin:0 0 16px 0;">
+      <a href="${safeInviteUrl}" style="display:inline-block;background:#0B1F3A;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:6px;font-weight:bold;font-size:14px;">
+        Accept Invitation in Browser
+      </a>
+    </p>
+    ${appInviteUrl ? `<p style="margin:0 0 16px 0;"><a href="${safeAppInviteUrl}" style="display:inline-block;background:#D4AF37;color:#0B1F3A;padding:10px 18px;text-decoration:none;border-radius:6px;font-weight:bold;font-size:13px;">Open in Church Connect App</a></p>` : ''}
+    ${downloadHref ? `<p style="margin:0 0 16px 0;"><a href="${safeDownloadHref}" style="display:inline-block;background:#D4AF37;color:#0B1F3A;padding:10px 18px;text-decoration:none;border-radius:6px;font-weight:bold;font-size:13px;">Download Church Connect App (Android)</a></p>` : ''}
+    <p style="margin:0;font-size:12px;color:#64748b;line-height:1.5;">
+      Direct link: ${safeInviteUrl}<br/>
+      Expires on: ${safeExpiryStr}<br/>
       After accepting, your Church Admin will review and approve your membership.
     </p>
   </div>
