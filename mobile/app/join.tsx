@@ -42,7 +42,7 @@ export default function DeepLinkJoinScreen() {
         );
         const data = await readInvitationResponse(response);
         if (!response.ok) {
-          if (!cancelled) router.replace('/');
+          if (!cancelled) router.replace('/auth/login');
           return;
         }
         if (!cancelled) setChurch(data.church || null);

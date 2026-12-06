@@ -547,8 +547,14 @@ router.post('/complete-join/:code', async (req: Request, res: Response) => {
           fullName: resolvedName,
           roleId: memberRole.id,
           isActive: true,
+          lastLoginAt: new Date(),
         },
         include: { role: true },
+      });
+    } else {
+      await prisma.user.update({
+        where: { id: existingUser.id },
+        data: { lastLoginAt: new Date() },
       });
     }
 

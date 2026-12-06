@@ -98,7 +98,7 @@ export default function HomeScreen() {
           <Image source={require('../../assets/images/icon.png')} style={styles.logo} />
           <View style={styles.heroTextWrap}>
             <Text style={styles.churchName}>
-              {activeChurch?.name || 'C.S.I. St. Michael & All Angels'}
+              {activeChurch?.name || 'Church Connect'}
             </Text>
             <Text style={styles.churchLoc}>
               {activeChurch ? `${activeChurch.city}, ${activeChurch.state} (${activeChurch.churchCode})` : 'Select your church'}
