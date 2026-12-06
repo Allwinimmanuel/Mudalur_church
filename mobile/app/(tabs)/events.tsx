@@ -6,44 +6,99 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
+  TouchableOpacity,
 } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
+import { useChurch } from '../../src/context/ChurchContext';
+import { AppCard, EmptyState, SkeletonCard } from '../../src/components/UI';
 
 interface EventItem {
   id: number;
-  title: string;
+  title?: string;
+  name?: string;
   description?: string;
   eventDate?: string;
+  startDate?: string;
   location?: string;
 }
 
 export default function EventsScreen() {
+  const { activeChurch } = useChurch();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
 
-  const loadEvents = useCallback(async () => {
-    try {
-      const res = await apiFetch<{ events?: EventItem[] } | EventItem[]>('/api/events');
-      const list = Array.isArray(res) ? res : res.events || [];
-      setEvents(list);
-    } catch {
-      setEvents([]);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+  const loadEvents = useCallback(async (isCancelled?: () => boolean) => {
+    const churchId = activeChurch?.id;
+    if (!churchId) {
+      if (!isCancelled?.()) {
+        setEvents([]);
+        setError('');
+        setLoading(false);
+        setRefreshing(false);
+      }
+      return;
     }
-  }, []);
+
+    try {
+      const res = await apiFetch<{ events?: EventItem[] } | EventItem[]>(
+        `/api/tenant/events?churchId=${churchId}`
+      );
+      const list = Array.isArray(res) ? res : res.events || [];
+      if (!isCancelled?.()) {
+        setEvents(list);
+        setError('');
+      }
+    } catch (e: unknown) {
+      if (!isCancelled?.()) {
+        setEvents([]);
+        setError(e instanceof Error ? e.message : 'Failed to load events.');
+      }
+    } finally {
+      if (!isCancelled?.()) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, [activeChurch?.id]);
 
   useEffect(() => {
-    loadEvents();
+    let cancelled = false;
+    setEvents([]);
+    setError('');
+    setLoading(true);
+    loadEvents(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [loadEvents]);
 
   if (loading) {
     return (
+      <View style={styles.list}>
+        <SkeletonCard />
+        <SkeletonCard />
+        <SkeletonCard />
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={COLORS.navy} />
+        <Text style={styles.desc}>{error}</Text>
+        <TouchableOpacity
+          style={{ marginTop: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: COLORS.navy, borderRadius: 10 }}
+          onPress={() => {
+            setLoading(true);
+            setError('');
+            loadEvents();
+          }}
+        >
+          <Text style={{ color: COLORS.white, fontWeight: '600' }}>Retry</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -64,14 +119,14 @@ export default function EventsScreen() {
         />
       }
       ListEmptyComponent={
-        <Text style={styles.emptyText}>No upcoming church events or festivals.</Text>
+        <EmptyState icon="calendar-outline" title="No Upcoming Events" subtitle="Church events and festivals will appear here." />
       }
       renderItem={({ item }) => (
-        <View style={styles.card}>
-          <Text style={styles.title}>{item.title}</Text>
-          {item.eventDate && (
+        <AppCard style={{ marginBottom: 12 }}>
+          <Text style={styles.title}>{item.title || item.name}</Text>
+          {(item.eventDate || item.startDate) && (
             <Text style={styles.meta}>
-              {new Date(item.eventDate).toLocaleDateString('en-IN', {
+              {new Date((item.eventDate || item.startDate)!).toLocaleDateString('en-IN', {
                 weekday: 'short',
                 day: 'numeric',
                 month: 'short',
@@ -81,7 +136,7 @@ export default function EventsScreen() {
             </Text>
           )}
           {item.description ? <Text style={styles.desc}>{item.description}</Text> : null}
-        </View>
+        </AppCard>
       )}
     />
   );

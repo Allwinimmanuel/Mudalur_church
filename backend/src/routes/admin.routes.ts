@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { enforceTenantScope } from '../middleware/churchAuth';
 import { logActivity } from '../utils/audit';
 
 const router = Router();
@@ -9,12 +10,15 @@ const router = Router();
 router.get(
   '/dashboard/stats',
   requireAuth,
+  enforceTenantScope,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
-  async (_req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     try {
       const now = new Date();
       const month = now.getMonth() + 1;
       const day = now.getDate();
+      const churchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const churchFilter = churchId != null ? { churchId } : {};
 
       const [
         totalMembers,
@@ -28,16 +32,21 @@ router.get(
         totalAnnouncements,
         pendingPrayers,
       ] = await Promise.all([
-        prisma.member.count(),
-        prisma.member.count({ where: { status: 'ACTIVE' } }),
-        prisma.family.count(),
-        prisma.member.count({ where: { gender: 'MALE' } }),
-        prisma.member.count({ where: { gender: 'FEMALE' } }),
+        prisma.member.count({ where: churchFilter }),
+        prisma.member.count({ where: { status: 'ACTIVE', ...churchFilter } }),
+        prisma.family.count({ where: churchFilter }),
+        prisma.member.count({ where: { gender: 'MALE', ...churchFilter } }),
+        prisma.member.count({ where: { gender: 'FEMALE', ...churchFilter } }),
         prisma.birthday.count({ where: { birthMonth: month, birthDay: day } }),
         prisma.festival.count({ where: { status: 'UPCOMING' } }),
         prisma.song.count(),
-        prisma.announcement.count(),
-        prisma.prayerRequest.count({ where: { status: 'PENDING' } }),
+        prisma.announcement.count({ where: churchFilter }),
+        prisma.prayerRequest.count({
+          where: {
+            status: 'PENDING',
+            ...churchFilter,
+          },
+        }),
       ]);
 
       res.json({
@@ -63,10 +72,13 @@ router.get(
 router.get(
   '/attendance',
   requireAuth,
+  enforceTenantScope,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
-  async (_req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const records = await prisma.attendance.findMany({
+        where: authChurchId !== undefined ? { churchId: authChurchId } : undefined,
         include: { member: { select: { id: true, fullName: true, memberCode: true } } },
         orderBy: { serviceDate: 'desc' },
         take: 100,
@@ -82,12 +94,34 @@ router.get(
 router.post(
   '/attendance',
   requireAuth,
+  enforceTenantScope,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const { memberId, serviceDate, serviceType, ministry, present, checkInMode } = req.body;
+      const targetMember = await prisma.member.findUnique({ where: { id: Number(memberId) } });
+      if (!targetMember) {
+        res.status(404).json({ error: 'Member not found' });
+        return;
+      }
+      if (authChurchId !== undefined) {
+        const mc = targetMember.userId
+          ? await prisma.memberChurch.findUnique({
+              where: { userId_churchId: { userId: targetMember.userId, churchId: authChurchId } },
+            })
+          : null;
+        const belongsToChurch =
+          (mc && mc.isActive && mc.approvalStatus === 'APPROVED') ||
+          targetMember.churchId === authChurchId;
+        if (!belongsToChurch) {
+          res.status(403).json({ error: 'Member does not belong to this church.' });
+          return;
+        }
+      }
       const record = await prisma.attendance.create({
         data: {
+          churchId: authChurchId ?? null,
           memberId: Number(memberId),
           serviceDate: new Date(serviceDate),
           serviceType,
@@ -108,10 +142,13 @@ router.post(
 router.get(
   '/donations',
   requireAuth,
+  enforceTenantScope,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
-  async (_req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const donations = await prisma.donation.findMany({
+        where: authChurchId !== undefined ? { churchId: authChurchId } : undefined,
         include: { member: { select: { id: true, fullName: true, memberCode: true } } },
         orderBy: { donationDate: 'desc' },
       });
@@ -126,13 +163,35 @@ router.get(
 router.post(
   '/donations',
   requireAuth,
+  enforceTenantScope,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const { memberId, donorName, amount, purpose, paymentMethod, donationDate, notes } = req.body;
+      if (memberId && authChurchId !== undefined) {
+        const targetMember = await prisma.member.findUnique({ where: { id: Number(memberId) } });
+        if (!targetMember) {
+          res.status(404).json({ error: 'Member not found' });
+          return;
+        }
+        const mc = targetMember.userId
+          ? await prisma.memberChurch.findUnique({
+              where: { userId_churchId: { userId: targetMember.userId, churchId: authChurchId } },
+            })
+          : null;
+        const belongsToChurch =
+          (mc && mc.isActive && mc.approvalStatus === 'APPROVED') ||
+          targetMember.churchId === authChurchId;
+        if (!belongsToChurch) {
+          res.status(403).json({ error: 'Member does not belong to this church.' });
+          return;
+        }
+      }
       const receiptNumber = `RCPT-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
       const donation = await prisma.donation.create({
         data: {
+          churchId: authChurchId ?? null,
           receiptNumber,
           memberId: memberId ? Number(memberId) : null,
           donorName,

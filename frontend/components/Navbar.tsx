@@ -65,10 +65,10 @@ export function Navbar() {
               </div>
               <div className="leading-tight min-w-0">
                 <div className="text-xs sm:text-sm font-serif font-bold tracking-wide text-white truncate">
-                  C.S.I. ST. MICHAEL &amp; ALL ANGELS
+                  Church Connect
                 </div>
                 <div className="text-[10px] sm:text-[11px] uppercase tracking-widest text-[#D4AF37] truncate">
-                  Mudalur, Tamil Nadu
+                  Multi-Church Platform
                 </div>
               </div>
             </Link>
@@ -88,13 +88,6 @@ export function Navbar() {
                   </Link>
                 );
               })}
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-1.5 bg-[#D4AF37] text-[#0B1F3A] px-3 py-1.5 rounded-md font-semibold hover:bg-[#e5c252] transition-colors whitespace-nowrap"
-              >
-                <LogIn className="w-4 h-4" />
-                Member Login
-              </Link>
               <Link
                 href="/admin/login"
                 className="inline-flex items-center gap-1 border border-[#D4AF37]/70 text-[#D4AF37] px-3 py-1.5 rounded-md font-semibold hover:bg-white/10 transition-colors whitespace-nowrap"
@@ -133,15 +126,7 @@ export function Navbar() {
                 </Link>
               );
             })}
-            <div className="pt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <Link
-                href="/login"
-                onClick={() => setOpen(false)}
-                className="min-h-[44px] flex items-center justify-center gap-2 bg-[#D4AF37] text-[#0B1F3A] px-4 py-2.5 rounded-lg font-semibold text-sm"
-              >
-                <LogIn className="w-4 h-4" />
-                Member Login
-              </Link>
+            <div className="pt-3 grid grid-cols-1 gap-2.5">
               <Link
                 href="/admin/login"
                 onClick={() => setOpen(false)}

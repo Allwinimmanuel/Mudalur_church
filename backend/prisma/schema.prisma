@@ -762,6 +762,7 @@ model Church {
   pastorName   String?  @map("pastor_name") @db.VarChar(150)
   pastorPhone  String?  @map("pastor_phone") @db.VarChar(30)
   isActive           Boolean   @default(true) @map("is_active")
+  adminUserId        Int?      @unique @map("admin_user_id")
   documents          ChurchDocument[]
   registrationStatus String    @default("APPROVED") @map("registration_status") @db.VarChar(20)
   rejectionReason    String?   @map("rejection_reason") @db.VarChar(500)

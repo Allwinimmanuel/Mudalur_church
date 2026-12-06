@@ -504,7 +504,12 @@ router.post(
               },
             });
 
-            return { church, adminUser };
+            const updatedChurch = await tx.church.update({
+              where: { id: church.id },
+              data: { adminUserId: adminUser.id },
+            });
+
+            return { church: updatedChurch, adminUser };
           });
 
           res.status(201).json({
@@ -787,5 +792,130 @@ router.post(
     }
   }
 );
+
+// Super Admin: Atomically reassign a Church's single active Church Admin
+router.post(
+  '/:id/reassign-admin',
+  requireAuth,
+  requireRole('SUPER_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = Number(req.params.id);
+      const { adminUsername, adminPassword, adminPhone } = req.body as {
+        adminUsername?: string;
+        adminPassword?: string;
+        adminPhone?: string;
+      };
+
+      if (!churchId || Number.isNaN(churchId)) {
+        res.status(400).json({ error: 'Valid church ID is required.' });
+        return;
+      }
+      if (!adminUsername?.trim() || !adminPassword || adminPassword.length < 8) {
+        res.status(400).json({ error: 'adminUsername and adminPassword (>= 8 chars) are required.' });
+        return;
+      }
+
+      const bcrypt = require('bcryptjs');
+      const passwordHash = await bcrypt.hash(adminPassword, 10);
+
+      const result = await prisma.$transaction(async (tx) => {
+        const church = await tx.church.findUnique({ where: { id: churchId } });
+        if (!church) throw new Error('CHURCH_NOT_FOUND');
+
+        if (church.adminUserId) {
+          await tx.memberChurch.updateMany({
+            where: { userId: church.adminUserId, churchId: church.id },
+            data: { isActive: false },
+          });
+        }
+
+        const role = await tx.userRole.findUnique({ where: { name: 'CHURCH_ADMIN' } });
+        if (!role) throw new Error('CHURCH_ADMIN role not found');
+
+        const newAdmin = await tx.user.create({
+          data: {
+            phone: adminPhone?.trim() || `admin_${church.churchCode.toLowerCase()}_${Date.now()}`,
+            fullName: adminUsername.trim(),
+            roleId: role.id,
+            passwordHash,
+            mustChangePassword: true,
+            isVerified: true,
+            isActive: true,
+          },
+        });
+
+        await tx.memberChurch.create({
+          data: {
+            userId: newAdmin.id,
+            churchId: church.id,
+            membershipType: 'PRIMARY',
+            approvalStatus: 'APPROVED',
+            isActive: true,
+          },
+        });
+
+        const updatedChurch = await tx.church.update({
+          where: { id: church.id },
+          data: { adminUserId: newAdmin.id },
+        });
+
+        return { church: updatedChurch, adminUserId: newAdmin.id };
+      });
+
+      res.json({ message: 'Church Admin reassigned.', church: result.church, adminUserId: result.adminUserId });
+    } catch (err: unknown) {
+      if (err instanceof Error && err.message === 'CHURCH_NOT_FOUND') {
+        res.status(404).json({ error: 'Church not found.' });
+        return;
+      }
+      console.error('reassign-admin error:', err);
+      res.status(500).json({ error: 'Failed to reassign Church Admin.' });
+    }
+  }
+);
+
+// Resolve a church by subdomain or hostname (e.g. mudalur.localhost, ch001.localhost, ch001)
+router.get('/resolve-host/:host', async (req: Request, res: Response) => {
+  try {
+    const rawHost = String(req.params.host || '').split(':')[0].trim().toLowerCase();
+    const subdomain = rawHost.split('.')[0] || rawHost;
+    if (!subdomain) {
+      res.status(400).json({ error: 'Host is required.' });
+      return;
+    }
+
+    const church = await prisma.church.findFirst({
+      where: {
+        isActive: true,
+        registrationStatus: 'APPROVED',
+        OR: [
+          { churchCode: subdomain.toUpperCase() },
+          { city: subdomain },
+        ],
+      },
+      select: {
+        id: true,
+        churchCode: true,
+        name: true,
+        denomination: true,
+        city: true,
+        district: true,
+        state: true,
+        logoUrl: true,
+      },
+    });
+
+    if (!church) {
+      res.status(404).json({ error: 'No active church found for this hostname.' });
+      return;
+    }
+
+    res.json({ church });
+  } catch (err) {
+    console.error('resolve-host error:', err);
+    res.status(500).json({ error: 'Failed to resolve church host.' });
+  }
+});
 
 export default router;

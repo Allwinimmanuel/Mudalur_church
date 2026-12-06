@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 
 export interface SmsDeliveryResult {
   delivered: boolean;
@@ -30,13 +30,31 @@ export function generateSmsOtpCode(): string {
   return crypto.randomInt(100000, 999999).toString();
 }
 
+function resolveSmsProvider(): { provider: string; error?: string } {
+  const configuredProvider = process.env.SMS_PROVIDER?.trim().toLowerCase();
+  if (
+    process.env.NODE_ENV === 'production' &&
+    (!configuredProvider || configuredProvider === 'mock')
+  ) {
+    return {
+      provider: configuredProvider || 'none',
+      error: 'A real SMS provider must be configured in production.',
+    };
+  }
+  return { provider: configuredProvider || 'mock' };
+}
+
 export async function sendSmsOtp(phone: string, otp: string): Promise<SmsDeliveryResult> {
   const normalized = normalizePhoneNumber(phone);
   if (!normalized) {
     return { delivered: false, provider: 'none', error: 'Invalid phone number format.' };
   }
 
-  const provider = (process.env.SMS_PROVIDER || 'mock').toLowerCase();
+  const providerConfig = resolveSmsProvider();
+  if (providerConfig.error) {
+    return { delivered: false, provider: providerConfig.provider, error: providerConfig.error };
+  }
+  const provider = providerConfig.provider;
 
   // QA/Test safe mock provider
   if (provider === 'mock' || process.env.NODE_ENV === 'test') {

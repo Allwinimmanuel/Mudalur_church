@@ -1,6 +1,19 @@
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 
-const OTP_SECRET = process.env.OTP_SECRET || 'mudalur-church-dev-otp-hmac-secret-2026';
+const DEVELOPMENT_OTP_SECRET = 'mudalur-church-dev-otp-hmac-secret-2026';
+
+export function resolveOtpSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const configuredSecret = env.OTP_SECRET?.trim();
+  if (
+    env.NODE_ENV === 'production' &&
+    (!configuredSecret || configuredSecret === DEVELOPMENT_OTP_SECRET)
+  ) {
+    throw new Error('OTP_SECRET must be configured with a non-default value in production.');
+  }
+  return configuredSecret || DEVELOPMENT_OTP_SECRET;
+}
+
+const OTP_SECRET = resolveOtpSecret();
 
 export function generateEmailOtpCode(): string {
   return crypto.randomInt(100000, 999999).toString();
@@ -21,7 +34,7 @@ export function verifyEmailOtpHash(email: string, otp: string, storedHash: strin
   return crypto.timingSafeEqual(a, b);
 }
 
-export async function verifySmtpConnection(): Promise<{ ok: boolean; error?: string }> {
+export function verifySmtpConnection(): { ok: boolean; error?: string } {
   const apiKey = process.env.BREVO_API_KEY;
   const senderEmail = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !senderEmail) {
@@ -36,7 +49,7 @@ export async function verifySmtpConnection(): Promise<{ ok: boolean; error?: str
 export async function sendOtpEmail(toEmail: string, otp: string): Promise<void> {
   const apiKey = process.env.BREVO_API_KEY;
   const senderEmail = process.env.BREVO_SENDER_EMAIL;
-  const senderName = process.env.BREVO_SENDER_NAME || 'CSI Mudalur Church';
+  const senderName = process.env.BREVO_SENDER_NAME || 'Church Connect';
 
   if (!apiKey || !senderEmail) {
     throw new Error('BREVO_API_KEY and BREVO_SENDER_EMAIL must be configured in backend/.env.');
@@ -46,7 +59,7 @@ export async function sendOtpEmail(toEmail: string, otp: string): Promise<void> 
     <div style="font-family: Georgia, serif; max-width: 520px; margin: 0 auto; border: 1px solid #D4AF37; border-radius: 12px; overflow: hidden; background-color: #ffffff;">
       <div style="background-color: #0B1F3A; padding: 24px; text-align: center;">
         <p style="color: #D4AF37; font-size: 11px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; margin: 0 0 6px 0;">
-          CSI St. Michael and All Angels Church, Mudalur
+          Church Connect
         </p>
         <h1 style="color: #ffffff; font-size: 20px; margin: 0;">Email Verification Code</h1>
       </div>
@@ -78,15 +91,14 @@ export async function sendOtpEmail(toEmail: string, otp: string): Promise<void> 
     body: JSON.stringify({
       sender: { name: senderName, email: senderEmail },
       to: [{ email: toEmail }],
-      subject: 'Your Verification OTP - CSI St. Michael and All Angels Church, Mudalur',
-      textContent: `Your CSI Mudalur Church verification code is: ${otp}. Valid for 5 minutes. Do not share this code with anyone.`,
+      subject: 'Your Verification OTP - Church Connect',
+      textContent: `Your Church Connect verification code is: ${otp}. Valid for 5 minutes. Do not share this code with anyone.`,
       htmlContent,
     }),
   });
 
   if (!resp.ok) {
-    const errText = await resp.text();
-    console.error(`[EmailOTP] Brevo API error: status=${resp.status} body=${errText}`);
+    console.error(`[EmailOTP] Brevo API error: status=${resp.status}`);
     throw new Error(`Brevo email delivery failed (${resp.status}).`);
   }
 
@@ -96,17 +108,17 @@ export async function sendOtpEmail(toEmail: string, otp: string): Promise<void> 
 
 export function escapeHtml(value: string): string {
   return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 export async function sendCelebrationEmail(toEmail: string, subject: string, message: string, posterUrl?: string): Promise<void> {
   const apiKey = process.env.BREVO_API_KEY;
   const senderEmail = process.env.BREVO_SENDER_EMAIL;
-  const senderName = process.env.BREVO_SENDER_NAME || 'CSI Mudalur Church';
+  const senderName = process.env.BREVO_SENDER_NAME || 'Church Connect';
 
   if (!apiKey || !senderEmail) {
     throw new Error('BREVO_API_KEY and BREVO_SENDER_EMAIL are not configured.');
@@ -122,7 +134,7 @@ export async function sendCelebrationEmail(toEmail: string, subject: string, mes
     <div style="font-family: Georgia, serif; max-width: 520px; margin: 0 auto; border: 1px solid #D4AF37; border-radius: 12px; overflow: hidden; background-color: #ffffff;">
       <div style="background-color: #0B1F3A; padding: 24px; text-align: center;">
         <p style="color: #D4AF37; font-size: 11px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; margin: 0 0 6px 0;">
-          CSI St. Michael and All Angels Church, Mudalur
+          Church Connect
         </p>
         <h1 style="color: #ffffff; font-size: 20px; margin: 0;">${safeSubject}</h1>
       </div>

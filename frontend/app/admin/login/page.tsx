@@ -21,7 +21,18 @@ export default function AdminLoginPage() {
       const res = await api.post('/auth/admin/login', { username, password });
       localStorage.setItem('csim_token', res.data.token);
       localStorage.setItem('csim_user', JSON.stringify(res.data.user));
-      router.push(res.data.redirectTo || '/admin');
+      if (res.data.user?.churchId) {
+        localStorage.setItem('admin_active_church_id', String(res.data.user.churchId));
+      } else {
+        localStorage.removeItem('admin_active_church_id');
+      }
+      const host = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+      const isSubdomain = Boolean(host && host !== 'localhost' && host !== '127.0.0.1');
+      if (isSubdomain && !res.data.user?.mustChangePassword) {
+        router.push('/admin');
+      } else {
+        router.push(res.data.redirectTo || '/admin');
+      }
     } catch (err: unknown) {
       const errObj = err as { response?: { data?: { error?: string } } };
       setError(errObj?.response?.data?.error || 'Invalid admin credentials.');

@@ -1,25 +1,29 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Linking } from 'react-native';
+import { View, ScrollView, StyleSheet, Linking, Text } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
+import { AppCard, AppButton } from '../../src/components/UI';
+import { useChurch } from '../../src/context/ChurchContext';
 
 export default function ContactScreen() {
+  const { activeChurch } = useChurch();
+  const locationQuery = activeChurch
+    ? `${activeChurch.name} ${activeChurch.city} ${activeChurch.state}`
+    : 'Church Connect';
   const openMaps = () => {
-    Linking.openURL('https://maps.google.com/?q=CSI+St+Michael+and+All+Angels+Church+Mudalur+Tamil+Nadu');
+    Linking.openURL(`https://maps.google.com/?q=${encodeURIComponent(locationQuery)}`);
   };
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.card}>
-        <Text style={styles.title}>Church Address</Text>
+      <AppCard>
+        <Text style={styles.title}>{activeChurch?.name || 'Church Connect'}</Text>
         <Text style={styles.body}>
-          C.S.I. St. Michael &amp; All Angels Church{'\n'}
-          Mudalur, Sathankulam Taluk{'\n'}
-          Thoothukudi District, Tamil Nadu 628702, India
+          {activeChurch
+            ? `${activeChurch.city}, ${activeChurch.state}\nChurch ID: ${activeChurch.churchCode}`
+            : 'Select or join a church to view its contact details.'}
         </Text>
-        <TouchableOpacity style={styles.btn} onPress={openMaps}>
-          <Text style={styles.btnText}>Open in Google Maps</Text>
-        </TouchableOpacity>
-      </View>
+        {activeChurch && <AppButton title="Open in Google Maps" onPress={openMaps} />}
+      </AppCard>
     </ScrollView>
   );
 }

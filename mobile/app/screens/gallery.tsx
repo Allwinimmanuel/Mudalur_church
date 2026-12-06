@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, Image, StyleSheet, ActivityIndicator } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
+import { EmptyState, SkeletonCard } from '../../src/components/UI';
+import { useChurch } from '../../src/context/ChurchContext';
 
 interface GalleryItem {
   id: number;
@@ -10,20 +12,43 @@ interface GalleryItem {
 }
 
 export default function GalleryScreen() {
+  const { activeChurch } = useChurch();
   const [photos, setPhotos] = useState<GalleryItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch<{ items?: GalleryItem[]; gallery?: GalleryItem[] } | GalleryItem[]>('/api/gallery')
+    let cancelled = false;
+    setPhotos([]);
+    if (!activeChurch?.id) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    apiFetch<{ items?: GalleryItem[]; gallery?: GalleryItem[] } | GalleryItem[]>(`/api/gallery?churchId=${activeChurch.id}`)
       .then((res) => {
+        if (cancelled) return;
         const list = Array.isArray(res) ? res : res.items || res.gallery || [];
         setPhotos(list);
       })
-      .catch(() => setPhotos([]))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => {
+        if (!cancelled) setPhotos([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeChurch?.id]);
 
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} size="large" color={COLORS.navy} />;
+  if (loading) {
+    return (
+      <View style={styles.list}>
+        <SkeletonCard />
+        <SkeletonCard />
+      </View>
+    );
+  }
 
   return (
     <FlatList
@@ -31,7 +56,7 @@ export default function GalleryScreen() {
       contentContainerStyle={styles.list}
       data={photos}
       keyExtractor={(p) => String(p.id)}
-      ListEmptyComponent={<Text style={styles.empty}>No gallery photos available yet.</Text>}
+      ListEmptyComponent={<EmptyState icon="images-outline" title="No Gallery Photos" subtitle="Church event and festival photos will appear here." />}
       renderItem={({ item }) => (
         <View style={styles.card}>
           <Image source={{ uri: item.imageUrl }} style={styles.image} resizeMode="cover" />

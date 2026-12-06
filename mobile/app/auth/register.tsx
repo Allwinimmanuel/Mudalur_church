@@ -11,12 +11,15 @@ import {
 import { useRouter } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
+import { useAuth } from '../../src/context/AuthContext';
 
 export default function MemberRegisterScreen() {
   const router = useRouter();
+  const { signInWithToken } = useAuth();
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -45,23 +48,29 @@ export default function MemberRegisterScreen() {
 
   const handleRegister = async () => {
     setError('');
-    if (!fullName.trim() || !phone.trim() || !otp.trim()) {
-      setError('Please fill in all required fields and OTP.');
+    if (!fullName.trim() || !phone.trim() || !dateOfBirth.trim() || !otp.trim()) {
+      setError('Full name, phone number, date of birth (YYYY-MM-DD), and OTP are required.');
       return;
     }
     setLoading(true);
     try {
-      await apiFetch('/api/auth/register', {
+      const res = await apiFetch<{ token?: string }>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           fullName: fullName.trim(),
           email: email.trim().toLowerCase(),
           phone: phone.trim(),
+          dateOfBirth: dateOfBirth.trim(),
           otp: otp.trim(),
         }),
       });
-      setSuccess('Registration submitted! You can now log in.');
-      setTimeout(() => router.replace('/auth/login'), 1500);
+      if (res.token) {
+        await signInWithToken(res.token);
+        router.replace('/(tabs)');
+      } else {
+        setSuccess('Registration submitted! You can now log in.');
+        setTimeout(() => router.replace('/auth/login'), 1500);
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Registration failed.');
     } finally {
@@ -95,6 +104,14 @@ export default function MemberRegisterScreen() {
           onChangeText={setPhone}
         />
 
+        <Text style={styles.label}>Date of Birth (YYYY-MM-DD)</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="1995-05-20"
+          value={dateOfBirth}
+          onChangeText={setDateOfBirth}
+        />
+
         <Text style={styles.label}>Email Address</Text>
         <TextInput
           style={styles.input}
@@ -125,7 +142,7 @@ export default function MemberRegisterScreen() {
           </>
         )}
 
-        <TouchableOpacity style={styles.linkBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.linkBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/login'))}>
           <Text style={styles.linkText}>Back to Login</Text>
         </TouchableOpacity>
       </View>

@@ -55,8 +55,12 @@ const ALLOWED_ORIGINS = Array.from(
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow native mobile/curl requests (no Origin header) or explicitly allowlisted origins
-      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+      // Allow native mobile/curl requests (no Origin header), explicitly allowlisted origins,
+      // or valid dynamic *.localhost:3000 dev church subdomains in non-production.
+      const isDevSubdomainOrigin =
+        process.env.NODE_ENV !== 'production' &&
+        Boolean(origin && (/^http:\/\/[a-z0-9-]+\.localhost:3000$/i.test(origin) || origin === 'http://192.168.1.2:3000'));
+      if (!origin || ALLOWED_ORIGINS.includes(origin) || isDevSubdomainOrigin) {
         callback(null, true);
         return;
       }

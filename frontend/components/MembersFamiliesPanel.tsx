@@ -158,6 +158,9 @@ export function MembersFamiliesPanel({ onSwitchAdminTab }: { onSwitchAdminTab?: 
           <button onClick={() => setShowAddFamily(true)} className="inline-flex items-center gap-1.5 bg-white border border-[#D4AF37]/50 text-[#0B1F3A] px-4 py-2 rounded-lg text-sm font-semibold hover:bg-[#F8F5EE]">
             <Plus className="w-4 h-4" /> Add Family
           </button>
+          <a href="/admin/members" className="inline-flex items-center gap-1.5 bg-[#0B1F3A] text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-[#132f57]">
+            Invite Members (Manual &amp; Excel)
+          </a>
         </div>
       </div>
 

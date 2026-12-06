@@ -17,7 +17,20 @@ declare global {
   }
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'mudalur-church-dev-jwt-secret-key-2026';
+const DEVELOPMENT_JWT_SECRET = 'mudalur-church-dev-jwt-secret-key-2026';
+
+export function resolveJwtSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const configuredSecret = env.JWT_SECRET?.trim();
+  if (
+    env.NODE_ENV === 'production' &&
+    (!configuredSecret || configuredSecret === DEVELOPMENT_JWT_SECRET)
+  ) {
+    throw new Error('JWT_SECRET must be configured with a non-default value in production.');
+  }
+  return configuredSecret || DEVELOPMENT_JWT_SECRET;
+}
+
+const JWT_SECRET = resolveJwtSecret();
 
 export function signSessionToken(payload: AuthUser): string {
   return jwt.sign(payload, JWT_SECRET, {

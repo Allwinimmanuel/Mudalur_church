@@ -6,6 +6,7 @@ import { ListOrdered, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://mudalur-church.onrender.com').replace(/\/api\/?$/, '');
 
 interface ProgrammeItem {
+  uiKey?: string;
   itemType: string;
   title: string;
   assignedPerson?: string;
@@ -26,15 +27,20 @@ export default function AdminOrderOfServicePage() {
   const [title, setTitle] = useState('Sunday Morning Worship');
   const [serviceDate, setServiceDate] = useState('');
   const [items, setItems] = useState<ProgrammeItem[]>([
-    { itemType: 'OPENING PRAYER', title: 'Invocation & Opening Prayer', assignedPerson: '' },
+    { uiKey: 'opening-prayer', itemType: 'OPENING PRAYER', title: 'Invocation & Opening Prayer', assignedPerson: '' },
   ]);
   const [msg, setMsg] = useState('');
 
   const loadOrders = async () => {
     try {
       const token = typeof window !== 'undefined' ? (localStorage.getItem('csim_token') || localStorage.getItem('token')) : null;
-      const res = await fetch(`${API_URL}/api/admin/order-of-service?churchId=1`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      const churchId = typeof window !== 'undefined' ? localStorage.getItem('admin_active_church_id') : null;
+      const query = churchId ? `?churchId=${encodeURIComponent(churchId)}` : '';
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      if (churchId) headers['X-Church-Id'] = churchId;
+      const res = await fetch(`${API_URL}/api/admin/order-of-service${query}`, {
+        headers,
       });
       const data = await res.json();
       if (res.ok) setOrders(data.orders || []);
@@ -45,11 +51,11 @@ export default function AdminOrderOfServicePage() {
 
   useEffect(() => {
     setServiceDate(new Date().toISOString().slice(0, 10));
-    loadOrders();
+    void loadOrders();
   }, []);
 
   const addItem = () => {
-    setItems([...items, { itemType: 'HYMN', title: '', assignedPerson: '' }]);
+    setItems([...items, { uiKey: crypto.randomUUID(), itemType: 'HYMN', title: '', assignedPerson: '' }]);
   };
 
   const saveOrder = async (status: 'DRAFT' | 'PUBLISHED') => {
@@ -63,11 +69,23 @@ export default function AdminOrderOfServicePage() {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         'X-Church-Id': String(churchId),
       },
-      body: JSON.stringify({ churchId, title, serviceDate, status, items }),
+      body: JSON.stringify({
+        churchId,
+        title,
+        serviceDate,
+        status,
+        items: items.map(({ itemType, title: itemTitle, assignedPerson, bibleReference, songInfo }) => ({
+          itemType,
+          title: itemTitle,
+          assignedPerson,
+          bibleReference,
+          songInfo,
+        })),
+      }),
     });
     if (res.ok) {
       setMsg(`Order of Service saved as ${status}.`);
-      loadOrders();
+      await loadOrders();
     } else {
       setMsg('Failed to save Order of Service.');
     }
@@ -75,11 +93,15 @@ export default function AdminOrderOfServicePage() {
 
   const deleteOrder = async (id: number) => {
     const token = typeof window !== 'undefined' ? (localStorage.getItem('csim_token') || localStorage.getItem('token')) : null;
+    const churchId = typeof window !== 'undefined' ? localStorage.getItem('admin_active_church_id') : null;
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (churchId) headers['X-Church-Id'] = churchId;
     await fetch(`${API_URL}/api/order-of-service/${id}`, {
       method: 'DELETE',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers,
     });
-    loadOrders();
+    await loadOrders();
   };
 
   return (
@@ -103,7 +125,7 @@ export default function AdminOrderOfServicePage() {
 
           <div className="space-y-2">
             {items.map((it, idx) => (
-              <div key={idx} className="grid sm:grid-cols-3 gap-2">
+              <div key={it.uiKey} className="grid sm:grid-cols-3 gap-2">
                 <input
                   className="border rounded-xl px-3 py-2 text-xs"
                   placeholder="Type (e.g. SERMON, HYMN)"

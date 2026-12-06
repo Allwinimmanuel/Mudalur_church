@@ -4,7 +4,7 @@ import { escapeHtml } from '../utils/emailOtp';
 const SENDER_EMAIL = process.env.SMTP_USER || process.env.SMTP_FROM || 'noreplaychurchconnect@gmail.com';
 
 export function isEmailConfigured(): boolean {
-  return Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+  return Boolean((process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL) || (process.env.SMTP_USER && process.env.SMTP_PASS));
 }
 
 export function createInvitationAppUrl(inviteUrl: string): string {
@@ -72,6 +72,7 @@ export async function sendInvitationEmail(params: {
   if (brevoKey && brevoSender) {
     const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: {
         'api-key': brevoKey,
         'Content-Type': 'application/json',

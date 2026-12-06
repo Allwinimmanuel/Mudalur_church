@@ -210,7 +210,7 @@ export default function AdminDashboard() {
         <div className="bg-[#0B1F3A] text-white p-6 rounded-2xl flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs uppercase tracking-widest text-[#D4AF37] font-semibold">
-              C.S.I. St. Michael &amp; All Angels Church
+              Church Connect — Common Admin Portal
             </p>
             <h1 className="text-2xl font-serif font-bold">Church Administration Dashboard</h1>
           </div>
@@ -261,7 +261,7 @@ export default function AdminDashboard() {
         </div>
 
         {activeTab === 'OVERVIEW' && stats && (
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
             {[
               { label: 'Total Members', value: stats.totalMembers, icon: Users },
               { label: 'Active Members', value: stats.activeMembers, icon: Users },

@@ -4,9 +4,11 @@
   "main": "index.js",
   "scripts": {
     "test": "node -r ts-node/register --test tests/audit.test.ts",
+    "test:unit": "node -r ts-node/register --test tests/security-regression.test.ts src/utils/liturgicalCalendar.test.ts src/utils/celebrations.test.ts",
     "dev": "nodemon --watch src --ext ts --exec ts-node src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "seed:qa": "ts-node src/scripts/seedQaDb.ts"
   },
   "keywords": [],
   "author": "",
@@ -23,7 +25,7 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
-    "nodemailer": "^6.9.16",
+    "nodemailer": "^6.10.1",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
@@ -33,7 +35,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.11",
-    "@types/nodemailer": "^6.4.17",
+    "@types/nodemailer": "^6.4.24",
     "nodemon": "^3.1.14",
     "prisma": "^6.19.3",
     "ts-node": "^10.9.2",

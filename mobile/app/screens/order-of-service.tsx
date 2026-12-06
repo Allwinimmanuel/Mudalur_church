@@ -3,6 +3,7 @@ import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from 'react-nat
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
 import { useChurch } from '../../src/context/ChurchContext';
+import { EmptyState, SkeletonCard } from '../../src/components/UI';
 
 interface OrderItem {
   id: number;
@@ -29,25 +30,45 @@ export default function OrderOfServiceScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const churchId = activeChurch?.id || 1;
+    let cancelled = false;
+    setOrders([]);
+    if (!activeChurch?.id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-    apiFetch<{ orders: OrderOfService[] }>(`/api/order-of-service?churchId=${churchId}`)
-      .then((res) => setOrders(res.orders || []))
-      .catch(() => setOrders([]))
-      .finally(() => setLoading(false));
+    apiFetch<{ orders: OrderOfService[] }>(`/api/order-of-service?churchId=${activeChurch.id}`)
+      .then((res) => {
+        if (!cancelled) setOrders(res.orders || []);
+      })
+      .catch(() => {
+        if (!cancelled) setOrders([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeChurch?.id]);
 
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} size="large" color={COLORS.navy} />;
+  if (loading) {
+    return (
+      <View style={styles.content}>
+        <SkeletonCard />
+        <SkeletonCard />
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {orders.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>No Published Order of Service</Text>
-          <Text style={styles.emptySub}>
-            When your church administrator publishes the weekly Order of Service, it will appear here.
-          </Text>
-        </View>
+        <EmptyState
+          icon="list-outline"
+          title="No Published Order of Service"
+          subtitle="When your church administrator publishes the weekly Order of Service, it will appear here."
+        />
       ) : (
         orders.map((order) => (
           <View key={order.id} style={styles.orderCard}>

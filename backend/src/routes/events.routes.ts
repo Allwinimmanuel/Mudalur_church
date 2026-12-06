@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { enforceTenantScope, resolvePublicChurchIdFromRequest } from '../middleware/churchAuth';
+import { notifyApprovedChurchMembers } from '../lib/notificationService';
 import { generateLiturgicalObservances } from '../utils/liturgicalCalendar';
 
 const router = Router();
@@ -130,8 +132,7 @@ router.get('/live-config', async (_req: Request, res: Response) => {
 // Admin: full YouTube Live configuration (including unpublished drafts)
 router.get(
   '/live-config/admin',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (_req: Request, res: Response) => {
     try {
       res.json(await readLiveConfig());
@@ -145,8 +146,7 @@ router.get(
 // Admin: update YouTube Live channel & current stream configuration
 router.put(
   '/live-config',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const { channelName, channelUrl, channelId, videoId = '', isLive = false, scheduledText = '' } = req.body as {
@@ -195,7 +195,7 @@ router.put(
 );
 
 // Admin: manage upcoming streams
-router.post('/live-config/streams', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
+router.post('/live-config/streams', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
     const { title, date, time = '', description = '', youtubeUrl, isPublished = false } = req.body;
     if (!title?.trim() || !date || Number.isNaN(new Date(date).getTime())) {
@@ -228,7 +228,7 @@ router.post('/live-config/streams', requireAuth, requireRole('SUPER_ADMIN', 'CHU
   }
 });
 
-router.put('/live-config/streams/:id', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
+router.put('/live-config/streams/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
     const cfg = await readLiveConfig();
     const idx = cfg.upcomingStreams.findIndex((s: any) => s.id === req.params.id);
@@ -257,7 +257,7 @@ router.put('/live-config/streams/:id', requireAuth, requireRole('SUPER_ADMIN', '
   }
 });
 
-router.delete('/live-config/streams/:id', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
+router.delete('/live-config/streams/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
     const cfg = await readLiveConfig();
     cfg.upcomingStreams = cfg.upcomingStreams.filter((s: any) => s.id !== req.params.id);
@@ -270,7 +270,7 @@ router.delete('/live-config/streams/:id', requireAuth, requireRole('SUPER_ADMIN'
 });
 
 // Admin: manage previous recordings
-router.post('/live-config/recordings', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
+router.post('/live-config/recordings', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
     const { title, date, description = '', youtubeUrl, category = 'WORSHIP_SERVICE', isPublished = false } = req.body;
     if (!title?.trim() || !date || Number.isNaN(new Date(date).getTime())) {
@@ -308,7 +308,7 @@ router.post('/live-config/recordings', requireAuth, requireRole('SUPER_ADMIN', '
   }
 });
 
-router.put('/live-config/recordings/:id', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
+router.put('/live-config/recordings/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
     const cfg = await readLiveConfig();
     const idx = cfg.recordings.findIndex((r: any) => r.id === req.params.id);
@@ -337,7 +337,7 @@ router.put('/live-config/recordings/:id', requireAuth, requireRole('SUPER_ADMIN'
   }
 });
 
-router.delete('/live-config/recordings/:id', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
+router.delete('/live-config/recordings/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
     const cfg = await readLiveConfig();
     cfg.recordings = cfg.recordings.filter((r: any) => r.id !== req.params.id);
@@ -352,8 +352,13 @@ router.delete('/live-config/recordings/:id', requireAuth, requireRole('SUPER_ADM
 // Public: published events only
 router.get('/events', async (req: Request, res: Response) => {
   try {
+    const churchId = await resolvePublicChurchIdFromRequest(req);
+    if (churchId === null) {
+      res.json([]);
+      return;
+    }
     const { category, categoryGroup, status, search } = req.query as Record<string, string>;
-    const where: Record<string, unknown> = { isPublished: true };
+    const where: Record<string, unknown> = { isPublished: true, churchId };
     if (category) where.category = category;
     if (categoryGroup) where.categoryGroup = categoryGroup;
     if (status) where.status = status;
@@ -378,8 +383,7 @@ router.get('/events', async (req: Request, res: Response) => {
 // Admin / Coordinator: all events (including drafts & unpublished)
 router.get(
   '/events/admin/all',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
   async (req: Request, res: Response) => {
     try {
       const { categoryGroup, status, search } = req.query as Record<string, string>;
@@ -428,8 +432,7 @@ router.get('/events/:id', async (req: Request, res: Response) => {
 
 router.post(
   '/events/generate-annual-programme',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
   async (req: Request, res: Response) => {
     try {
       const year = Number(req.body?.year) || new Date().getUTCFullYear();
@@ -474,8 +477,7 @@ router.post(
 
 router.post(
   '/events',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
   async (req: Request, res: Response) => {
     try {
       const b = req.body;
@@ -483,8 +485,10 @@ router.post(
         res.status(400).json({ error: 'Valid event name and startDate are required.' });
         return;
       }
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const event = await prisma.event.create({
         data: {
+          churchId: authChurchId ?? null,
           name: b.name.trim(),
           description: b.description || null,
           startDate: new Date(b.startDate),
@@ -504,6 +508,15 @@ router.post(
           status: b.status || 'UPCOMING',
         },
       });
+      if (b.notifyMembers !== false) {
+        await notifyApprovedChurchMembers({
+          churchId: event.churchId,
+          category: 'EVENT',
+          title: `New Event: ${event.name}`,
+          message: `${event.name} on ${event.startDate.toLocaleDateString()}${event.venue ? ` at ${event.venue}` : ''}.`,
+          dedupKey: `EVENT_CREATED:${event.id}`,
+        });
+      }
       res.status(201).json(event);
     } catch (err) {
       console.error('create event error:', err);
@@ -514,8 +527,7 @@ router.post(
 
 router.put(
   '/events/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
@@ -527,6 +539,11 @@ router.put(
       const existing = await prisma.event.findUnique({ where: { id } });
       if (!existing) {
         res.status(404).json({ error: 'Event not found' });
+        return;
+      }
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      if (authChurchId !== undefined && existing.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
         return;
       }
 
@@ -587,6 +604,23 @@ router.put(
           status: b.status,
         },
       });
+      if (b.status === 'CANCELLED') {
+        await notifyApprovedChurchMembers({
+          churchId: event.churchId,
+          category: 'EVENT',
+          title: `Event Cancelled: ${event.name}`,
+          message: `${event.name} has been cancelled.`,
+          dedupKey: `EVENT_CANCELLED:${event.id}`,
+        });
+      } else if (b.notifyMembers !== false) {
+        await notifyApprovedChurchMembers({
+          churchId: event.churchId,
+          category: 'EVENT',
+          title: `Event Updated: ${event.name}`,
+          message: `${event.name} details have been updated.`,
+          dedupKey: `EVENT_UPDATED:${event.id}:${Date.now()}`,
+        });
+      }
       res.json(event);
     } catch (err) {
       console.error('update event error:', err);
@@ -597,8 +631,7 @@ router.put(
 
 router.patch(
   '/events/:id/publish',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
   async (req: Request, res: Response) => {
     try {
       const event = await prisma.event.update({
@@ -615,11 +648,21 @@ router.patch(
 
 router.delete(
   '/events/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
-      await prisma.event.delete({ where: { id: Number(req.params.id) } });
+      const id = Number(req.params.id);
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const existing = await prisma.event.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Event not found' });
+        return;
+      }
+      if (authChurchId !== undefined && existing.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
+        return;
+      }
+      await prisma.event.delete({ where: { id } });
       res.json({ message: 'Event deleted' });
     } catch (err) {
       console.error('delete event error:', err);
@@ -715,8 +758,7 @@ router.post('/events/:id/register', async (req: Request, res: Response) => {
 // Admin / Coordinator: list registrations for an event
 router.get(
   '/events/:id/registrations',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
   async (req: Request, res: Response) => {
     try {
       const eventId = Number(req.params.id);
@@ -750,8 +792,7 @@ router.get(
 // Admin / Coordinator: update attendance status (REGISTERED | PRESENT | ABSENT)
 router.patch(
   '/events/:id/registrations/:regId/attendance',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
   async (req: Request, res: Response) => {
     try {
       const eventId = Number(req.params.id);
@@ -787,8 +828,7 @@ router.patch(
 // Admin / Coordinator: export event registrations to Excel
 router.get(
   '/events/:id/registrations/export',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'EVENT_COORDINATOR'),
   async (req: Request, res: Response) => {
     try {
       const XLSX = require('xlsx');
@@ -847,8 +887,7 @@ router.get('/festivals', async (_req: Request, res: Response) => {
 // Admin only: all festivals (drafts + published)
 router.get(
   '/festivals/admin/all',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const { categoryGroup, year } = req.query as Record<string, string>;
@@ -871,8 +910,7 @@ router.get(
 // Admin only: generate yearly liturgical festival drafts (never auto-published)
 router.post(
   '/festivals/generate-drafts',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const year = Number(req.body?.year);
@@ -941,8 +979,7 @@ router.post(
 // Admin only: festival generation history
 router.get(
   '/festivals/generation-history',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (_req: Request, res: Response) => {
     try {
       const logs = await prisma.activityLog.findMany({
@@ -961,8 +998,7 @@ router.get(
 // Admin only: publish / unpublish festival
 router.patch(
   '/festivals/:id/publish',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
@@ -984,8 +1020,7 @@ router.patch(
 
 router.post(
   '/festivals',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const b = req.body;
@@ -1012,8 +1047,7 @@ router.post(
 
 router.put(
   '/festivals/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const b = req.body;
@@ -1053,13 +1087,14 @@ router.get('/worship-schedules', async (_req: Request, res: Response) => {
 
 router.post(
   '/worship-schedules',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const b = req.body;
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const schedule = await prisma.worshipSchedule.create({
         data: {
+          churchId: authChurchId ?? null,
           title: b.title,
           dayOfWeek: b.dayOfWeek,
           time: b.time,

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity, Linking } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
+import { AppCard, EmptyState, SkeletonCard } from '../../src/components/UI';
 
 interface Schedule {
   id: number;
@@ -32,7 +33,14 @@ export default function WorshipScreen() {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} size="large" color={COLORS.navy} />;
+  if (loading) {
+    return (
+      <View style={styles.content}>
+        <SkeletonCard />
+        <SkeletonCard />
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -45,14 +53,14 @@ export default function WorshipScreen() {
       ) : null}
 
       {schedules.length === 0 ? (
-        <Text style={styles.empty}>Worship schedules will appear here.</Text>
+        <EmptyState icon="time-outline" title="No Worship Schedules" subtitle="Weekly worship timings will appear here." />
       ) : (
         schedules.map((s) => (
-          <View key={s.id} style={styles.card}>
+          <AppCard key={s.id} style={{ marginBottom: 12 }}>
             <Text style={styles.title}>{s.title || s.day || 'Worship Service'}</Text>
             {s.time ? <Text style={styles.time}>{s.time}</Text> : null}
             {s.description ? <Text style={styles.desc}>{s.description}</Text> : null}
-          </View>
+          </AppCard>
         ))
       )}
     </ScrollView>

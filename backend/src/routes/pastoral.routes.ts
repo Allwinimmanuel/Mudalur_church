@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { enforceTenantScope } from '../middleware/churchAuth';
 import { logActivity } from '../utils/audit';
+import { notifyUserInChurch } from '../lib/notificationService';
 import { sendCelebrationEmail } from '../utils/emailOtp';
 
 const router = Router();
@@ -70,7 +72,7 @@ router.get('/public-wishes', async (_req: Request, res: Response) => {
 });
 
 // Authenticated Member: consented church members' birthdays (no DOB/age/email/phone)
-router.get('/member-birthdays', requireAuth, async (req: Request, res: Response) => {
+router.get('/member-birthdays', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
   try {
     const monthParam = req.query.month !== undefined ? Number(req.query.month) : undefined;
     const members = await prisma.member.findMany({
@@ -115,8 +117,7 @@ router.get('/member-birthdays', requireAuth, async (req: Request, res: Response)
 // Admin / Pastor / Elder: full celebrations calendar (Today, Tomorrow, 7d, 30d)
 router.get(
   '/celebrations',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
   async (req: Request, res: Response) => {
     try {
       const { locality, familyId, ageGroup } = req.query as Record<string, string>;
@@ -189,7 +190,7 @@ router.get(
 
 // Member self-service: submit own DOB / anniversary / privacy preferences
 // Authenticated Member: get own celebration dates, approval statuses & consent
-router.get('/me/celebrations', requireAuth, async (req: Request, res: Response) => {
+router.get('/me/celebrations', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
   try {
     const member = await prisma.member.findFirst({
       where: { userId: req.user!.userId },
@@ -228,7 +229,7 @@ router.get('/me/celebrations', requireAuth, async (req: Request, res: Response) 
   }
 });
 
-router.patch('/me/celebrations', requireAuth, async (req: Request, res: Response) => {
+router.patch('/me/celebrations', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
   try {
     const member = await prisma.member.findFirst({ where: { userId: req.user!.userId } });
     if (!member) {
@@ -280,8 +281,7 @@ router.patch('/me/celebrations', requireAuth, async (req: Request, res: Response
 // Admin: list pending birthday/anniversary updates
 router.get(
   '/pending-updates',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (_req: Request, res: Response) => {
     const pending = await prisma.member.findMany({
       where: {
@@ -309,8 +309,7 @@ router.get(
 // Admin: approve or reject pending birthday/anniversary independently
 router.patch(
   '/pending-updates/:memberId',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const memberId = Number(req.params.memberId);
@@ -358,8 +357,7 @@ router.patch(
 // Admin: send birthday or anniversary greeting (prevents duplicate SENT per year)
 router.post(
   '/greetings/send',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const { memberId, occasionType, language = 'EN', message } = req.body as {
@@ -421,8 +419,7 @@ router.post(
 
 router.get(
   '/greetings/history',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (_req: Request, res: Response) => {
     const logs = await prisma.greetingLog.findMany({
       include: { member: { select: { id: true, fullName: true, memberCode: true } } },
@@ -443,8 +440,7 @@ function maskEmail(email: string): string {
 
 router.get(
   '/greetings/bulk/preview',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const occasion = String(req.query.occasion || '').trim().toUpperCase().slice(0, 30);
@@ -496,8 +492,7 @@ router.get(
 
 router.post(
   '/greetings/bulk',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const { occasion, language = 'EN', message, confirm, recipientMemberIds, posterUrl } = req.body as {
@@ -641,8 +636,7 @@ router.post(
 // Admin / Pastor / Elder: upcoming birthdays & wedding anniversaries
 router.get(
   '/birthdays',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
   async (_req: Request, res: Response) => {
     try {
       const members = await prisma.member.findMany({
@@ -697,13 +691,16 @@ router.get(
 // Admin / Pastor / Elder: list pastoral home visits
 router.get(
   '/visits',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
   async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const { status } = req.query as { status?: string };
       const visits = await prisma.pastoralVisit.findMany({
-        where: status ? { status: status as 'PENDING' | 'SCHEDULED' | 'COMPLETED' | 'RESCHEDULED' } : {},
+        where: {
+          ...(status ? { status: status as 'PENDING' | 'SCHEDULED' | 'COMPLETED' | 'RESCHEDULED' } : {}),
+          ...(authChurchId != null ? { churchId: authChurchId } : {}),
+        },
         include: {
           family: { select: { id: true, familyName: true, familyCode: true } },
           member: { select: { id: true, fullName: true, memberCode: true, phone: true } },
@@ -721,10 +718,20 @@ router.get(
 // Admin / Pastor / Elder: create pastoral home visit
 router.post(
   '/visits',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
   async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      if (
+        req.body.churchId !== undefined &&
+        req.body.churchId !== null &&
+        authChurchId != null &&
+        Number(req.body.churchId) !== authChurchId
+      ) {
+        res.status(403).json({ error: 'Cannot specify another churchId' });
+        return;
+      }
+
       const { familyId, memberId, assignedTo, visitDate, visitTime, purpose, notes } = req.body as {
         familyId?: number;
         memberId?: number;
@@ -740,8 +747,56 @@ router.post(
         return;
       }
 
+      if (req.user?.role !== 'SUPER_ADMIN' && authChurchId == null) {
+        res.status(403).json({ error: 'Authorized church could not be resolved.' });
+        return;
+      }
+
+      if (memberId && authChurchId != null) {
+        const targetMember = await prisma.member.findUnique({
+          where: { id: Number(memberId) },
+          select: { id: true, churchId: true, userId: true },
+        });
+        if (!targetMember) {
+          res.status(404).json({ error: 'Member not found' });
+          return;
+        }
+        const memberChurches = targetMember.userId
+          ? await prisma.memberChurch.findMany({
+            where: { userId: targetMember.userId },
+            select: { churchId: true, approvalStatus: true, isActive: true },
+          })
+          : [];
+        const isAuthorizedMember =
+          memberChurches.length > 0
+            ? memberChurches.some(
+              (mc) => mc.churchId === authChurchId && mc.approvalStatus === 'APPROVED' && mc.isActive
+            )
+            : targetMember.churchId === authChurchId;
+        if (!isAuthorizedMember) {
+          res.status(403).json({ error: 'Member does not belong to this church' });
+          return;
+        }
+      }
+
+      if (familyId && authChurchId != null) {
+        const targetFamily = await prisma.family.findUnique({
+          where: { id: Number(familyId) },
+          select: { id: true, churchId: true },
+        });
+        if (!targetFamily) {
+          res.status(404).json({ error: 'Family not found' });
+          return;
+        }
+        if (targetFamily.churchId !== authChurchId) {
+          res.status(403).json({ error: 'Family does not belong to this church' });
+          return;
+        }
+      }
+
       const visit = await prisma.pastoralVisit.create({
         data: {
+          churchId: authChurchId ?? null,
           familyId: familyId ? Number(familyId) : null,
           memberId: memberId ? Number(memberId) : null,
           assignedTo: assignedTo.trim(),
@@ -761,6 +816,20 @@ router.post(
         ipAddress: req.ip,
       });
 
+      if (visit.memberId && visit.churchId) {
+        const mem = await prisma.member.findUnique({ where: { id: visit.memberId }, select: { userId: true } });
+        if (mem?.userId) {
+          await notifyUserInChurch({
+            churchId: visit.churchId,
+            userId: mem.userId,
+            category: 'PASTORAL',
+            title: 'Pastoral Visit Scheduled',
+            message: `A pastoral visit (${visit.purpose}) is scheduled for ${visit.visitDate.toLocaleDateString()}.`,
+            dedupKey: `PASTORAL_VISIT_SCHEDULED:${visit.id}`,
+          });
+        }
+      }
+
       res.status(201).json(visit);
     } catch (err) {
       console.error('pastoral/visits POST error:', err);
@@ -772,11 +841,23 @@ router.post(
 // Admin / Pastor / Elder: update pastoral home visit status
 router.patch(
   '/visits/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
   async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const id = Number(req.params.id);
+      const existing = await prisma.pastoralVisit.findUnique({
+        where: { id },
+        select: { id: true, churchId: true },
+      });
+      if (!existing) {
+        res.status(404).json({ error: 'Pastoral visit not found.' });
+        return;
+      }
+      if (authChurchId != null && existing.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Cross-church access denied' });
+        return;
+      }
       const { status, notes } = req.body as {
         status?: 'PENDING' | 'SCHEDULED' | 'COMPLETED' | 'RESCHEDULED';
         notes?: string;
@@ -792,6 +873,21 @@ router.patch(
             : {}),
         },
       });
+
+      if (visit.memberId && visit.churchId) {
+        const mem = await prisma.member.findUnique({ where: { id: visit.memberId }, select: { userId: true } });
+        if (mem?.userId) {
+          const label = String(status) === 'CANCELLED' ? 'Cancelled' : status === 'COMPLETED' ? 'Completed' : 'Updated';
+          await notifyUserInChurch({
+            churchId: visit.churchId,
+            userId: mem.userId,
+            category: 'PASTORAL',
+            title: `Pastoral Visit ${label}`,
+            message: `Your pastoral visit (${visit.purpose}) has been ${label.toLowerCase()}.`,
+            dedupKey: `PASTORAL_VISIT_${label.toUpperCase()}:${visit.id}:${Date.now()}`,
+          });
+        }
+      }
 
       res.json(visit);
     } catch (err) {

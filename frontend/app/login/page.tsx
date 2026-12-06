@@ -1,5 +1,12 @@
-import { FirebaseOtpLogin } from '@/components/FirebaseOtpLogin';
+'use client';
 
-export default function MemberLoginPage() {
-  return <FirebaseOtpLogin mode="MEMBER" />;
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+
+export default function WebLoginRedirect() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace('/admin');
+  }, [router]);
+  return null;
 }

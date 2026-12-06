@@ -10,12 +10,13 @@ import {
 } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
 import { WEB_BASE_URL } from '../../src/api/client';
+import { AppCard, EmptyState, SkeletonCard } from '../../src/components/UI';
 
 interface SongItem {
-  number?: number | string;
-  title: string;
+  songNumber?: number | string;
+  titleTamil?: string;
+  titleRomanized?: string;
   lyrics?: string;
-  tamilTitle?: string;
 }
 
 export default function SongsScreen() {
@@ -41,9 +42,9 @@ export default function SongsScreen() {
     return songs
       .filter(
         (s) =>
-          String(s.number || '').includes(q) ||
-          (s.title || '').toLowerCase().includes(q) ||
-          (s.tamilTitle || '').toLowerCase().includes(q)
+          String(s.songNumber || '').includes(q) ||
+          (s.titleTamil || '').toLowerCase().includes(q) ||
+          (s.titleRomanized || '').toLowerCase().includes(q)
       )
       .slice(0, 60);
   }, [songs, query]);
@@ -61,14 +62,17 @@ export default function SongsScreen() {
       </View>
 
       {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={COLORS.navy} />
+        <View style={styles.list}>
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
         </View>
       ) : (
         <FlatList
           contentContainerStyle={styles.list}
           data={filtered}
           keyExtractor={(_, idx) => String(idx)}
+          ListEmptyComponent={<EmptyState icon="musical-notes-outline" title="No Songs Found" subtitle="Try searching by song number or title." />}
           renderItem={({ item, index }) => {
             const isOpen = expandedIdx === index;
             return (
@@ -79,10 +83,10 @@ export default function SongsScreen() {
               >
                 <View style={styles.row}>
                   <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{item.number ?? index + 1}</Text>
+                    <Text style={styles.badgeText}>{item.songNumber ?? index + 1}</Text>
                   </View>
                   <Text style={styles.title} numberOfLines={isOpen ? undefined : 2}>
-                    {item.tamilTitle || item.title}
+                    {item.titleTamil || item.titleRomanized || `Song ${index + 1}`}
                   </Text>
                 </View>
                 {isOpen && item.lyrics ? (

@@ -4,24 +4,62 @@ import * as XLSX from 'xlsx';
 import multer from 'multer';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { enforceTenantScope } from '../middleware/churchAuth';
 import { logActivity } from '../utils/audit';
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+const ALLOWED_IMPORT_EXTS = new Set(['.csv', '.xlsx', '.xls']);
+const ALLOWED_IMPORT_MIMES = new Set([
+  'text/csv',
+  'application/csv',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/plain',
+]);
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = (file.originalname || '').toLowerCase().slice((file.originalname || '').lastIndexOf('.'));
+    if (ALLOWED_IMPORT_EXTS.has(ext) && ALLOWED_IMPORT_MIMES.has(file.mimetype)) {
+      cb(null, true);
+      return;
+    }
+    cb(new Error('Unsupported file format. Only .csv, .xlsx, and .xls files are allowed.'));
+  },
+});
+
+const handleImportUpload = (req: Request, res: Response, next: (err?: unknown) => void) => {
+  upload.single('file')(req, res, (err: unknown) => {
+    if (!err) {
+      next();
+      return;
+    }
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      res.status(413).json({ error: 'File size exceeds the 10 MB limit.' });
+      return;
+    }
+    const message = err instanceof Error ? err.message : 'Invalid file upload.';
+    res.status(400).json({ error: message });
+  });
+};
 
 // Admin / Pastor / Elder: live database-driven member & family statistics
 router.get(
   '/statistics',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
-  async (_req: Request, res: Response) => {
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const [members, totalFamilies] = await Promise.all([
         prisma.member.findMany({
+          where: authChurchId !== undefined ? { churchId: authChurchId } : undefined,
           include: { family: { select: { familyCode: true, familyName: true } } },
           orderBy: { createdAt: 'desc' },
         }),
-        prisma.family.count(),
+        prisma.family.count({
+          where: authChurchId !== undefined ? { churchId: authChurchId } : undefined,
+        }),
       ]);
 
       const now = new Date();
@@ -136,8 +174,7 @@ router.get('/verify/:token', async (req: Request, res: Response) => {
 // Admin: list all membership cards
 router.get(
   '/cards/all',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (_req: Request, res: Response) => {
     try {
       const cards = await prisma.membershipCard.findMany({
@@ -157,8 +194,7 @@ router.get(
 // Admin: generate or reissue a Digital Membership Card
 router.post(
   '/:id/card/generate',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const memberId = Number(req.params.id);
@@ -199,8 +235,7 @@ router.post(
 // Admin: revoke a Digital Membership Card
 router.patch(
   '/:id/card/revoke',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const memberId = Number(req.params.id);
@@ -224,7 +259,7 @@ router.patch(
 );
 
 // Authenticated Member: Digital Membership Card data (no private DOB/phone/email)
-router.get('/me/card', requireAuth, async (req: Request, res: Response) => {
+router.get('/me/card', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
   try {
     const member = await prisma.member.findFirst({
       where: { userId: req.user!.userId },
@@ -255,11 +290,12 @@ router.get('/me/card', requireAuth, async (req: Request, res: Response) => {
 // Admin / Pastor / Elder: list families with members
 router.get(
   '/families/all',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
-  async (_req: Request, res: Response) => {
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const families = await prisma.family.findMany({
+        where: authChurchId !== undefined ? { churchId: authChurchId } : undefined,
         include: {
           members: {
             select: { id: true, memberCode: true, fullName: true, relationship: true, status: true },
@@ -278,8 +314,7 @@ router.get(
 // Admin / Pastor / Elder: get single family details
 router.get(
   '/families/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
@@ -302,6 +337,11 @@ router.get(
         },
       });
       if (!family) { res.status(404).json({ error: 'Family not found' }); return; }
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      if (authChurchId !== undefined && family.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
+        return;
+      }
       res.json(family);
     } catch (err) {
       console.error('get family detail error:', err);
@@ -313,11 +353,17 @@ router.get(
 // Admin: update family details
 router.put(
   '/families/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const existing = await prisma.family.findUnique({ where: { id } });
+      if (!existing) { res.status(404).json({ error: 'Family not found' }); return; }
+      if (authChurchId !== undefined && existing.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
+        return;
+      }
       const { familyName, headName, address, village } = req.body as {
         familyName?: string;
         headName?: string;
@@ -344,8 +390,7 @@ router.put(
 // Admin: add existing member to family with relationship
 router.post(
   '/families/:id/members',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const familyId = Number(req.params.id);
@@ -382,11 +427,44 @@ router.post(
   }
 );
 
+// Admin: archive/delete a family (unlinks members safely, tenant-scoped)
+router.delete(
+  '/families/:id',
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const existing = await prisma.family.findUnique({ where: { id } });
+      if (!existing || (authChurchId && existing.churchId !== authChurchId)) {
+        res.status(404).json({ error: 'Family not found in authorized church.' });
+        return;
+      }
+      await prisma.member.updateMany({
+        where: { familyId: id },
+        data: { familyId: null, relationship: null },
+      });
+      await prisma.family.delete({ where: { id } });
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'ARCHIVE_FAMILY',
+        entity: 'Family',
+        entityId: String(id),
+        details: `Archived family ${existing.familyName}`,
+        ipAddress: req.ip,
+      });
+      res.json({ success: true });
+    } catch (err) {
+      console.error('archive family error:', err);
+      res.status(500).json({ error: 'Failed to archive family.' });
+    }
+  }
+);
+
 // Admin: remove member from family (does not delete member)
 router.delete(
   '/families/:id/members/:memberId',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const familyId = Number(req.params.id);
@@ -414,8 +492,7 @@ router.delete(
 // Admin: create a family
 router.post(
   '/families',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const { familyCode, familyName, headName, address, village } = req.body as {
@@ -429,9 +506,11 @@ router.post(
         res.status(400).json({ error: 'Family name is required.' });
         return;
       }
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const code = familyCode?.trim() || `FAM-${Date.now().toString().slice(-6)}`;
       const family = await prisma.family.create({
         data: {
+          churchId: authChurchId ?? null,
           familyCode: code,
           familyName: familyName.trim(),
           headName: headName?.trim() || null,
@@ -457,8 +536,7 @@ router.post(
 // Admin: update member status (soft deactivate / restore / transfer)
 router.patch(
   '/:id/status',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
@@ -487,12 +565,13 @@ router.patch(
 // Admin: list & search members with combined filters
 router.get(
   '/',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
   async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const { search, status, village, gender, familyId, ageGroup } = req.query as Record<string, string>;
       const where: Record<string, unknown> = {};
+      if (authChurchId !== undefined) where.churchId = authChurchId;
       if (status) where.status = status;
       if (village) where.village = village;
       if (gender) where.gender = gender;
@@ -508,7 +587,7 @@ router.get(
 
       const members = await prisma.member.findMany({
         where,
-        include: { family: true, ministry: true },
+        include: { family: true, ministry: true, user: { select: { lastLoginAt: true } } },
         orderBy: { fullName: 'asc' },
       });
 
@@ -538,8 +617,7 @@ router.get(
 // Admin: download official Excel import template
 router.get(
   '/import/template',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   (_req: Request, res: Response) => {
     const sample = [
       {
@@ -570,8 +648,7 @@ router.get(
 // Admin: download official CSV import template
 router.get(
   '/import/template-csv',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   (_req: Request, res: Response) => {
     const csv = [
       'Member Code,Full Name,Gender,Date of Birth,Phone,Email,Family Code,Family Name,Locality,Village,Address,Status',
@@ -586,9 +663,8 @@ router.get(
 // Admin: preview & validate Excel/CSV upload
 router.post(
   '/import/preview',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
-  upload.single('file'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  handleImportUpload,
   async (req: Request, res: Response) => {
     try {
       if (!req.file) {
@@ -676,8 +752,7 @@ router.post(
 // Admin: confirm & execute transactional bulk import
 router.post(
   '/import/confirm',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const { fileName, validRows = [], duplicateRows = [], invalidRows = [] } = req.body as {
@@ -793,8 +868,7 @@ router.post(
 // Admin: get bulk import history
 router.get(
   '/import/history',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (_req: Request, res: Response) => {
     try {
       const history = await prisma.importHistory.findMany({
@@ -813,11 +887,12 @@ router.get(
 // Admin: export members to Excel
 router.get(
   '/export/excel',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
-  async (_req: Request, res: Response) => {
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const members = await prisma.member.findMany({
+        where: authChurchId !== undefined ? { churchId: authChurchId } : undefined,
         include: { family: true, ministry: true },
         orderBy: { memberCode: 'asc' },
       });
@@ -852,7 +927,7 @@ router.get(
 );
 
 // Member/Admin: get single member (members can only view their own profile)
-router.get('/:id', requireAuth, async (req: Request, res: Response) => {
+router.get('/:id', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
   try {
     const id = Number(req.params.id);
     const member = await prisma.member.findUnique({
@@ -873,6 +948,11 @@ router.get('/:id', requireAuth, async (req: Request, res: Response) => {
       res.status(403).json({ error: 'Access denied' });
       return;
     }
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+    if (isAdmin && authChurchId !== undefined && member.churchId !== authChurchId) {
+      res.status(403).json({ error: 'Access denied for this church.' });
+      return;
+    }
 
     res.json(member);
   } catch (err) {
@@ -884,8 +964,7 @@ router.get('/:id', requireAuth, async (req: Request, res: Response) => {
 // Admin: create member (auto-syncs Birthday & Anniversary records)
 router.post(
   '/',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const data = req.body;
@@ -895,8 +974,10 @@ router.post(
       const dob = data.dateOfBirth ? new Date(data.dateOfBirth) : null;
       const anniv = data.weddingAnniversary ? new Date(data.weddingAnniversary) : null;
 
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const member = await prisma.member.create({
         data: {
+          churchId: authChurchId ?? null,
           memberCode,
           fullName: data.fullName,
           profilePhoto: data.profilePhoto,
@@ -961,7 +1042,7 @@ router.post(
   }
 );
 
-router.put('/:id', requireAuth, async (req: Request, res: Response) => {
+router.put('/:id', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
   try {
     const id = Number(req.params.id);
     const existing = await prisma.member.findUnique({ where: { id } });
@@ -973,6 +1054,11 @@ router.put('/:id', requireAuth, async (req: Request, res: Response) => {
     const isAdmin = req.user!.role === 'SUPER_ADMIN' || req.user!.role === 'CHURCH_ADMIN';
     if (!isAdmin && existing.userId !== req.user!.userId) {
       res.status(403).json({ error: 'Access denied' });
+      return;
+    }
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+    if (isAdmin && authChurchId !== undefined && existing.churchId !== authChurchId) {
+      res.status(403).json({ error: 'Access denied for this church.' });
       return;
     }
 
@@ -1011,11 +1097,20 @@ router.put('/:id', requireAuth, async (req: Request, res: Response) => {
 
 router.delete(
   '/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const existing = await prisma.member.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Member not found' });
+        return;
+      }
+      if (authChurchId !== undefined && existing.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
+        return;
+      }
       await prisma.member.update({
         where: { id },
         data: { status: 'INACTIVE' },

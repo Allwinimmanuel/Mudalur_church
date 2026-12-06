@@ -37,3 +37,6 @@ Thumbs.db
 
 # Generated backend seed output
 backend/dist-seed/
+
+.env.test
+backend/.env.test

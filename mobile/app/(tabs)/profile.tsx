@@ -4,10 +4,13 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../src/theme/colors';
 import { useAuth } from '../../src/context/AuthContext';
+import { useChurch } from '../../src/context/ChurchContext';
+import { AppButton } from '../../src/components/UI';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { allMemberships, activeChurch, switchChurch } = useChurch();
 
   if (!user) {
     return (
@@ -17,21 +20,24 @@ export default function ProfileScreen() {
         <Text style={styles.guestSub}>
           Sign in with your registered church email to view your profile and digital membership card.
         </Text>
-        <TouchableOpacity style={styles.primaryBtn} onPress={() => router.push('/auth/login')}>
-          <Text style={styles.primaryBtnText}>Member Login</Text>
-        </TouchableOpacity>
+        <AppButton title="Member Login" onPress={() => router.push('/auth/login')} />
       </View>
     );
   }
 
   const m = user.member;
+  const weddingVal = m?.weddingAnniversary || m?.weddingDate;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.memberCard}>
         <Text style={styles.cardLabel}>DIGITAL MEMBERSHIP CARD</Text>
-        <Text style={styles.cardChurch}>C.S.I. St. Michael &amp; All Angels Church, Mudalur</Text>
-        <Text style={styles.memberName}>{m?.fullName || user.email}</Text>
+        <Text style={styles.cardChurch}>
+          {activeChurch
+            ? `${activeChurch.name} (${activeChurch.churchCode})`
+            : 'No Active Church Selected'}
+        </Text>
+        <Text style={styles.memberName}>{m?.fullName || user.fullName || user.email}</Text>
         <Text style={styles.memberId}>Member ID: {m?.memberCode || `CSIM-${user.id}`}</Text>
       </View>
 
@@ -44,9 +50,54 @@ export default function ProfileScreen() {
         />
         <InfoRow
           label="Wedding Anniversary"
-          value={m?.weddingDate ? new Date(m.weddingDate).toLocaleDateString('en-IN') : '—'}
+          value={weddingVal ? new Date(weddingVal).toLocaleDateString('en-IN') : '—'}
         />
       </View>
+
+      <Text style={styles.sectionTitle}>My Church Memberships ({allMemberships.length})</Text>
+      {allMemberships.length === 0 ? (
+        <View style={styles.infoBox}>
+          <Text style={styles.emptyText}>No church memberships yet. Tap &ldquo;Join a Church&rdquo; below.</Text>
+        </View>
+      ) : (
+        allMemberships.map((item) => {
+          const isApproved = item.approvalStatus === 'APPROVED';
+          const isActive = activeChurch?.id === item.church.id;
+          return (
+            <TouchableOpacity
+              key={item.id}
+              disabled={!isApproved}
+              onPress={() => isApproved && switchChurch(item.church.id)}
+              style={[styles.churchRow, isActive && styles.churchRowActive]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.churchName}>{item.church.name}</Text>
+                <Text style={styles.churchMeta}>
+                  {item.church.churchCode} • {item.membershipType}
+                  {item.membershipNo ? ` • #${item.membershipNo}` : ''}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.statusBadge,
+                  item.approvalStatus === 'APPROVED'
+                    ? styles.badgeApproved
+                    : item.approvalStatus === 'REJECTED'
+                      ? styles.badgeRejected
+                      : styles.badgePending,
+                ]}
+              >
+                <Text style={styles.statusText}>{item.approvalStatus}</Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })
+      )}
+
+      <TouchableOpacity style={styles.menuBtn} onPress={() => router.push('/screens/join-church' as never)}>
+        <Text style={styles.menuBtnText}>Join a Church (by Church ID)</Text>
+        <Ionicons name="chevron-forward" size={18} color={COLORS.navy} />
+      </TouchableOpacity>
 
       <TouchableOpacity style={styles.menuBtn} onPress={() => router.push('/screens/about')}>
         <Text style={styles.menuBtnText}>About Church &amp; History</Text>
@@ -80,8 +131,6 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: COLORS.bg },
   guestTitle: { fontSize: 22, fontWeight: '700', color: COLORS.navy, marginTop: 12 },
   guestSub: { fontSize: 14, color: COLORS.textMuted, textAlign: 'center', marginTop: 8, marginBottom: 20 },
-  primaryBtn: { backgroundColor: COLORS.gold, paddingHorizontal: 28, paddingVertical: 14, borderRadius: 12 },
-  primaryBtnText: { color: COLORS.navy, fontWeight: '700', fontSize: 15 },
   memberCard: {
     backgroundColor: COLORS.navy,
     borderRadius: 20,
@@ -105,6 +154,26 @@ const styles = StyleSheet.create({
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderColor: '#F1F5F9' },
   infoLabel: { fontSize: 13, color: COLORS.textMuted, fontWeight: '600' },
   infoValue: { fontSize: 13, color: COLORS.text, fontWeight: '600' },
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: COLORS.navy, marginBottom: 8 },
+  emptyText: { fontSize: 13, color: COLORS.textMuted, textAlign: 'center' },
+  churchRow: {
+    backgroundColor: COLORS.white,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  churchRowActive: { borderColor: COLORS.gold, backgroundColor: '#FEFCE8' },
+  churchName: { fontSize: 14, fontWeight: '700', color: COLORS.navy },
+  churchMeta: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  badgeApproved: { backgroundColor: '#DCFCE7' },
+  badgePending: { backgroundColor: '#FEF3C7' },
+  badgeRejected: { backgroundColor: '#FEE2E2' },
+  statusText: { fontSize: 10, fontWeight: '700', color: COLORS.navy },
   menuBtn: {
     backgroundColor: COLORS.white,
     borderRadius: 14,

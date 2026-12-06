@@ -13,6 +13,10 @@ api.interceptors.request.use((config) => {
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    const churchId = localStorage.getItem('admin_active_church_id');
+    if (churchId) {
+      config.headers['X-Church-Id'] = churchId;
+    }
   }
   return config;
 });

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, X, Users } from 'lucide-react';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://mudalur-church.onrender.com';
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://mudalur-church.onrender.com').replace(/\/api\/?$/, '');
 
 interface PendingMembership {
   id: number;
@@ -20,7 +20,11 @@ export default function AdminMembershipsPage() {
 
   const loadPending = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/admin/memberships/pending`, { credentials: 'include' });
+      const token = typeof window !== 'undefined' ? localStorage.getItem('csim_token') : null;
+      const res = await fetch(`${API_URL}/api/admin/memberships/pending`, {
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       const data = await res.json();
       if (res.ok) setItems(data.memberships || []);
     } catch {
@@ -34,9 +38,11 @@ export default function AdminMembershipsPage() {
 
   const handleAction = async (id: number, action: 'approve' | 'reject') => {
     setMsg('');
+    const token = typeof window !== 'undefined' ? localStorage.getItem('csim_token') : null;
     const res = await fetch(`${API_URL}/api/admin/memberships/${id}/${action}`, {
       method: 'PATCH',
       credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     const data = await res.json();
     setMsg(data.message || `Membership ${action}d.`);

@@ -2,7 +2,9 @@ import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { PrayerStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { notifyApprovedChurchMembers } from '../lib/notificationService';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { enforceTenantScope, resolvePublicChurchIdFromRequest } from '../middleware/churchAuth';
 import { logActivity } from '../utils/audit';
 
 const router = Router();
@@ -57,11 +59,13 @@ async function savePrayerPoints(items: PrayerPointItem[]) {
 // Public: published, non-archived, non-expired prayer points
 router.get('/prayer-points', async (req: Request, res: Response) => {
   try {
-    const { category, search } = req.query as Record<string, string>;
+    const { category, search, churchId } = req.query as Record<string, string>;
+    const churchIdFilter = churchId ? Number(churchId) : undefined;
     const today = new Date().toISOString().slice(0, 10);
     const items = await readPrayerPoints();
     const filtered = items
       .filter((p) => p.isPublished && !p.isArchived && (!p.expiryDate || p.expiryDate >= today))
+      .filter((p: any) => !churchIdFilter || Number.isNaN(churchIdFilter) || p.churchId === churchIdFilter)
       .filter((p) => !category || category === 'All' || p.category === category)
       .filter((p) => {
         if (!search?.trim()) return true;
@@ -77,25 +81,29 @@ router.get('/prayer-points', async (req: Request, res: Response) => {
 });
 
 // Admin / Pastor: all prayer points
-router.get('/prayer-points/admin', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'), async (_req: Request, res: Response) => {
+router.get('/prayer-points/admin', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'), async (req: Request, res: Response) => {
   try {
-    res.json(await readPrayerPoints());
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+    const items = await readPrayerPoints();
+    res.json(authChurchId !== undefined ? items.filter((p: any) => p.churchId === authChurchId) : items);
   } catch (err) {
     console.error('get admin prayer-points error:', err);
     res.status(500).json({ error: 'Failed to load admin prayer points' });
   }
 });
 
-router.post('/prayer-points', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'), async (req: Request, res: Response) => {
+router.post('/prayer-points', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'), async (req: Request, res: Response) => {
   try {
     const { title, description, category = 'Church', startDate, expiryDate, priority = 1, status = 'ACTIVE', isPublished = false } = req.body;
     if (!title?.trim() || !description?.trim()) {
       res.status(400).json({ error: 'Title and description are required.' });
       return;
     }
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
     const items = await readPrayerPoints();
-    const item: PrayerPointItem = {
+    const item: PrayerPointItem & { churchId?: number | null } = {
       id: `pp-${Date.now()}`,
+      churchId: authChurchId ?? null,
       title: String(title).trim(),
       description: String(description).trim(),
       category: PRAYER_CATEGORIES.includes(category) ? category : 'Other',
@@ -117,11 +125,16 @@ router.post('/prayer-points', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_AD
   }
 });
 
-router.put('/prayer-points/:id', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'), async (req: Request, res: Response) => {
+router.put('/prayer-points/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'), async (req: Request, res: Response) => {
   try {
     const items = await readPrayerPoints();
     const idx = items.findIndex((p) => p.id === req.params.id);
     if (idx === -1) { res.status(404).json({ error: 'Prayer point not found' }); return; }
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+    if (authChurchId !== undefined && (items[idx] as any).churchId !== authChurchId) {
+      res.status(403).json({ error: 'Access denied for this church.' });
+      return;
+    }
     const b = req.body;
     items[idx] = {
       ...items[idx],
@@ -144,9 +157,16 @@ router.put('/prayer-points/:id', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH
   }
 });
 
-router.delete('/prayer-points/:id', requireAuth, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'), async (req: Request, res: Response) => {
+router.delete('/prayer-points/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'), async (req: Request, res: Response) => {
   try {
     const items = await readPrayerPoints();
+    const target = items.find((p) => p.id === req.params.id);
+    if (!target) { res.status(404).json({ error: 'Prayer point not found' }); return; }
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+    if (authChurchId !== undefined && (target as any).churchId !== authChurchId) {
+      res.status(403).json({ error: 'Access denied for this church.' });
+      return;
+    }
     const next = items.filter((p) => p.id !== req.params.id);
     await savePrayerPoints(next);
     await logActivity({ userId: req.user?.userId, action: 'DELETE_PRAYER_POINT', entity: 'PrayerPoint', details: String(req.params.id), ipAddress: req.ip });
@@ -186,7 +206,7 @@ router.post('/prayer-requests/public', prayerSubmitLimiter, async (req: Request,
 });
 
 // Birthdays: today & upcoming (respecting member privacy)
-router.get('/birthdays/today', requireAuth, async (_req: Request, res: Response) => {
+router.get('/birthdays/today', requireAuth, enforceTenantScope, async (_req: Request, res: Response) => {
   try {
     const now = new Date();
     const month = now.getMonth() + 1;
@@ -203,7 +223,7 @@ router.get('/birthdays/today', requireAuth, async (_req: Request, res: Response)
   }
 });
 
-router.get('/birthdays/upcoming', requireAuth, async (_req: Request, res: Response) => {
+router.get('/birthdays/upcoming', requireAuth, enforceTenantScope, async (_req: Request, res: Response) => {
   try {
     const month = new Date().getMonth() + 1;
     const birthdays = await prisma.birthday.findMany({
@@ -218,7 +238,7 @@ router.get('/birthdays/upcoming', requireAuth, async (_req: Request, res: Respon
   }
 });
 
-router.get('/anniversaries/upcoming', requireAuth, async (_req: Request, res: Response) => {
+router.get('/anniversaries/upcoming', requireAuth, enforceTenantScope, async (_req: Request, res: Response) => {
   try {
     const month = new Date().getMonth() + 1;
     const anniversaries = await prisma.anniversary.findMany({
@@ -234,9 +254,21 @@ router.get('/anniversaries/upcoming', requireAuth, async (_req: Request, res: Re
 });
 
 // Announcements
-router.get('/announcements', async (_req: Request, res: Response) => {
+router.get('/announcements', async (req: Request, res: Response) => {
   try {
+    const churchId = await resolvePublicChurchIdFromRequest(req);
+    if (churchId === null) {
+      res.json([]);
+      return;
+    }
+    const now = new Date();
     const announcements = await prisma.announcement.findMany({
+      where: {
+        churchId,
+        targetAudience: 'ALL',
+        publishedAt: { lte: now },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
       orderBy: { publishedAt: 'desc' },
       take: 30,
     });
@@ -249,13 +281,14 @@ router.get('/announcements', async (_req: Request, res: Response) => {
 
 router.post(
   '/announcements',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const { title, content, category, targetAudience, isUrgent } = req.body;
       const announcement = await prisma.announcement.create({
         data: {
+          churchId: authChurchId ?? null,
           title,
           content,
           category: category || 'General',
@@ -273,13 +306,22 @@ router.post(
 
 router.put(
   '/announcements/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         res.status(400).json({ error: 'Invalid announcement ID' });
+        return;
+      }
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const existing = await prisma.announcement.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Announcement not found' });
+        return;
+      }
+      if (authChurchId !== undefined && existing.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
         return;
       }
       const { title, content, category, targetAudience, isUrgent } = req.body;
@@ -303,13 +345,22 @@ router.put(
 
 router.delete(
   '/announcements/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         res.status(400).json({ error: 'Invalid announcement ID' });
+        return;
+      }
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const existing = await prisma.announcement.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Announcement not found' });
+        return;
+      }
+      if (authChurchId !== undefined && existing.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
         return;
       }
       await prisma.announcement.delete({ where: { id } });
@@ -322,11 +373,15 @@ router.delete(
 );
 
 // Prayer Requests
-router.get('/prayer-requests', requireAuth, async (req: Request, res: Response) => {
+router.get('/prayer-requests', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
   try {
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
     const isStaff = ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'].includes(req.user!.role);
     const requests = await prisma.prayerRequest.findMany({
-      where: isStaff ? {} : { userId: req.user!.userId },
+      where: {
+        ...(isStaff ? {} : { userId: req.user!.userId }),
+        ...(authChurchId !== undefined ? { churchId: authChurchId } : {}),
+      },
       orderBy: { createdAt: 'desc' },
     });
     res.json(requests);
@@ -336,11 +391,13 @@ router.get('/prayer-requests', requireAuth, async (req: Request, res: Response) 
   }
 });
 
-router.post('/prayer-requests', requireAuth, async (req: Request, res: Response) => {
+router.post('/prayer-requests', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
   try {
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
     const { requester, requestText, isPrivate } = req.body;
     const item = await prisma.prayerRequest.create({
       data: {
+        churchId: authChurchId ?? null,
         userId: req.user!.userId,
         requester: requester || req.user!.fullName,
         requestText,
@@ -371,8 +428,7 @@ router.get('/prayer-requests/public', async (_req: Request, res: Response) => {
 
 router.put(
   '/prayer-requests/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
@@ -389,6 +445,11 @@ router.put(
       const existing = await prisma.prayerRequest.findUnique({ where: { id } });
       if (!existing) {
         res.status(404).json({ error: 'Prayer request not found' });
+        return;
+      }
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      if (authChurchId !== undefined && existing.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
         return;
       }
       const updated = await prisma.prayerRequest.update({
@@ -413,13 +474,22 @@ router.put(
 
 router.delete(
   '/prayer-requests/:id',
-  requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         res.status(400).json({ error: 'Invalid prayer request ID' });
+        return;
+      }
+      const existing = await prisma.prayerRequest.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Prayer request not found' });
+        return;
+      }
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      if (authChurchId !== undefined && existing.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
         return;
       }
       await prisma.prayerRequest.delete({ where: { id } });
@@ -434,6 +504,155 @@ router.delete(
     } catch (err) {
       console.error('delete prayer request error:', err);
       res.status(500).json({ error: 'Failed to delete prayer request' });
+    }
+  }
+);
+
+router.post(
+  '/announcements',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId || 1;
+      const b = req.body;
+      const title = String(b.title || '').trim();
+      const content = String(b.content || b.message || '').trim();
+      if (!title || !content) {
+        res.status(400).json({ error: 'title and content are required.' });
+        return;
+      }
+      const isUrgent = Boolean(b.isUrgent || b.isImportant);
+      const announcement = await prisma.announcement.create({
+        data: {
+          churchId,
+          title,
+          content,
+          category: String(b.category || 'GENERAL').trim(),
+          isUrgent,
+        },
+      });
+      await notifyApprovedChurchMembers({
+        churchId,
+        category: 'ANNOUNCEMENT',
+        title: `${isUrgent ? 'Important Announcement' : 'New Announcement'}: ${title}`,
+        message: content,
+        announcementId: announcement.id,
+        dedupKey: `ANNOUNCEMENT_CREATED:${announcement.id}`,
+      });
+      res.status(201).json(announcement);
+    } catch (err) {
+      console.error('create announcement error:', err);
+      res.status(500).json({ error: 'Failed to create announcement' });
+    }
+  }
+);
+
+router.put(
+  '/announcements/:id',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId || 1;
+      const id = Number(req.params.id);
+      const existing = await prisma.announcement.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Announcement not found' });
+        return;
+      }
+      if (existing.churchId !== churchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
+        return;
+      }
+      const b = req.body;
+      const updated = await prisma.announcement.update({
+        where: { id },
+        data: {
+          title: b.title !== undefined ? String(b.title).trim() : undefined,
+          content: b.content !== undefined || b.message !== undefined ? String(b.content || b.message).trim() : undefined,
+          isUrgent: b.isUrgent !== undefined || b.isImportant !== undefined ? Boolean(b.isUrgent ?? b.isImportant) : undefined,
+        },
+      });
+      await notifyApprovedChurchMembers({
+        churchId,
+        category: 'ANNOUNCEMENT',
+        title: `Announcement Updated: ${updated.title}`,
+        message: updated.content,
+        announcementId: updated.id,
+        dedupKey: `ANNOUNCEMENT_UPDATED:${updated.id}:${Date.now()}`,
+      });
+      res.json(updated);
+    } catch (err) {
+      console.error('update announcement error:', err);
+      res.status(500).json({ error: 'Failed to update announcement' });
+    }
+  }
+);
+
+router.patch(
+  '/announcements/:id/withdraw',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId || 1;
+      const id = Number(req.params.id);
+      const existing = await prisma.announcement.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Announcement not found' });
+        return;
+      }
+      if (existing.churchId !== churchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
+        return;
+      }
+      const updated = await prisma.announcement.update({
+        where: { id },
+        data: { expiresAt: new Date() },
+      });
+      await notifyApprovedChurchMembers({
+        churchId,
+        category: 'ANNOUNCEMENT',
+        title: `Announcement Withdrawn: ${updated.title}`,
+        message: `The announcement "${updated.title}" has been withdrawn.`,
+        announcementId: updated.id,
+        dedupKey: `ANNOUNCEMENT_WITHDRAWN:${updated.id}`,
+      });
+      res.json(updated);
+    } catch (err) {
+      console.error('withdraw announcement error:', err);
+      res.status(500).json({ error: 'Failed to withdraw announcement' });
+    }
+  }
+);
+
+router.delete(
+  '/announcements/:id',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const churchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId || 1;
+      const id = Number(req.params.id);
+      const existing = await prisma.announcement.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Announcement not found' });
+        return;
+      }
+      if (existing.churchId !== churchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
+        return;
+      }
+      await prisma.announcement.delete({ where: { id } });
+      res.json({ deleted: true, id });
+    } catch (err) {
+      console.error('delete announcement error:', err);
+      res.status(500).json({ error: 'Failed to delete announcement' });
     }
   }
 );

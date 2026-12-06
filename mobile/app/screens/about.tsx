@@ -1,19 +1,22 @@
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
+import { AppCard } from '../../src/components/UI';
+import { useChurch } from '../../src/context/ChurchContext';
 
 export default function AboutScreen() {
+  const { activeChurch } = useChurch();
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.card}>
-        <Text style={styles.badge}>EST. 1797 • TIRUNELVELI DIOCESE</Text>
-        <Text style={styles.title}>C.S.I. St. Michael &amp; All Angels Church, Mudalur</Text>
+      <AppCard>
+        <Text style={styles.badge}>{activeChurch?.churchCode || 'CHURCH CONNECT'}</Text>
+        <Text style={styles.title}>{activeChurch?.name || 'Church Connect'}</Text>
         <Text style={styles.body}>
-          Founded in 1797, C.S.I. St. Michael &amp; All Angels Church in Mudalur, Thoothukudi
-          District, Tamil Nadu, is one of the historic Christian congregations in South India,
-          rooted in faith, worship, fellowship, and community service.
+          {activeChurch
+            ? `Welcome to ${activeChurch.name} (${activeChurch.churchCode}) in ${activeChurch.city}, ${activeChurch.state}.`
+            : 'Church Connect — Multi-Church Member Portal. Join your church using your Church ID or invitation link.'}
         </Text>
-      </View>
+      </AppCard>
     </ScrollView>
   );
 }

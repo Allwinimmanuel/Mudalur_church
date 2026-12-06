@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { apiFetch } from '../api/client';
+import { apiFetch, getStoredActiveChurchId, setStoredActiveChurchId } from '../api/client';
 import { useAuth } from './AuthContext';
 
 export interface ChurchSummary {
@@ -14,12 +14,14 @@ export interface ChurchSummary {
 export interface ApprovedMembership {
   id: number;
   membershipType: 'PRIMARY' | 'SECONDARY' | string;
-  approvalStatus: string;
+  membershipNo?: string | null;
+  approvalStatus: 'APPROVED' | 'PENDING' | 'REJECTED' | string;
   church: ChurchSummary;
 }
 
 interface ChurchContextValue {
   memberships: ApprovedMembership[];
+  allMemberships: ApprovedMembership[];
   activeChurch: ChurchSummary | null;
   switchChurch: (churchId: number) => void;
   refreshMemberships: () => Promise<void>;
@@ -27,6 +29,7 @@ interface ChurchContextValue {
 
 const ChurchContext = createContext<ChurchContextValue>({
   memberships: [],
+  allMemberships: [],
   activeChurch: null,
   switchChurch: () => {},
   refreshMemberships: async () => {},
@@ -34,24 +37,31 @@ const ChurchContext = createContext<ChurchContextValue>({
 
 export function ChurchProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const [allMemberships, setAllMemberships] = useState<ApprovedMembership[]>([]);
   const [memberships, setMemberships] = useState<ApprovedMembership[]>([]);
   const [activeChurch, setActiveChurch] = useState<ChurchSummary | null>(null);
 
   const refreshMemberships = useCallback(async () => {
     if (!user) {
+      setAllMemberships([]);
       setMemberships([]);
       setActiveChurch(null);
       return;
     }
     try {
       const res = await apiFetch<{ memberships: ApprovedMembership[] }>(
-        '/api/churches/my-memberships?approved=true'
+        '/api/churches/my-memberships'
       );
-      const list = res.memberships || [];
-      setMemberships(list);
-      const primary = list.find((m) => m.membershipType === 'PRIMARY') || list[0];
+      const all = res.memberships || [];
+      const approved = all.filter((m) => m.approvalStatus === 'APPROVED');
+      setAllMemberships(all);
+      setMemberships(approved);
+      const savedId = await getStoredActiveChurchId();
+      const restored = savedId ? approved.find((m) => m.church.id === savedId) : undefined;
+      const primary = restored || approved.find((m) => m.membershipType === 'PRIMARY') || approved[0];
       setActiveChurch(primary ? primary.church : null);
     } catch {
+      setAllMemberships([]);
       setMemberships([]);
     }
   }, [user]);
@@ -61,12 +71,19 @@ export function ChurchProvider({ children }: { children: React.ReactNode }) {
   }, [refreshMemberships]);
 
   const switchChurch = (churchId: number) => {
-    const found = memberships.find((m) => m.church.id === churchId);
-    if (found) setActiveChurch(found.church);
+    const found = memberships.find(
+      (m) => m.church.id === churchId && m.approvalStatus === 'APPROVED'
+    );
+    if (found) {
+      setActiveChurch(found.church);
+      void setStoredActiveChurchId(churchId);
+    }
   };
 
   return (
-    <ChurchContext.Provider value={{ memberships, activeChurch, switchChurch, refreshMemberships }}>
+    <ChurchContext.Provider
+      value={{ memberships, allMemberships, activeChurch, switchChurch, refreshMemberships }}
+    >
       {children}
     </ChurchContext.Provider>
   );

@@ -13,48 +13,122 @@ import { useRouter } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
 import { useAuth } from '../../src/context/AuthContext';
+import { useChurch } from '../../src/context/ChurchContext';
+import { AppCard, EmptyState } from '../../src/components/UI';
 
 interface PrayerPoint {
-  id: number;
+  id: number | string;
   title: string;
   description?: string;
+}
+
+interface PrayerRequestItem {
+  id: number;
+  requestText: string;
+  status?: string;
+  createdAt?: string;
 }
 
 export default function PrayerScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { activeChurch } = useChurch();
   const [points, setPoints] = useState<PrayerPoint[]>([]);
+  const [requests, setRequests] = useState<PrayerRequestItem[]>([]);
+  const [loadingPoints, setLoadingPoints] = useState(false);
+  const [loadingRequests, setLoadingRequests] = useState(false);
+  const [pointsError, setPointsError] = useState('');
+  const [requestsError, setRequestsError] = useState('');
   const [requestText, setRequestText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadPrayerPoints = useCallback(async () => {
+  const loadData = useCallback(async (isCancelled?: () => boolean) => {
+    const churchId = activeChurch?.id;
+    setLoadingPoints(true);
+    setPointsError('');
+    if (user && churchId) {
+      setLoadingRequests(true);
+      setRequestsError('');
+    } else {
+      setRequests([]);
+      setRequestsError('');
+    }
+
     try {
-      const res = await apiFetch<{ prayerPoints?: PrayerPoint[] } | PrayerPoint[]>('/api/prayer-points');
-      setPoints(Array.isArray(res) ? res : res.prayerPoints || []);
-    } catch {
-      setPoints([]);
+      const pointsPath = churchId ? `/api/prayer-points?churchId=${churchId}` : '/api/prayer-points';
+      const res = await apiFetch<{ prayerPoints?: PrayerPoint[] } | PrayerPoint[]>(pointsPath);
+      if (!isCancelled?.()) {
+        setPoints(Array.isArray(res) ? res : res.prayerPoints || []);
+      }
+    } catch (e: unknown) {
+      if (!isCancelled?.()) {
+        setPoints([]);
+        setPointsError(e instanceof Error ? e.message : 'Failed to load prayer points.');
+      }
     } finally {
+      if (!isCancelled?.()) {
+        setLoadingPoints(false);
+      }
+    }
+
+    if (user && churchId) {
+      try {
+        const reqRes = await apiFetch<{ requests?: PrayerRequestItem[]; prayerRequests?: PrayerRequestItem[] } | PrayerRequestItem[]>(
+          `/api/tenant/prayer-requests?churchId=${churchId}`
+        );
+        if (!isCancelled?.()) {
+          setRequests(Array.isArray(reqRes) ? reqRes : reqRes.requests || reqRes.prayerRequests || []);
+        }
+      } catch (e: unknown) {
+        if (!isCancelled?.()) {
+          setRequests([]);
+          setRequestsError(e instanceof Error ? e.message : 'Failed to load prayer requests.');
+        }
+      } finally {
+        if (!isCancelled?.()) {
+          setLoadingRequests(false);
+        }
+      }
+    }
+
+    if (!isCancelled?.()) {
       setRefreshing(false);
     }
-  }, []);
+  }, [activeChurch?.id, user]);
 
   useEffect(() => {
-    loadPrayerPoints();
-  }, [loadPrayerPoints]);
+    let cancelled = false;
+    setPoints([]);
+    setRequests([]);
+    loadData(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadData]);
 
   const handleSubmit = async () => {
     if (!requestText.trim()) return;
+    if (!activeChurch?.id) {
+      setMessage('Please select an approved church before submitting a prayer request.');
+      return;
+    }
     setSubmitting(true);
     setMessage('');
     try {
       await apiFetch('/api/prayer-requests', {
         method: 'POST',
-        body: JSON.stringify({ request: requestText.trim(), isPublic: false }),
+        body: JSON.stringify({
+          requester: user?.fullName,
+          requestText: requestText.trim(),
+          isPrivate: true,
+          churchId: activeChurch.id,
+        }),
       });
       setRequestText('');
       setMessage('Your private prayer request has been submitted.');
+      loadData();
     } catch (e: unknown) {
       setMessage(e instanceof Error ? e.message : 'Failed to submit prayer request.');
     } finally {
@@ -71,7 +145,7 @@ export default function PrayerScreen() {
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
-            loadPrayerPoints();
+            loadData();
           }}
         />
       }
@@ -105,17 +179,43 @@ export default function PrayerScreen() {
         )}
       </View>
 
+      {user && activeChurch ? (
+        <>
+          <Text style={[styles.sectionTitle, { marginTop: 18, marginBottom: 10 }]}>
+            My Prayer Requests ({activeChurch.name})
+          </Text>
+          {loadingRequests ? (
+            <ActivityIndicator color={COLORS.navy} style={{ marginVertical: 12 }} />
+          ) : requestsError ? (
+            <Text style={styles.infoText}>{requestsError}</Text>
+          ) : requests.length === 0 ? (
+            <EmptyState icon="chatbubble-outline" title="No Prayer Requests" subtitle="Your submitted prayer requests for this church will appear here." />
+          ) : (
+            requests.map((reqItem) => (
+              <AppCard key={reqItem.id} style={{ marginBottom: 10 }}>
+                <Text style={styles.pointDesc}>{reqItem.requestText}</Text>
+                {reqItem.status ? <Text style={styles.infoText}>Status: {reqItem.status}</Text> : null}
+              </AppCard>
+            ))
+          )}
+        </>
+      ) : null}
+
       <Text style={[styles.sectionTitle, { marginTop: 18, marginBottom: 10 }]}>
         Church Prayer Points
       </Text>
-      {points.length === 0 ? (
-        <Text style={styles.emptyText}>No prayer points published yet.</Text>
+      {loadingPoints ? (
+        <ActivityIndicator color={COLORS.navy} style={{ marginVertical: 12 }} />
+      ) : pointsError ? (
+        <Text style={styles.infoText}>{pointsError}</Text>
+      ) : points.length === 0 ? (
+        <EmptyState icon="heart-outline" title="No Prayer Points" subtitle="Published church prayer points will appear here." />
       ) : (
         points.map((pt) => (
-          <View key={pt.id} style={styles.card}>
+          <AppCard key={pt.id} style={{ marginBottom: 12 }}>
             <Text style={styles.pointTitle}>{pt.title}</Text>
             {pt.description ? <Text style={styles.pointDesc}>{pt.description}</Text> : null}
-          </View>
+          </AppCard>
         ))
       )}
     </ScrollView>

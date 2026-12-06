@@ -1,0 +1,49 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Church Connect DB-free QA unit tests",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"--prefix",
+				"backend",
+				"run",
+				"test:unit"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "Check local disk availability",
+			"type": "shell",
+			"command": "node",
+			"args": [
+				"-e",
+				"const fs=require('node:fs'); for (const p of ['C:\\\\','D:\\\\']) { try { const s=fs.statfsSync(p); console.log(p, 'availableBytes=' + Number(s.bavail * s.bsize), 'totalBytes=' + Number(s.blocks * s.bsize)); } catch (e) { console.log(p, 'unavailable'); } }"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "Run DB-free QA tests with D drive cache",
+			"type": "shell",
+			"command": "cmd",
+			"args": [
+				"/d",
+				"/c",
+				"set \"npm_config_cache=D:\\churchconnect-npm-cache\" && npm --prefix backend run test:unit"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "Church Connect static checks",
+			"type": "shell",
+			"command": "cmd",
+			"args": [
+				"/d",
+				"/c",
+				"set \"npm_config_cache=D:\\churchconnect-npm-cache\" && set \"NEXT_PUBLIC_API_URL=http://localhost:5000/api\" && set \"EXPO_PUBLIC_API_URL=http://localhost:5000\" && cd /d \"D:\\Mudalur church project\\backend\" && npx tsc --noEmit && cd /d \"D:\\Mudalur church project\\frontend\" && npx tsc --noEmit && npx eslint app components lib && cd /d \"D:\\Mudalur church project\\mobile\" && npx tsc --noEmit"
+			],
+			"isBackground": false
+		}
+	]
+}

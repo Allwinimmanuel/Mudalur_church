@@ -48,7 +48,7 @@ export default function HomePage() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/images/mudalur-church-hero.jpg"
-          alt="C.S.I. St. Michael and All Angels Church, Mudalur"
+          alt="Church Connect"
           className="absolute inset-0 w-full h-full object-cover object-[center_25%]"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#071529]/90 via-[#0B1F3A]/65 to-[#071529]/35" />
@@ -56,18 +56,18 @@ export default function HomePage() {
         <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-12 lg:px-16 py-12 sm:py-16">
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-[11px] sm:text-xs font-semibold uppercase tracking-widest w-fit mb-4 sm:mb-5">
-              Est. 1797 • Tirunelveli Diocese
+              Multi-Church Community Platform
             </div>
             <p className="text-xs sm:text-sm uppercase tracking-[0.2em] sm:tracking-[0.28em] text-[#D4AF37] font-semibold mb-2 sm:mb-3">
               Welcome to Our Church
             </p>
             <h1 className="text-2xl sm:text-5xl lg:text-6xl font-serif font-bold tracking-tight leading-[1.15] mb-3 sm:mb-4 drop-shadow-md">
-              C.S.I. ST. MICHAEL AND ALL ANGELS CHURCH
+              Church Connect
             </h1>
             <div className="flex items-center gap-3 mb-6 sm:mb-8">
               <span className="h-[2px] w-8 sm:w-10 bg-[#D4AF37]" />
               <p className="text-lg sm:text-2xl font-serif text-[#F8F5EE] tracking-[0.2em] sm:tracking-[0.25em]">
-                MUDALUR
+                Connect • Worship • Serve
               </p>
             </div>
 
@@ -103,7 +103,7 @@ export default function HomePage() {
               Historic Christian Heritage
             </span>
             <h2 className="text-3xl font-serif font-bold text-[#0B1F3A] mt-2 mb-4">
-              A Beacon of Faith in Mudalur
+              Welcome to Church Connect
             </h2>
             <p className="text-[#0B1F3A]/80 leading-relaxed mb-6">
               C.S.I. St. Michael and All Angels Church, Mudalur stands as a cherished spiritual home

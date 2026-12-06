@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "CSI Mudalur Church",
+    "name": "Church Connect",
     "slug": "csi-mudalur-church",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -52,6 +52,7 @@
       "eas": {
         "projectId": "7b0f5e9f-e6b1-42bc-a53b-22d52979e51d"
       }
-    }
+    },
+    "owner": "church2026s-team"
   }
 }

@@ -1,9 +1,7 @@
 import React, { Suspense } from 'react';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
-import { Navbar } from '@/components/Navbar';
-import { Footer } from '@/components/Footer';
-import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
+import { PublicChrome } from '@/components/PublicChrome';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -13,9 +11,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'C.S.I. St. Michael and All Angels Church, Mudalur',
+  title: 'Church Connect — Multi-Church Management Platform',
   description:
-    'Official app and Digital Church Management System for C.S.I. St. Michael and All Angels Church, Mudalur, Tamil Nadu, India.',
+    'Church Connect multi-church management platform for Super Admin, Church Admins, and Members.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -32,12 +30,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className="min-h-screen flex flex-col bg-white text-[#0B1F3A] antialiased overflow-x-hidden pb-[calc(4rem+env(safe-area-inset-bottom))] xl:pb-0">
-        <Suspense fallback={<header className="sticky top-0 z-50 h-16 bg-[#0B1F3A] border-b border-[#D4AF37]/30" />}>
-          <Navbar />
+        <Suspense fallback={<main className="flex-1">{children}</main>}>
+          <PublicChrome>{children}</PublicChrome>
         </Suspense>
-        <main className="flex-1">{children}</main>
-        <PwaInstallPrompt />
-        <Footer />
       </body>
     </html>
   );

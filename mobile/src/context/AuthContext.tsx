@@ -3,6 +3,7 @@ import { apiFetch, clearStoredToken, getStoredToken, setStoredToken } from '../a
 
 export interface MemberUser {
   id: number;
+  fullName?: string;
   email?: string;
   phone?: string;
   role: string;
@@ -15,6 +16,7 @@ export interface MemberUser {
     phone?: string;
     dateOfBirth?: string;
     weddingDate?: string;
+    weddingAnniversary?: string;
     address?: string;
     status?: string;
   };
@@ -47,8 +49,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
         return;
       }
-      const res = await apiFetch<{ user: MemberUser }>('/api/auth/me');
-      setUser(res.user);
+      const res = await apiFetch<MemberUser | { user: MemberUser }>('/api/auth/me');
+      const profile = 'user' in res && res.user ? res.user : (res as MemberUser);
+      if (!profile || !profile.id) {
+        throw new Error('Invalid profile response');
+      }
+      setUser(profile);
     } catch {
       await clearStoredToken();
       setUser(null);

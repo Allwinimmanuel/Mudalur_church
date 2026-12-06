@@ -14,6 +14,7 @@ import { COLORS } from '../../src/theme/colors';
 import { useAuth } from '../../src/context/AuthContext';
 import { useChurch } from '../../src/context/ChurchContext';
 import { apiFetch } from '../../src/api/client';
+import { AppCard, EmptyState } from '../../src/components/UI';
 
 interface EventItem {
   id: number;
@@ -100,7 +101,7 @@ export default function HomeScreen() {
               {activeChurch?.name || 'C.S.I. St. Michael & All Angels'}
             </Text>
             <Text style={styles.churchLoc}>
-              {activeChurch ? `${activeChurch.city}, ${activeChurch.state} (${activeChurch.churchCode})` : 'Mudalur, Tamil Nadu'}
+              {activeChurch ? `${activeChurch.city}, ${activeChurch.state} (${activeChurch.churchCode})` : 'Select your church'}
             </Text>
           </View>
         </View>
@@ -168,12 +169,10 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
         {events.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>No upcoming events posted yet.</Text>
-          </View>
+          <EmptyState icon="calendar-outline" title="No Upcoming Events" subtitle="Upcoming church events will appear here." />
         ) : (
           events.map((ev) => (
-            <View key={ev.id} style={styles.card}>
+            <AppCard key={ev.id} style={{ marginBottom: 10 }}>
               <Text style={styles.cardTitle}>{ev.title}</Text>
               {ev.eventDate && (
                 <Text style={styles.cardMeta}>
@@ -185,7 +184,7 @@ export default function HomeScreen() {
                   {ev.location ? ` • ${ev.location}` : ''}
                 </Text>
               )}
-            </View>
+            </AppCard>
           ))
         )}
       </View>
@@ -198,19 +197,17 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
         {announcements.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>No announcements at the moment.</Text>
-          </View>
+          <EmptyState icon="megaphone-outline" title="No Announcements" subtitle="Latest church notices will appear here." />
         ) : (
           announcements.map((ann) => (
-            <View key={ann.id} style={styles.card}>
+            <AppCard key={ann.id} style={{ marginBottom: 10 }}>
               <Text style={styles.cardTitle}>{ann.title}</Text>
               {ann.content && (
                 <Text style={styles.cardBody} numberOfLines={2}>
                   {ann.content}
                 </Text>
               )}
-            </View>
+            </AppCard>
           ))
         )}
       </View>

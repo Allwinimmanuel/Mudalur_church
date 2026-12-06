@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { enforceTenantScope } from '../middleware/churchAuth';
 import { logActivity } from '../utils/audit';
 
 const router = Router();
@@ -8,10 +9,9 @@ const router = Router();
 // Public: get approved church media (filtered optionally by category)
 router.get('/church-media', async (req: Request, res: Response) => {
   try {
-    const { category, includePending } = req.query as { category?: string; includePending?: string };
-    const where: Record<string, unknown> = {};
+    const { category } = req.query as { category?: string };
+    const where: Record<string, unknown> = { approvalStatus: 'APPROVED' };
     if (category) where.imageCategory = category;
-    if (includePending !== 'true') where.approvalStatus = 'APPROVED';
 
     const media = await prisma.churchMedia.findMany({
       where,
@@ -27,7 +27,7 @@ router.get('/church-media', async (req: Request, res: Response) => {
 router.post(
   '/church-media',
   requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireRole('SUPER_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const { imageTitle, imageCategory, imageUrl, description, source, photographer, license, approvalStatus } =
@@ -70,7 +70,7 @@ router.post(
 router.put(
   '/church-media/:id/approve',
   requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireRole('SUPER_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
@@ -93,7 +93,7 @@ router.put(
 router.delete(
   '/church-media/:id',
   requireAuth,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  requireRole('SUPER_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
@@ -106,13 +106,15 @@ router.delete(
   }
 );
 
-// Public: approved gallery items
-router.get('/gallery', async (req: Request, res: Response) => {
+// Authenticated: approved gallery items scoped to authorized church
+router.get('/gallery', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
   try {
     const { category, year } = req.query as { category?: string; year?: string };
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
     const where: Record<string, unknown> = { status: 'APPROVED' };
     if (category) where.category = category;
     if (year) where.albumYear = Number(year);
+    if (authChurchId) where.churchId = authChurchId;
 
     const items = await prisma.gallery.findMany({
       where,
@@ -129,11 +131,18 @@ router.post(
   '/gallery',
   requireAuth,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  enforceTenantScope,
   async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const { title, description, category, albumYear, eventDate, imageUrl, status } = req.body;
+      if (!title || !category || !imageUrl) {
+        res.status(400).json({ error: 'title, category, and imageUrl are required.' });
+        return;
+      }
       const item = await prisma.gallery.create({
         data: {
+          churchId: authChurchId ?? null,
           title,
           description,
           category,
@@ -155,9 +164,21 @@ router.delete(
   '/gallery/:id',
   requireAuth,
   requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  enforceTenantScope,
   async (req: Request, res: Response) => {
     try {
-      await prisma.gallery.delete({ where: { id: Number(req.params.id) } });
+      const id = Number(req.params.id);
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const existing = await prisma.gallery.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Gallery photo not found' });
+        return;
+      }
+      if (authChurchId !== undefined && existing.churchId !== authChurchId) {
+        res.status(403).json({ error: 'Access denied for this church.' });
+        return;
+      }
+      await prisma.gallery.delete({ where: { id } });
       res.json({ message: 'Gallery photo deleted' });
     } catch (err) {
       console.error('delete gallery error:', err);

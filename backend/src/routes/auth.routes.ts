@@ -119,15 +119,37 @@ router.post('/admin/login', async (req: Request, res: Response) => {
       ipAddress: req.ip,
     });
 
+    const churchAssignment = adminUser.role.name === 'CHURCH_ADMIN'
+      ? await prisma.memberChurch.findFirst({
+          where: { userId: adminUser.id, isActive: true, approvalStatus: 'APPROVED' },
+        })
+      : null;
+
+    const assignedChurch = churchAssignment
+      ? await prisma.church.findUnique({
+          where: { id: churchAssignment.churchId },
+          select: { id: true, churchCode: true, name: true },
+        })
+      : null;
+
+    const assignedChurchId = assignedChurch?.id ?? null;
+    const assignedChurchCode = assignedChurch?.churchCode ?? null;
+    const defaultRedirect =
+      adminUser.role.name === 'CHURCH_ADMIN' && assignedChurchCode
+        ? `/admin/${assignedChurchCode}`
+        : '/admin';
+
     res.json({
       token,
-      redirectTo: adminUser.mustChangePassword ? '/admin/change-password' : '/admin',
+      redirectTo: adminUser.mustChangePassword ? '/admin/change-password' : defaultRedirect,
       user: {
         id: adminUser.id,
         phone: adminUser.phone,
         fullName: adminUser.fullName,
         role: adminUser.role.name,
         memberId: adminUser.member?.id ?? null,
+        churchId: assignedChurchId,
+        churchCode: assignedChurchCode,
         mustChangePassword: adminUser.mustChangePassword,
       },
     });
