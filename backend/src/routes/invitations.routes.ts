@@ -333,7 +333,26 @@ router.get('/lookup/:code', async (req: Request, res: Response) => {
   try {
     const code = String(req.params.code || '').trim().toUpperCase();
     const inv = await prisma.churchInvitation.findUnique({ where: { code } });
-    if (!inv || (inv.status !== 'PENDING' && inv.status !== 'SENT' && inv.status !== 'SHARED') || inv.expiresAt < new Date()) {
+    if (!inv) {
+      res.status(404).json({ error: 'Invitation is invalid, revoked, or expired.' });
+      return;
+    }
+    if (inv.status === 'ACCEPTED') {
+      const church = await prisma.church.findUnique({
+        where: { id: inv.churchId },
+        select: { id: true, churchCode: true, name: true, city: true, district: true, state: true, logoUrl: true },
+      });
+      res.status(409).json({
+        valid: false,
+        alreadyAccepted: true,
+        status: inv.status,
+        invitedName: inv.invitedName,
+        church,
+        error: 'This invitation has already been accepted. Please sign in to check your membership status.',
+      });
+      return;
+    }
+    if ((inv.status !== 'PENDING' && inv.status !== 'SENT' && inv.status !== 'SHARED') || inv.expiresAt < new Date()) {
       res.status(404).json({ error: 'Invitation is invalid, revoked, or expired.' });
       return;
     }
@@ -372,22 +391,42 @@ router.post('/accept/:code', requireAuth, async (req: Request, res: Response) =>
       return;
     }
 
-    const existingMembership = await prisma.memberChurch.findUnique({
-      where: { userId_churchId: { userId, churchId: inv.churchId } },
-    });
-    const membership = existingMembership || (await prisma.memberChurch.create({
-      data: {
-        userId,
-        churchId: inv.churchId,
-        membershipType: 'SECONDARY',
-        approvalStatus: 'PENDING',
-        isActive: true,
-      },
-    }));
+    if (inv.invitedEmail && inv.invitedEmail.includes('@')) {
+      const currentMember = await prisma.member.findFirst({ where: { userId } });
+      if (!currentMember?.email || currentMember.email.trim().toLowerCase() !== inv.invitedEmail.trim().toLowerCase()) {
+        res.status(409).json({
+          error: 'This invitation belongs to a different member account. Please sign in with the invited email.',
+        });
+        return;
+      }
+    }
 
-    await prisma.churchInvitation.update({
-      where: { id: inv.id },
-      data: { status: 'ACCEPTED', acceptedByUserId: userId },
+    const membership = await prisma.$transaction(async (tx) => {
+      const existingMembership = await tx.memberChurch.findUnique({
+        where: { userId_churchId: { userId, churchId: inv.churchId } },
+      });
+      const createdMembership = existingMembership || (await tx.memberChurch.create({
+        data: {
+          userId,
+          churchId: inv.churchId,
+          membershipType: 'SECONDARY',
+          approvalStatus: 'PENDING',
+          isActive: true,
+        },
+      }));
+
+      const claimed = await tx.churchInvitation.updateMany({
+        where: {
+          id: inv.id,
+          status: { in: ['PENDING', 'SENT', 'SHARED'] },
+          expiresAt: { gte: new Date() },
+        },
+        data: { status: 'ACCEPTED', acceptedByUserId: userId },
+      });
+      if (claimed.count !== 1) {
+        throw new Error('INVITATION_ALREADY_CLAIMED');
+      }
+      return createdMembership;
     });
 
     await notifyChurchAdminsAndPastors({

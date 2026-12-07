@@ -606,7 +606,25 @@ router.get(
           })
         : members;
 
-      res.json(filtered);
+      const userIds = filtered.map((m) => m.userId).filter((id): id is number => id !== null);
+      const activeTokens = userIds.length > 0
+        ? await prisma.deviceToken.groupBy({
+            by: ['userId'],
+            where: {
+              userId: { in: userIds },
+              ...(authChurchId !== undefined ? { churchId: authChurchId } : {}),
+              isActive: true,
+            },
+            _count: { _all: true },
+          })
+        : [];
+      const activeUserSet = new Set(activeTokens.map((t) => t.userId));
+      res.json(
+        filtered.map((m) => ({
+          ...m,
+          appConnected: m.userId ? activeUserSet.has(m.userId) : false,
+        }))
+      );
     } catch (err) {
       console.error('get members error:', err);
       res.status(500).json({ error: 'Failed to fetch members' });
@@ -1111,6 +1129,40 @@ router.delete(
         res.status(403).json({ error: 'Access denied for this church.' });
         return;
       }
+      const permanent = req.query.permanent === 'true';
+      if (permanent) {
+        await prisma.$transaction(async (tx) => {
+          if (existing.churchId && (existing.email || existing.phone)) {
+            await tx.churchInvitation.updateMany({
+              where: {
+                churchId: existing.churchId,
+                status: { in: ['PENDING', 'SENT', 'SHARED'] },
+                OR: [
+                  ...(existing.email ? [{ invitedEmail: existing.email.trim().toLowerCase() }] : []),
+                  ...(existing.phone ? [{ invitedEmail: existing.phone }] : []),
+                ],
+              },
+              data: { status: 'REVOKED' },
+            });
+          }
+          if (existing.userId && existing.churchId) {
+            await tx.memberChurch.deleteMany({
+              where: { userId: existing.userId, churchId: existing.churchId },
+            });
+          }
+          await tx.member.delete({ where: { id } });
+        });
+        await logActivity({
+          userId: req.user?.userId,
+          action: 'DELETE_MEMBER',
+          entity: 'Member',
+          entityId: String(id),
+          details: `Deleted member ${existing.fullName} from church ${existing.churchId ?? 'unknown'}`,
+        });
+        res.json({ message: 'Member deleted from this church' });
+        return;
+      }
+
       await prisma.member.update({
         where: { id },
         data: { status: 'INACTIVE' },

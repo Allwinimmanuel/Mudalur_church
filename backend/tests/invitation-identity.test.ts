@@ -674,3 +674,48 @@ test('12. Manual Add & Invite creates Member with userId=null and ChurchInvitati
     (prisma.church as any).findUnique = origChurchFindUnique;
   }
 });
+
+test('13. Authenticated /accept/:code rejects when logged-in user (Alvin) differs from invitedEmail (Harshan)', async () => {
+  const origInvFindUnique = prisma.churchInvitation.findUnique;
+  const origMemberFindFirst = prisma.member.findFirst;
+
+  (prisma.churchInvitation as any).findUnique = async () => ({
+    id: 111,
+    code: 'HARSHAN1',
+    churchId: 1,
+    invitedEmail: 'harshan@example.com',
+    invitedName: 'Harshan',
+    status: 'SENT',
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  (prisma.member as any).findFirst = async () => ({
+    id: 5,
+    userId: 5,
+    email: 'alvin@example.com',
+    fullName: 'Alvin',
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/invitations', invitationsRouter);
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address() as { port: number };
+
+  const jwt = require('jsonwebtoken');
+  const token = jwt.sign(
+    { userId: 5, phone: '+919000000005', fullName: 'Alvin', role: 'CHURCH_MEMBER' },
+    process.env.JWT_SECRET || 'dev-secret-change-in-production'
+  );
+  try {
+    const res = await fetch(`http://127.0.0.1:${address.port}/api/invitations/accept/HARSHAN1`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.status, 409);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    (prisma.churchInvitation as any).findUnique = origInvFindUnique;
+    (prisma.member as any).findFirst = origMemberFindFirst;
+  }
+});
