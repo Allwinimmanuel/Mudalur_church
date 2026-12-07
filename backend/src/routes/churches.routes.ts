@@ -132,7 +132,25 @@ router.get(
         include: { church: true },
         orderBy: { createdAt: 'desc' },
       });
-      res.json({ memberships });
+      const userIds = Array.from(new Set(memberships.map((m) => m.userId)));
+      const users = userIds.length
+        ? await prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: {
+              id: true,
+              fullName: true,
+              phone: true,
+              member: { select: { id: true, fullName: true, email: true, phone: true } },
+            },
+          })
+        : [];
+      const userById = new Map(users.map((u) => [u.id, u]));
+      res.json({
+        memberships: memberships.map((m) => ({
+          ...m,
+          user: userById.get(m.userId) ?? null,
+        })),
+      });
     } catch {
       res.status(500).json({ message: 'Failed to load pending memberships.' });
     }
@@ -460,6 +478,22 @@ router.post(
             : `+910000${String(nextNum).padStart(6, '0')}`;
           const tempPassword = crypto.randomBytes(8).toString('base64url') + '!1A';
           const passwordHash = await bcrypt.hash(tempPassword, 10);
+
+          const duplicateChurch = await prisma.church.findFirst({
+            where: {
+              name: String(name).trim(),
+              state: String(state).trim(),
+              district: String(district).trim(),
+              city: String(city).trim(),
+            },
+            select: { id: true, churchCode: true },
+          });
+          if (duplicateChurch) {
+            res.status(409).json({
+              error: `Church "${String(name).trim()}" in ${String(city).trim()} is already registered (${duplicateChurch.churchCode}).`,
+            });
+            return;
+          }
 
           const result = await prisma.$transaction(async (tx) => {
             const church = await tx.church.create({

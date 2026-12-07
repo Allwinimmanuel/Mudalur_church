@@ -16,6 +16,7 @@ interface Member {
   membershipNo?: string | null;
   status: string;
   appConnected?: boolean;
+  appStatus?: 'CONNECTED' | 'PENDING_APPROVAL' | 'REJECTED' | 'NOT_CONNECTED';
   user?: { lastLoginAt?: string | null } | null;
 }
 
@@ -35,7 +36,6 @@ export default function AdminMembersPage() {
   const [invitations, setInvitations] = useState<Array<{ id: number; code: string; invitedName?: string | null; invitedEmail?: string | null; status: string; expiresAt: string }>>([]);
   const [inviteMsg, setInviteMsg] = useState('');
   const [inviteTab, setInviteTab] = useState<'EXISTING' | 'MANUAL' | 'IMPORT'>('EXISTING');
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   const [manualForm, setManualForm] = useState({ fullName: '', phone: '', email: '', gender: '', address: '' });
   const [manualResult, setManualResult] = useState<{ code: string; invitedName: string } | null>(null);
   const [csvRows, setCsvRows] = useState<Array<{ rowNum: number; fullName: string; phone: string; email: string; gender: string; address: string; valid: boolean; error: string; selected: boolean }>>([]);
@@ -207,6 +207,8 @@ export default function AdminMembersPage() {
   const [form, setForm] = useState({ fullName: '', phone: '', email: '', gender: 'MALE', dob: '', address: '', membershipNo: '' });
   const [viewing, setViewing] = useState<Member | null>(null);
   const [editing, setEditing] = useState<Member | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
   const [editForm, setEditForm] = useState({ fullName: '', phone: '', email: '', gender: 'MALE', address: '', status: 'ACTIVE' });
 
   const loadMembers = useCallback(async () => {
@@ -294,10 +296,9 @@ export default function AdminMembersPage() {
     }
   };
 
-  const handleDelete = async (m: Member) => {
-    if (!window.confirm(`Permanently delete ${m.fullName} (${m.email || m.phone}) from this church?\n\nThis action is permanent and cannot be undone. Pending invitations for this member will be revoked, while their global account and other church memberships remain untouched.`)) {
-      return;
-    }
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const m = deleteTarget;
     setError('');
     setMessage('');
     try {
@@ -309,11 +310,13 @@ export default function AdminMembersPage() {
       if (!res.ok) {
         throw new Error(data.error || data.message || 'Failed to delete member');
       }
+      setDeleteTarget(null);
       setMessage(`Deleted member: ${m.fullName}`);
       loadMembers();
       loadInvitations();
     } catch (e: any) {
       setError(e.message);
+      setDeleteTarget(null);
     }
   };
 
@@ -449,7 +452,7 @@ export default function AdminMembersPage() {
       </div>
       {inviteMsg && <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded text-xs">{inviteMsg}</div>}
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-visible">
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         {loading ? (
           <div className="p-6 text-sm text-slate-500">Loading members...</div>
         ) : members.length === 0 ? (
@@ -490,10 +493,14 @@ export default function AdminMembersPage() {
                   <td className="px-4 py-2.5">{m.gender || '—'}</td>
                   <td className="px-4 py-2.5"><span className="px-2 py-0.5 rounded-full text-xs bg-slate-100">{m.status}</span></td>
                   <td className="px-4 py-2.5">
-                    {m.appConnected ? (
-                      <span title="At least one active registered app device" className="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800 font-medium">Connected</span>
+                    {m.appStatus === 'CONNECTED' || (!m.appStatus && m.appConnected) ? (
+                      <span className="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800 font-medium">Connected</span>
+                    ) : m.appStatus === 'PENDING_APPROVAL' ? (
+                      <span className="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800 font-medium">Pending Approval</span>
+                    ) : m.appStatus === 'REJECTED' ? (
+                      <span className="px-2 py-0.5 rounded-full text-xs bg-rose-100 text-rose-700 font-medium">Rejected</span>
                     ) : (
-                      <span title="No active registered app device" className="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-500">Not Connected</span>
+                      <span className="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-500">Not Connected</span>
                     )}
                   </td>
                   <td className="px-4 py-2.5 text-right space-x-2 relative">
@@ -510,14 +517,11 @@ export default function AdminMembersPage() {
                         ⋮
                       </button>
                       {openMenuId === m.id && (
-                        <div className="absolute right-0 mt-1 w-36 bg-white border border-slate-200 rounded shadow-lg z-20 text-left">
+                        <div className="absolute right-0 mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-lg z-30 text-left">
                           <button
                             type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              void handleDelete(m);
-                            }}
-                            className="w-full px-3 py-2 text-xs text-rose-700 hover:bg-rose-50 font-medium text-left"
+                            onClick={() => { setOpenMenuId(null); setDeleteTarget(m); }}
+                            className="w-full text-left px-3 py-2 text-xs text-rose-700 hover:bg-rose-50 font-medium rounded-lg"
                           >
                             Delete Member
                           </button>
@@ -531,6 +535,28 @@ export default function AdminMembersPage() {
           </table>
         )}
       </div>
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setDeleteTarget(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full space-y-3 text-sm text-slate-900">
+            <strong className="text-rose-700 text-base block">Delete Member Permanently</strong>
+            <p className="text-slate-700">
+              Are you sure you want to permanently delete <strong>{deleteTarget.fullName}</strong> ({deleteTarget.email || deleteTarget.phone || 'No email/phone'}) from this church?
+            </p>
+            <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2.5">
+              This action is permanent. Pending invitations for this member in this church will be revoked. Their global account and memberships in other churches will not be affected.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setDeleteTarget(null)} className="px-3 py-1.5 text-xs border rounded-lg">
+                Cancel
+              </button>
+              <button type="button" onClick={confirmDelete} className="px-3 py-1.5 text-xs bg-rose-600 text-white rounded-lg font-medium">
+                Confirm Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {viewing && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setViewing(null)}>
