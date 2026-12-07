@@ -439,11 +439,14 @@ router.post('/accept/:code', requireAuth, async (req: Request, res: Response) =>
       const existingMembership = await tx.memberChurch.findUnique({
         where: { userId_churchId: { userId, churchId: inv.churchId } },
       });
+      const existingCount = await tx.memberChurch.count({
+        where: { userId, isActive: true },
+      });
       const createdMembership = existingMembership || (await tx.memberChurch.create({
         data: {
           userId,
           churchId: inv.churchId,
-          membershipType: 'SECONDARY',
+          membershipType: existingCount === 0 ? 'PRIMARY' : 'SECONDARY',
           approvalStatus: 'PENDING',
           isActive: true,
         },
