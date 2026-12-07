@@ -372,6 +372,12 @@ router.post('/email/verify-otp', async (req: Request, res: Response) => {
     let user = member.user;
     if (!user) {
       user = await findOrCreateUser(member.phone, member.fullName);
+      if (user.member && user.member.id !== member.id) {
+        res.status(409).json({
+          error: 'This phone number is already linked to another member account. Please contact your Church Admin.',
+        });
+        return;
+      }
       await prisma.member.update({
         where: { id: member.id },
         data: { userId: user.id },
