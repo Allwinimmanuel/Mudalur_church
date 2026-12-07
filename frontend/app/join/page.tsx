@@ -142,8 +142,17 @@ function JoinPageInner() {
               <button
                 type="button"
                 onClick={() => {
-                  const deepLink = `csimudalur://join?code=${encodeURIComponent(lookup.code)}`;
-                  window.location.href = deepLink;
+                  const isAndroid = /Android/i.test(navigator.userAgent);
+                  if (isAndroid) {
+                    const fallbackUrl = encodeURIComponent(window.location.href);
+                    window.location.href = `intent://join?code=${encodeURIComponent(lookup.code)}#Intent;scheme=csimudalur;package=com.csimudalur.church;S.browser_fallback_url=${fallbackUrl};end`;
+                  } else {
+                    const iframe = document.createElement('iframe');
+                    iframe.style.display = 'none';
+                    iframe.src = `csimudalur://join?code=${encodeURIComponent(lookup.code)}`;
+                    document.body.appendChild(iframe);
+                    setTimeout(() => iframe.remove(), 2000);
+                  }
                   setTimeout(() => {
                     setError('If the Church Connect app did not open, download the Android APK below or continue in your browser.');
                   }, 1500);
