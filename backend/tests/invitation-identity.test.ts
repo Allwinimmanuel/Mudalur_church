@@ -719,3 +719,46 @@ test('13. Authenticated /accept/:code rejects when logged-in user (Alvin) differ
     (prisma.member as any).findFirst = origMemberFindFirst;
   }
 });
+
+test('14. resolveInvitationFrontendBase allows QA Preview, blocks Prod in QA, and rejects unknown/malicious origins', () => {
+  const { resolveInvitationFrontendBase } = require('../src/routes/invitations.routes');
+  const origAppEnv = process.env.APP_ENV;
+  const origFrontendUrl = process.env.FRONTEND_URL;
+
+  try {
+    process.env.APP_ENV = 'qa';
+    process.env.FRONTEND_URL = 'https://mudalur-church-git-qa-church2026s-projects.vercel.app';
+
+    // Approved QA Preview origin
+    assert.equal(
+      resolveInvitationFrontendBase('https://mudalur-church-abc123-church2026s-projects.vercel.app'),
+      'https://mudalur-church-abc123-church2026s-projects.vercel.app'
+    );
+    // Production domain blocked in QA
+    assert.equal(
+      resolveInvitationFrontendBase('https://mudalur-church.vercel.app'),
+      'https://mudalur-church-git-qa-church2026s-projects.vercel.app'
+    );
+    // Unknown origin rejected -> fallback
+    assert.equal(
+      resolveInvitationFrontendBase('https://evil-phishing-site.com'),
+      'https://mudalur-church-git-qa-church2026s-projects.vercel.app'
+    );
+    // Malicious non-http origin rejected -> fallback
+    assert.equal(
+      resolveInvitationFrontendBase('javascript:alert(1)'),
+      'https://mudalur-church-git-qa-church2026s-projects.vercel.app'
+    );
+
+    // Production environment allows Production domain
+    process.env.APP_ENV = 'production';
+    process.env.FRONTEND_URL = 'https://mudalur-church.vercel.app';
+    assert.equal(
+      resolveInvitationFrontendBase('https://mudalur-church.vercel.app'),
+      'https://mudalur-church.vercel.app'
+    );
+  } finally {
+    process.env.APP_ENV = origAppEnv;
+    process.env.FRONTEND_URL = origFrontendUrl;
+  }
+});

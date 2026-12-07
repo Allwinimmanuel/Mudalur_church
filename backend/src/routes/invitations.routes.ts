@@ -9,6 +9,40 @@ import { sendInvitationEmail, isEmailConfigured } from '../lib/emailService';
 import { generateEmailOtpCode, hashEmailOtp, sendOtpEmail, verifyEmailOtpHash } from '../utils/emailOtp';
 import { normalizePhoneNumber } from '../services/sms.service';
 
+export function resolveInvitationFrontendBase(reqOrigin?: string | null): string {
+  const configured = [
+    ...(process.env.FRONTEND_URL || '').split(','),
+    ...(process.env.CORS_ORIGIN || '').split(','),
+  ]
+    .map((u) => u.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  const fallback = configured[0] || 'http://localhost:3000';
+  const cleanOrigin = reqOrigin?.trim().replace(/\/+$/, '') || '';
+  if (!cleanOrigin || !/^https?:\/\//i.test(cleanOrigin)) {
+    return fallback;
+  }
+
+  const isQaEnv =
+    process.env.APP_ENV === 'qa' ||
+    process.env.RENDER_SERVICE_NAME?.includes('qa') ||
+    process.env.RENDER_EXTERNAL_URL?.includes('qa') ||
+    fallback.includes('qa');
+
+  const isProdOrigin = cleanOrigin === 'https://mudalur-church.vercel.app';
+  const isQaPreviewOrigin =
+    /^https:\/\/mudalur-church-[a-z0-9-]+\.vercel\.app$/i.test(cleanOrigin) ||
+    /^https:\/\/[a-z0-9-]+-church2026s-projects\.vercel\.app$/i.test(cleanOrigin);
+  const isLocalOrigin = /^http:\/\/localhost:\d+$/i.test(cleanOrigin);
+
+  if (isQaEnv && isProdOrigin) {
+    return fallback;
+  }
+  if (configured.includes(cleanOrigin) || isQaPreviewOrigin || (!isQaEnv && isProdOrigin) || isLocalOrigin) {
+    return cleanOrigin;
+  }
+  return fallback;
+}
+
 const router = Router();
 const MANAGE_ROLES = ['SUPER_ADMIN', 'CHURCH_ADMIN'] as const;
 
@@ -118,7 +152,7 @@ router.post('/bulk', requireAuth, enforceTenantScope, requireRole(...MANAGE_ROLE
       let finalInv = inv;
       if (m.email && m.email.includes('@')) {
         const church = await prisma.church.findUnique({ where: { id: churchId }, select: { name: true, churchCode: true } });
-        const frontendBase = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',')[0].trim();
+        const frontendBase = resolveInvitationFrontendBase(req.get('origin'));
         const emailRes = await sendInvitationEmail({
           to: m.email,
           memberName: m.fullName,
@@ -251,7 +285,7 @@ router.post('/manual-add-invite', requireAuth, enforceTenantScope, requireRole(.
 
     if (member.email && member.email.includes('@')) {
       const church = await prisma.church.findUnique({ where: { id: churchId }, select: { name: true, churchCode: true } });
-      const frontendBase = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',')[0].trim();
+      const frontendBase = resolveInvitationFrontendBase(req.get('origin'));
       const emailRes = await sendInvitationEmail({
         to: member.email,
         memberName: member.fullName,
