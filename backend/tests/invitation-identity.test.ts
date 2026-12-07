@@ -82,6 +82,7 @@ test('1. Invited existing Member with userId resolves member.userId and creates 
       },
       memberChurch: {
         findUnique: async () => null,
+        count: async () => 0,
         create: async (args: any) => {
           createdMembership = args.data;
           return { id: 501, ...args.data };
@@ -155,6 +156,7 @@ test('2. Invited existing Member with userId=null creates User and atomically li
       },
       memberChurch: {
         findUnique: async () => null,
+        count: async () => 0,
         create: async (args: any) => {
           createdMembership = args.data;
           return { id: 502, ...args.data };
@@ -222,6 +224,7 @@ test('3. New user with no Member and no User creates User, Member, and PRIMARY P
       },
       memberChurch: {
         findUnique: async () => null,
+        count: async () => 0,
         create: async (args: any) => {
           createdMembership = args.data;
           return { id: 503, ...args.data };
@@ -422,6 +425,7 @@ test('7. Already-claimed or concurrent invitation acceptance returns 409', async
       },
       memberChurch: {
         findUnique: async () => null,
+        count: async () => 0,
         create: async (args: any) => ({ id: 506, ...args.data }),
       },
       churchInvitation: {
