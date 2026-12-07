@@ -154,19 +154,12 @@ function JoinPageInner() {
                     setTimeout(() => iframe.remove(), 2000);
                   }
                   setTimeout(() => {
-                    setError('If the Church Connect app did not open, download the Android APK below or continue in your browser.');
+                    setError('If the Church Connect app did not open, download the Android APK below.');
                   }, 1500);
                 }}
                 className="block w-full text-center py-2.5 px-4 bg-[#0B1F3A] text-white rounded-xl text-sm font-semibold"
               >
                 Open Church Connect App
-              </button>
-              <button
-                type="button"
-                onClick={handleAcceptWeb}
-                className="block w-full text-center py-2.5 px-4 border border-[#0B1F3A] text-[#0B1F3A] rounded-xl text-sm font-semibold"
-              >
-                Continue in Browser
               </button>
               <Link
                 href={`/install?code=${encodeURIComponent(lookup.code)}`}

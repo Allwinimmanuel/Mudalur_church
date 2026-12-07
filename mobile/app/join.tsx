@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_BASE_URL, getStoredToken } from '../src/api/client';
 import { COLORS } from '../src/theme/colors';
 import { AppCard, AppButton } from '../src/components/UI';
@@ -71,6 +72,7 @@ export default function DeepLinkJoinScreen() {
   const handleAccept = async () => {
     const token = await getStoredToken();
     if (!token) {
+      await AsyncStorage.setItem('cc_pending_invite_code', cleanCode);
       router.replace({ pathname: '/auth/login', params: { invitationCode: cleanCode } });
       return;
     }

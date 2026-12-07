@@ -44,7 +44,16 @@ function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
         })
         .catch(() => router.replace('/onboarding'));
     } else if (user && (inAuthGroup || inOnboarding)) {
-      router.replace('/(tabs)');
+      void AsyncStorage.getItem('cc_pending_invite_code')
+        .then((pendingCode) => {
+          if (pendingCode) {
+            void AsyncStorage.removeItem('cc_pending_invite_code');
+            router.replace(`/join?code=${encodeURIComponent(pendingCode)}` as never);
+          } else {
+            router.replace('/(tabs)');
+          }
+        })
+        .catch(() => router.replace('/(tabs)'));
     }
   }, [user, loading, segments, router]);
 
