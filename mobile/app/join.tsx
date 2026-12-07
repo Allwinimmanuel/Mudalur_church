@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_BASE_URL, getStoredToken } from '../src/api/client';
+import { useAuth } from '../src/context/AuthContext';
+import { useChurch } from '../src/context/ChurchContext';
 import { COLORS } from '../src/theme/colors';
 import { AppCard, AppButton } from '../src/components/UI';
 
@@ -23,6 +25,8 @@ async function readInvitationResponse(response: Response): Promise<InvitationLoo
 export default function DeepLinkJoinScreen() {
   const { code } = useLocalSearchParams<{ code?: string }>();
   const router = useRouter();
+  const { refreshMe } = useAuth();
+  const { refreshMemberships } = useChurch();
   const cleanCode = String(code || '').trim().toUpperCase();
   const [loading, setLoading] = useState(true);
   const [church, setChurch] = useState<{ churchCode: string; name: string; city?: string; state?: string } | null>(null);
@@ -86,6 +90,8 @@ export default function DeepLinkJoinScreen() {
       setError(d.error || 'Failed to accept invitation.');
       return;
     }
+    await refreshMe();
+    await refreshMemberships();
     setStatusMsg('Invitation accepted! Membership is PENDING Church Admin approval.');
   };
 

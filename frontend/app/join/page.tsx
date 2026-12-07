@@ -16,6 +16,7 @@ interface LookupResult {
   valid: boolean;
   code: string;
   expiresAt: string;
+  invitedName?: string | null;
   church: {
     id: number;
     churchCode: string;
@@ -130,6 +131,9 @@ function JoinPageInner() {
             <div>
               <div className="text-xs text-slate-500">Inviting Church ({lookup.church.churchCode})</div>
               <div className="text-base font-bold text-[#0B1F3A]">{lookup.church.name}</div>
+              {lookup.invitedName && (
+                <div className="text-xs font-medium text-slate-700 mt-0.5">Invited Member: {lookup.invitedName}</div>
+              )}
               <div className="text-xs text-slate-600">
                 {[lookup.church.city, lookup.church.district, lookup.church.state].filter(Boolean).join(', ')}
               </div>
@@ -159,7 +163,7 @@ function JoinPageInner() {
                 }}
                 className="block w-full text-center py-2.5 px-4 bg-[#0B1F3A] text-white rounded-xl text-sm font-semibold"
               >
-                Open Church Connect App
+JOIN
               </button>
               <Link
                 href={`/install?code=${encodeURIComponent(lookup.code)}`}
