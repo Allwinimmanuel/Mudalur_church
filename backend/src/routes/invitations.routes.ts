@@ -197,8 +197,8 @@ router.post('/manual-add-invite', requireAuth, enforceTenantScope, requireRole(.
     const churchId = getChurchId(req);
     const createdBy = getUserId(req);
     const fullName = String(req.body?.fullName || '').trim();
-    const phone = String(req.body?.phone || '').trim();
-    const email = String(req.body?.email || '').trim();
+    const phone = normalizePhoneNumber(String(req.body?.phone || '').trim());
+    const email = String(req.body?.email || '').trim().toLowerCase();
     const rawGender = req.body?.gender ? String(req.body.gender).trim().toUpperCase() : '';
     const gender = (['MALE', 'FEMALE', 'OTHER'].includes(rawGender) ? rawGender : null) as 'MALE' | 'FEMALE' | 'OTHER' | null;
     const address = req.body?.address ? String(req.body.address).trim() : null;
@@ -585,6 +585,12 @@ router.post('/complete-join/:code', async (req: Request, res: Response) => {
           }
           const matchedUserId = phoneUser?.id ?? emailMember?.userId ?? null;
           if (matchedUserId) {
+            const linkedMember = await tx.member.findFirst({
+              where: { userId: matchedUserId },
+            });
+            if (linkedMember && linkedMember.id !== resolvedMember.id) {
+              throw new ConflictError('Submitted phone or email is already linked to another member account.');
+            }
             resolvedUser = phoneUser ?? (await tx.user.findUnique({
               where: { id: matchedUserId },
               include: { role: true },

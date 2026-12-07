@@ -25,7 +25,7 @@ async function postCompleteJoin(code: string, body: Record<string, unknown>): Pr
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const json = await res.json();
+    const json = (await res.json()) as any;
     return { status: res.status, body: json };
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -443,5 +443,234 @@ test('7. Already-claimed or concurrent invitation acceptance returns 409', async
     restoreOtp();
     (prisma.churchInvitation as any).findUnique = origInvFindUnique;
     (prisma as any).$transaction = origTx;
+  }
+});
+
+test('8. MemberChurch.create failure rolls back transaction and returns 500 instead of 201', async () => {
+  const email = 'rollback@example.com';
+  const phone = '+919876543217';
+  const restoreOtp = setupOtpMocks(email, phone);
+  const origInvFindUnique = prisma.churchInvitation.findUnique;
+  const origTx = prisma.$transaction;
+
+  (prisma.churchInvitation as any).findUnique = async () => ({
+    id: 107,
+    code: 'ROLLBACK1',
+    churchId: 1,
+    invitedEmail: email,
+    invitedName: 'Rollback User',
+    status: 'PENDING',
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+
+  (prisma as any).$transaction = async (fn: any) => {
+    const tx = {
+      otpVerification: { updateMany: async () => ({ count: 2 }) },
+      userRole: { upsert: async () => ({ id: 3, name: 'CHURCH_MEMBER' }) },
+      user: {
+        findFirst: async () => null,
+        create: async () => ({ id: 60, phone, fullName: 'Rollback User', role: { name: 'CHURCH_MEMBER' } }),
+      },
+      member: {
+        findFirst: async () => null,
+        findMany: async () => [],
+        create: async (args: any) => ({ id: 600, ...args.data }),
+      },
+      memberChurch: {
+        findUnique: async () => null,
+        create: async () => {
+          throw new Error('Simulated MemberChurch.create failure');
+        },
+      },
+    };
+    return fn(tx);
+  };
+
+  try {
+    const res = await postCompleteJoin('ROLLBACK1', {
+      email,
+      emailOtp: '123456',
+      phone,
+      phoneOtp: '654321',
+    });
+    assert.equal(res.status, 500);
+  } finally {
+    restoreOtp();
+    (prisma.churchInvitation as any).findUnique = origInvFindUnique;
+    (prisma as any).$transaction = origTx;
+  }
+});
+
+test('9. Unlinked Manual-Add Member (userId=null) with phone belonging to another Member returns 409', async () => {
+  const email = 'harshan@example.com';
+  const phone = '+919984204090';
+  const restoreOtp = setupOtpMocks(email, phone);
+  const origInvFindUnique = prisma.churchInvitation.findUnique;
+  const origTx = prisma.$transaction;
+
+  (prisma.churchInvitation as any).findUnique = async () => ({
+    id: 108,
+    code: 'BCA6E232C801',
+    churchId: 1,
+    invitedEmail: email,
+    invitedName: 'Harshan',
+    status: 'SENT',
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+
+  (prisma as any).$transaction = async (fn: any) => {
+    const tx = {
+      otpVerification: { updateMany: async () => ({ count: 2 }) },
+      user: {
+        findFirst: async () => ({ id: 17, phone, fullName: 'Raja', role: { name: 'CHURCH_MEMBER' } }),
+      },
+      member: {
+        findMany: async () => [{ id: 12, userId: null, email, phone: '+917530069541', fullName: 'Harshan' }],
+        findFirst: async (args: any) => {
+          if (args?.where?.userId === 17) {
+            return { id: 11, userId: 17, fullName: 'Raja' };
+          }
+          return null;
+        },
+      },
+    };
+    return fn(tx);
+  };
+
+  try {
+    const res = await postCompleteJoin('BCA6E232C801', {
+      email,
+      emailOtp: '123456',
+      phone,
+      phoneOtp: '654321',
+    });
+    assert.equal(res.status, 409);
+  } finally {
+    restoreOtp();
+    (prisma.churchInvitation as any).findUnique = origInvFindUnique;
+    (prisma as any).$transaction = origTx;
+  }
+});
+
+test('10. Expired or revoked invitation returns 400', async () => {
+  const email = 'expired@example.com';
+  const phone = '+919876543218';
+  const origInvFindUnique = prisma.churchInvitation.findUnique;
+
+  (prisma.churchInvitation as any).findUnique = async () => ({
+    id: 109,
+    code: 'EXPIRED1',
+    churchId: 1,
+    invitedEmail: email,
+    invitedName: 'Expired User',
+    status: 'REVOKED',
+    expiresAt: new Date(Date.now() - 60_000),
+  });
+
+  try {
+    const res = await postCompleteJoin('EXPIRED1', {
+      email,
+      emailOtp: '123456',
+      phone,
+      phoneOtp: '654321',
+    });
+    assert.equal(res.status, 400);
+  } finally {
+    (prisma.churchInvitation as any).findUnique = origInvFindUnique;
+  }
+});
+
+test('11. Already accepted invitation cannot be accepted again (returns 400)', async () => {
+  const email = 'accepted@example.com';
+  const phone = '+919876543219';
+  const origInvFindUnique = prisma.churchInvitation.findUnique;
+
+  (prisma.churchInvitation as any).findUnique = async () => ({
+    id: 110,
+    code: 'ACCEPTED1',
+    churchId: 1,
+    invitedEmail: email,
+    invitedName: 'Accepted User',
+    status: 'ACCEPTED',
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+
+  try {
+    const res = await postCompleteJoin('ACCEPTED1', {
+      email,
+      emailOtp: '123456',
+      phone,
+      phoneOtp: '654321',
+    });
+    assert.equal(res.status, 400);
+  } finally {
+    (prisma.churchInvitation as any).findUnique = origInvFindUnique;
+  }
+});
+
+test('12. Manual Add & Invite creates Member with userId=null and ChurchInvitation', async () => {
+  const origMemberFindFirst = prisma.member.findFirst;
+  const origMemberCreate = prisma.member.create;
+  const origInvCreate = prisma.churchInvitation.create;
+  const origInvUpdate = prisma.churchInvitation.update;
+  const origChurchFindUnique = prisma.church.findUnique;
+
+  let createdMemberData: any = null;
+  (prisma.member as any).findFirst = async () => null;
+  (prisma.member as any).create = async (args: any) => {
+    createdMemberData = args.data;
+    return { id: 700, userId: null, ...args.data };
+  };
+  (prisma.churchInvitation as any).create = async (args: any) => ({
+    id: 701,
+    status: 'PENDING',
+    ...args.data,
+  });
+  (prisma.churchInvitation as any).update = async (args: any) => ({
+    id: 701,
+    status: args.data.status,
+    code: 'MOCKCODE',
+  });
+  (prisma.church as any).findUnique = async () => ({ name: 'CSI Mudalur Test Church', churchCode: 'CH001' });
+
+  const app = express();
+  app.use(express.json());
+  app.use((req: any, _res, next) => {
+    req.user = { userId: 1, role: 'SUPER_ADMIN' };
+    req.churchId = 1;
+    next();
+  });
+  app.use('/api/invitations', invitationsRouter);
+
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address() as { port: number };
+  const jwt = require('jsonwebtoken');
+  const token = jwt.sign(
+    { userId: 1, phone: '+919000000000', fullName: 'Super Admin', role: 'SUPER_ADMIN' },
+    process.env.JWT_SECRET || 'dev-secret-change-in-production'
+  );
+  try {
+    const res = await fetch(`http://127.0.0.1:${address.port}/api/invitations/manual-add-invite`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        fullName: 'Manual Test',
+        phone: '9876543220',
+        email: 'MANUAL@Example.com',
+      }),
+    });
+    const json = (await res.json()) as any;
+    assert.equal(res.status, 201);
+    assert.equal(createdMemberData.email, 'manual@example.com');
+    assert.equal(json.member.userId, null);
+    assert.ok(json.invitation.code);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    (prisma.member as any).findFirst = origMemberFindFirst;
+    (prisma.member as any).create = origMemberCreate;
+    (prisma.churchInvitation as any).create = origInvCreate;
+    (prisma.churchInvitation as any).update = origInvUpdate;
+    (prisma.church as any).findUnique = origChurchFindUnique;
   }
 });
