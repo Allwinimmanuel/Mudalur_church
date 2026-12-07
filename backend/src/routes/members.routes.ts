@@ -619,11 +619,32 @@ router.get(
           })
         : [];
       const activeUserSet = new Set(activeTokens.map((t) => t.userId));
+      const memberships = userIds.length && authChurchId !== undefined
+        ? await prisma.memberChurch.findMany({
+            where: { userId: { in: userIds }, churchId: authChurchId, isActive: true },
+            select: { userId: true, approvalStatus: true },
+          })
+        : [];
+      const approvalByUser = new Map(memberships.map((mc) => [mc.userId, mc.approvalStatus]));
       res.json(
-        filtered.map((m) => ({
-          ...m,
-          appConnected: m.userId ? activeUserSet.has(m.userId) : false,
-        }))
+        filtered.map((m) => {
+          const approval = m.userId ? approvalByUser.get(m.userId) : undefined;
+          let appStatus: 'CONNECTED' | 'PENDING_APPROVAL' | 'REJECTED' | 'NOT_CONNECTED' = 'NOT_CONNECTED';
+          if (approval === 'APPROVED') {
+            appStatus = 'CONNECTED';
+          } else if (approval === 'PENDING') {
+            appStatus = 'PENDING_APPROVAL';
+          } else if (approval === 'REJECTED') {
+            appStatus = 'REJECTED';
+          } else if (m.userId && activeUserSet.has(m.userId) && authChurchId === undefined) {
+            appStatus = 'CONNECTED';
+          }
+          return {
+            ...m,
+            appStatus,
+            appConnected: appStatus === 'CONNECTED',
+          };
+        })
       );
     } catch (err) {
       console.error('get members error:', err);

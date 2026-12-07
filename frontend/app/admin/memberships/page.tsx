@@ -12,6 +12,12 @@ interface PendingMembership {
   approvalStatus: string;
   createdAt: string;
   church: { churchCode: string; name: string };
+  user?: {
+    id: number;
+    fullName?: string;
+    phone?: string;
+    member?: { id: number; fullName?: string; email?: string | null; phone?: string | null } | null;
+  } | null;
 }
 
 export default function AdminMembershipsPage() {
@@ -72,9 +78,15 @@ export default function AdminMembershipsPage() {
                   <span className="text-xs font-bold bg-[#0B1F3A] text-[#D4AF37] px-2 py-0.5 rounded mr-2">
                     {m.church.churchCode}
                   </span>
-                  <span className="font-bold text-[#0B1F3A]">User #{m.userId}</span>
+                  <span className="font-bold text-[#0B1F3A]">
+                    {m.user?.member?.fullName || m.user?.fullName || `User #${m.userId}`}
+                  </span>
                   <span className="ml-2 text-xs font-semibold text-slate-600">({m.membershipType})</span>
-                  <p className="text-xs text-slate-500 mt-1">{m.church.name}</p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {m.church.name}
+                    {(m.user?.member?.phone || m.user?.phone) ? ` • ${m.user?.member?.phone || m.user?.phone}` : ''}
+                    {m.user?.member?.email ? ` • ${m.user.member.email}` : ''}
+                  </p>
                 </div>
                 <div className="flex gap-2">
                   <button
