@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, ActivityIndicator, Linking } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -11,12 +11,15 @@ function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
   const { user, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  const handledUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const handleUrl = (url: string | null) => {
-      if (!url) return;
+    if (loading) return;
+    const handleUrl = (url?: string | null) => {
+      if (!url || handledUrlRef.current === url) return;
       const match = /[?&]code=([^&]+)/i.exec(url);
       if (url.includes('join') && match?.[1]) {
+        handledUrlRef.current = url;
         const code = decodeURIComponent(match[1]).trim().toUpperCase();
         router.replace(`/join?code=${encodeURIComponent(code)}` as never);
       }
@@ -24,7 +27,7 @@ function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
     void Linking.getInitialURL().then(handleUrl);
     const sub = Linking.addEventListener('url', (ev) => handleUrl(ev.url));
     return () => sub.remove();
-  }, [router]);
+  }, [loading, router]);
 
   useEffect(() => {
     if (loading) return;
@@ -73,6 +76,7 @@ export default function RootLayout() {
             <Stack.Screen name="onboarding" options={{ headerShown: false }} />
             <Stack.Screen name="auth/login" options={{ title: 'Member Login', headerShown: false }} />
             <Stack.Screen name="auth/register" options={{ title: 'Member Registration', headerShown: false }} />
+            <Stack.Screen name="join" options={{ title: 'Church Invitation', headerShown: false }} />
             <Stack.Screen name="screens/announcements" options={{ title: 'Announcements' }} />
             <Stack.Screen name="screens/worship" options={{ title: 'Worship Services' }} />
             <Stack.Screen name="screens/order-of-service" options={{ title: 'Order of Service' }} />

@@ -66,6 +66,7 @@ export function MembersFamiliesPanel({ onSwitchAdminTab }: { onSwitchAdminTab?: 
   const [addMemberId, setAddMemberId] = useState<string>('');
   const [addRel, setAddRel] = useState<string>('Member');
   const [msg, setMsg] = useState('');
+  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
 
   const loadAll = useCallback(async () => {
     try {
@@ -355,6 +356,39 @@ export function MembersFamiliesPanel({ onSwitchAdminTab }: { onSwitchAdminTab?: 
                         >
                           {m.status === 'ACTIVE' ? 'Deactivate' : 'Restore'}
                         </button>
+                        <div className="relative inline-block">
+                          <button
+                            type="button"
+                            aria-label={`More actions for ${m.fullName}`}
+                            onClick={() => setOpenMenuId(openMenuId === m.id ? null : m.id)}
+                            className="px-2 py-1 rounded border border-slate-300 bg-white text-slate-700 text-[11px] hover:bg-slate-50"
+                          >
+                            ⋮
+                          </button>
+                          {openMenuId === m.id && (
+                            <div className="absolute right-0 mt-1 w-36 bg-white border border-slate-200 rounded shadow-lg z-30 text-left">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  setOpenMenuId(null);
+                                  if (!window.confirm(`Permanently delete ${m.fullName} (${m.email || m.phone}) from this church?\n\nThis action is permanent and cannot be undone. Pending invitations will be revoked, while their global account and other church memberships remain untouched.`)) {
+                                    return;
+                                  }
+                                  try {
+                                    await api.delete(`/members/${m.id}?permanent=true`);
+                                    setMsg(`Deleted member: ${m.fullName}`);
+                                    loadAll();
+                                  } catch (err: any) {
+                                    setMsg(err?.response?.data?.error || 'Failed to delete member');
+                                  }
+                                }}
+                                className="w-full px-3 py-2 text-xs text-rose-700 hover:bg-rose-50 font-medium text-left"
+                              >
+                                Delete Member
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))

@@ -7,6 +7,7 @@ import { AppCard, AppButton } from '../src/components/UI';
 
 interface InvitationLookup {
   error?: string;
+  invitedName?: string | null;
   church?: { churchCode: string; name: string; city?: string; state?: string };
 }
 
@@ -24,6 +25,7 @@ export default function DeepLinkJoinScreen() {
   const cleanCode = String(code || '').trim().toUpperCase();
   const [loading, setLoading] = useState(true);
   const [church, setChurch] = useState<{ churchCode: string; name: string; city?: string; state?: string } | null>(null);
+  const [invitedName, setInvitedName] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
 
@@ -42,10 +44,18 @@ export default function DeepLinkJoinScreen() {
         );
         const data = await readInvitationResponse(response);
         if (!response.ok) {
-          if (!cancelled) router.replace('/auth/login');
+          if (!cancelled) {
+            setError(
+              data.error ||
+                'This invitation link is invalid, revoked, already used, or expired. If you already accepted it, please sign in to check your membership.'
+            );
+          }
           return;
         }
-        if (!cancelled) setChurch(data.church || null);
+        if (!cancelled) {
+          setChurch(data.church || null);
+          setInvitedName(data.invitedName || null);
+        }
       } catch (e: unknown) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load invitation.');
       } finally {
@@ -92,6 +102,7 @@ export default function DeepLinkJoinScreen() {
       <>
         <Text style={styles.title}>{church.name}</Text>
         <Text style={styles.sub}>Church ID: {church.churchCode}</Text>
+        {invitedName ? <Text style={styles.sub}>Invited Member: {invitedName}</Text> : null}
         {statusMsg ? (
           <Text style={styles.success}>{statusMsg}</Text>
         ) : (

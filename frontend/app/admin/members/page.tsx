@@ -15,6 +15,7 @@ interface Member {
   address?: string | null;
   membershipNo?: string | null;
   status: string;
+  appConnected?: boolean;
   user?: { lastLoginAt?: string | null } | null;
 }
 
@@ -34,6 +35,7 @@ export default function AdminMembersPage() {
   const [invitations, setInvitations] = useState<Array<{ id: number; code: string; invitedName?: string | null; invitedEmail?: string | null; status: string; expiresAt: string }>>([]);
   const [inviteMsg, setInviteMsg] = useState('');
   const [inviteTab, setInviteTab] = useState<'EXISTING' | 'MANUAL' | 'IMPORT'>('EXISTING');
+  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   const [manualForm, setManualForm] = useState({ fullName: '', phone: '', email: '', gender: '', address: '' });
   const [manualResult, setManualResult] = useState<{ code: string; invitedName: string } | null>(null);
   const [csvRows, setCsvRows] = useState<Array<{ rowNum: number; fullName: string; phone: string; email: string; gender: string; address: string; valid: boolean; error: string; selected: boolean }>>([]);
@@ -292,6 +294,29 @@ export default function AdminMembersPage() {
     }
   };
 
+  const handleDelete = async (m: Member) => {
+    if (!window.confirm(`Permanently delete ${m.fullName} (${m.email || m.phone}) from this church?\n\nThis action is permanent and cannot be undone. Pending invitations for this member will be revoked, while their global account and other church memberships remain untouched.`)) {
+      return;
+    }
+    setError('');
+    setMessage('');
+    try {
+      const res = await fetch(`${API_URL}/api/members/${m.id}?permanent=true`, {
+        method: 'DELETE',
+        headers: getHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || data.message || 'Failed to delete member');
+      }
+      setMessage(`Deleted member: ${m.fullName}`);
+      loadMembers();
+      loadInvitations();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6 text-slate-900">
       <header className="flex justify-between items-center">
@@ -424,7 +449,7 @@ export default function AdminMembersPage() {
       </div>
       {inviteMsg && <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded text-xs">{inviteMsg}</div>}
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 overflow-visible">
         {loading ? (
           <div className="p-6 text-sm text-slate-500">Loading members...</div>
         ) : members.length === 0 ? (
@@ -465,16 +490,40 @@ export default function AdminMembersPage() {
                   <td className="px-4 py-2.5">{m.gender || '—'}</td>
                   <td className="px-4 py-2.5"><span className="px-2 py-0.5 rounded-full text-xs bg-slate-100">{m.status}</span></td>
                   <td className="px-4 py-2.5">
-                    {m.user?.lastLoginAt ? (
-                      <span className="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800 font-medium">Connected</span>
+                    {m.appConnected ? (
+                      <span title="At least one active registered app device" className="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800 font-medium">Connected</span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-500">Not Connected</span>
+                      <span title="No active registered app device" className="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-500">Not Connected</span>
                     )}
                   </td>
-                  <td className="px-4 py-2.5 text-right space-x-2">
+                  <td className="px-4 py-2.5 text-right space-x-2 relative">
                     <button onClick={() => setViewing(m)} className="px-2 py-1 text-xs border rounded">View</button>
                     <button onClick={() => { setEditing(m); setEditForm({ fullName: m.fullName, phone: m.phone || '', email: m.email || '', gender: m.gender || 'MALE', address: m.address || '', status: m.status }); }} className="px-2 py-1 text-xs border rounded">Edit</button>
                     <button onClick={() => handleArchive(m)} className="px-2 py-1 text-xs border rounded text-rose-600">Archive</button>
+                    <div className="inline-block relative">
+                      <button
+                        type="button"
+                        aria-label={`More actions for ${m.fullName}`}
+                        onClick={() => setOpenMenuId(openMenuId === m.id ? null : m.id)}
+                        className="px-2 py-1 text-xs border rounded text-slate-700 hover:bg-slate-50"
+                      >
+                        ⋮
+                      </button>
+                      {openMenuId === m.id && (
+                        <div className="absolute right-0 mt-1 w-36 bg-white border border-slate-200 rounded shadow-lg z-20 text-left">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              void handleDelete(m);
+                            }}
+                            className="w-full px-3 py-2 text-xs text-rose-700 hover:bg-rose-50 font-medium text-left"
+                          >
+                            Delete Member
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

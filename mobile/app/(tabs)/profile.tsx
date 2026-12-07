@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,7 +10,17 @@ import { AppButton } from '../../src/components/UI';
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, logout } = useAuth();
-  const { allMemberships, activeChurch, switchChurch } = useChurch();
+  const { allMemberships, activeChurch, switchChurch, refreshMemberships } = useChurch();
+
+  useEffect(() => {
+    if (!user) return;
+    const hasPending = allMemberships.some((m) => m.approvalStatus === 'PENDING');
+    if (!hasPending) return;
+    const timer = setInterval(() => {
+      void refreshMemberships();
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [user, allMemberships, refreshMemberships]);
 
   if (!user) {
     return (
