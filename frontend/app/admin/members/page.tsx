@@ -35,6 +35,7 @@ export default function AdminMembersPage() {
   const [invitations, setInvitations] = useState<Array<{ id: number; code: string; invitedName?: string | null; invitedEmail?: string | null; status: string; expiresAt: string }>>([]);
   const [inviteMsg, setInviteMsg] = useState('');
   const [inviteTab, setInviteTab] = useState<'EXISTING' | 'MANUAL' | 'IMPORT'>('EXISTING');
+  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   const [manualForm, setManualForm] = useState({ fullName: '', phone: '', email: '', gender: '', address: '' });
   const [manualResult, setManualResult] = useState<{ code: string; invitedName: string } | null>(null);
   const [csvRows, setCsvRows] = useState<Array<{ rowNum: number; fullName: string; phone: string; email: string; gender: string; address: string; valid: boolean; error: string; selected: boolean }>>([]);
@@ -294,7 +295,7 @@ export default function AdminMembersPage() {
   };
 
   const handleDelete = async (m: Member) => {
-    if (!window.confirm(`Delete ${m.fullName} from this church? Pending invitations for this member will be revoked, while their global account and other church memberships remain untouched.`)) {
+    if (!window.confirm(`Permanently delete ${m.fullName} (${m.email || m.phone}) from this church?\n\nThis action is permanent and cannot be undone. Pending invitations for this member will be revoked, while their global account and other church memberships remain untouched.`)) {
       return;
     }
     setError('');
@@ -448,7 +449,7 @@ export default function AdminMembersPage() {
       </div>
       {inviteMsg && <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded text-xs">{inviteMsg}</div>}
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 overflow-visible">
         {loading ? (
           <div className="p-6 text-sm text-slate-500">Loading members...</div>
         ) : members.length === 0 ? (
@@ -495,11 +496,34 @@ export default function AdminMembersPage() {
                       <span title="No active registered app device" className="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-500">Not Connected</span>
                     )}
                   </td>
-                  <td className="px-4 py-2.5 text-right space-x-2">
+                  <td className="px-4 py-2.5 text-right space-x-2 relative">
                     <button onClick={() => setViewing(m)} className="px-2 py-1 text-xs border rounded">View</button>
                     <button onClick={() => { setEditing(m); setEditForm({ fullName: m.fullName, phone: m.phone || '', email: m.email || '', gender: m.gender || 'MALE', address: m.address || '', status: m.status }); }} className="px-2 py-1 text-xs border rounded">Edit</button>
                     <button onClick={() => handleArchive(m)} className="px-2 py-1 text-xs border rounded text-rose-600">Archive</button>
-                    <button onClick={() => handleDelete(m)} className="px-2 py-1 text-xs border border-rose-300 bg-rose-50 rounded text-rose-700 font-medium">Delete</button>
+                    <div className="inline-block relative">
+                      <button
+                        type="button"
+                        aria-label={`More actions for ${m.fullName}`}
+                        onClick={() => setOpenMenuId(openMenuId === m.id ? null : m.id)}
+                        className="px-2 py-1 text-xs border rounded text-slate-700 hover:bg-slate-50"
+                      >
+                        ⋮
+                      </button>
+                      {openMenuId === m.id && (
+                        <div className="absolute right-0 mt-1 w-36 bg-white border border-slate-200 rounded shadow-lg z-20 text-left">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              void handleDelete(m);
+                            }}
+                            className="w-full px-3 py-2 text-xs text-rose-700 hover:bg-rose-50 font-medium text-left"
+                          >
+                            Delete Member
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
