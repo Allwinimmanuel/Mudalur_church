@@ -49,6 +49,7 @@ export default function DeepLinkJoinScreen() {
         );
         const data = await readInvitationResponse(response);
         if (!response.ok) {
+          await AsyncStorage.removeItem('cc_pending_invite_code').catch(() => {});
           if (!cancelled) {
             setError(
               data.error ||
@@ -102,19 +103,20 @@ export default function DeepLinkJoinScreen() {
     invitationContent = (
       <>
         <Text style={styles.error}>{error}</Text>
-        <AppButton
-          title="Switch Account"
-          onPress={async () => {
-            await logout();
-            if (cleanCode) {
-              await AsyncStorage.setItem('cc_pending_invite_code', cleanCode);
-              router.replace({ pathname: '/auth/login', params: { invitationCode: cleanCode } });
-            } else {
-              router.replace('/auth/login');
-            }
-          }}
-          style={{ marginBottom: 12 }}
-        />
+        <View style={{ marginBottom: 12 }}>
+          <AppButton
+            title="Switch Account"
+            onPress={async () => {
+              await logout();
+              if (cleanCode) {
+                await AsyncStorage.setItem('cc_pending_invite_code', cleanCode);
+                router.replace({ pathname: '/auth/login', params: { invitationCode: cleanCode } });
+              } else {
+                router.replace('/auth/login');
+              }
+            }}
+          />
+        </View>
         <AppButton title="Go to Home" onPress={() => router.replace('/(tabs)')} />
       </>
     );

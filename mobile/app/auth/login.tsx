@@ -168,7 +168,7 @@ function OtpStep({
         {loading ? (
           <ActivityIndicator color={COLORS.navy} />
         ) : (
-          <Text style={styles.primaryBtnText}>{invitationCode ? 'Verify & Join Church' : 'Verify & Login'}</Text>
+          <Text style={styles.primaryBtnText}>Verify</Text>
         )}
       </TouchableOpacity>
       <TouchableOpacity style={styles.linkBtn} onPress={onChangeEmail}>

@@ -449,9 +449,11 @@ router.get(
         return;
       }
 
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const year = new Date().getUTCFullYear();
       const members = await prisma.member.findMany({
         where: {
+          ...(authChurchId !== undefined ? { churchId: authChurchId } : {}),
           status: 'ACTIVE',
           email: { not: null },
           birthdayGreetingConsent: true,
@@ -523,7 +525,9 @@ router.post(
         }
       }
 
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const whereClause: Record<string, unknown> = {
+        ...(authChurchId !== undefined ? { churchId: authChurchId } : {}),
         status: 'ACTIVE',
         email: { not: null },
         birthdayGreetingConsent: true,
