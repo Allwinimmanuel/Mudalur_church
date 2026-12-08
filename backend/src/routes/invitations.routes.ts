@@ -43,6 +43,31 @@ export function resolveInvitationFrontendBase(reqOrigin?: string | null): string
   return fallback;
 }
 
+async function ensurePendingChurchMembership(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  userId: number,
+  churchId: number
+) {
+  const existingMembership = await tx.memberChurch.findUnique({
+    where: { userId_churchId: { userId, churchId } },
+  });
+  if (existingMembership) {
+    return existingMembership;
+  }
+  const activeCount = await tx.memberChurch.count({
+    where: { userId, isActive: true },
+  });
+  return tx.memberChurch.create({
+    data: {
+      userId,
+      churchId,
+      membershipType: activeCount === 0 ? 'PRIMARY' : 'SECONDARY',
+      approvalStatus: 'PENDING',
+      isActive: true,
+    },
+  });
+}
+
 const router = Router();
 const MANAGE_ROLES = ['SUPER_ADMIN', 'CHURCH_ADMIN'] as const;
 
@@ -436,21 +461,7 @@ router.post('/accept/:code', requireAuth, async (req: Request, res: Response) =>
     }
 
     const membership = await prisma.$transaction(async (tx) => {
-      const existingMembership = await tx.memberChurch.findUnique({
-        where: { userId_churchId: { userId, churchId: inv.churchId } },
-      });
-      const existingCount = await tx.memberChurch.count({
-        where: { userId, isActive: true },
-      });
-      const createdMembership = existingMembership || (await tx.memberChurch.create({
-        data: {
-          userId,
-          churchId: inv.churchId,
-          membershipType: existingCount === 0 ? 'PRIMARY' : 'SECONDARY',
-          approvalStatus: 'PENDING',
-          isActive: true,
-        },
-      }));
+      const createdMembership = await ensurePendingChurchMembership(tx, userId, inv.churchId);
 
       const claimed = await tx.churchInvitation.updateMany({
         where: {
@@ -734,19 +745,7 @@ router.post('/complete-join/:code', async (req: Request, res: Response) => {
         });
       }
 
-      const existingMembership = await tx.memberChurch.findUnique({
-        where: { userId_churchId: { userId: resolvedUser.id, churchId: inv.churchId } },
-      });
-
-      const createdMembership = existingMembership || (await tx.memberChurch.create({
-        data: {
-          userId: resolvedUser.id,
-          churchId: inv.churchId,
-          membershipType: createdNewMember ? 'PRIMARY' : 'SECONDARY',
-          approvalStatus: 'PENDING',
-          isActive: true,
-        },
-      }));
+      const createdMembership = await ensurePendingChurchMembership(tx, resolvedUser.id, inv.churchId);
 
       const claimed = await tx.churchInvitation.updateMany({
         where: {

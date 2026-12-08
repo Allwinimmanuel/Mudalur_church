@@ -144,6 +144,8 @@ test('E2E: 10-member Manual Add & Invite -> complete-join -> Admin pending -> Ap
       memberChurch: {
         findUnique: async ({ where }: any) =>
           memberChurches.find((mc) => mc.userId === where.userId_churchId.userId && mc.churchId === where.userId_churchId.churchId) ?? null,
+        count: async ({ where }: any) =>
+          memberChurches.filter((mc) => mc.userId === where.userId && mc.isActive === true).length,
         create: async ({ data }: any) => {
           const mc = { id: nextMcId++, ...data, church: { id: data.churchId, churchCode: `CH00${data.churchId}`, name: 'CSI Mudalur' } };
           memberChurches.push(mc);

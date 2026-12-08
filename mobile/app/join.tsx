@@ -25,7 +25,7 @@ async function readInvitationResponse(response: Response): Promise<InvitationLoo
 export default function DeepLinkJoinScreen() {
   const { code } = useLocalSearchParams<{ code?: string }>();
   const router = useRouter();
-  const { refreshMe } = useAuth();
+  const { refreshMe, logout } = useAuth();
   const { refreshMemberships } = useChurch();
   const cleanCode = String(code || '').trim().toUpperCase();
   const [loading, setLoading] = useState(true);
@@ -102,6 +102,18 @@ export default function DeepLinkJoinScreen() {
     invitationContent = (
       <>
         <Text style={styles.error}>{error}</Text>
+        <AppButton
+          title="Switch Account"
+          onPress={async () => {
+            await logout();
+            if (cleanCode) {
+              await AsyncStorage.setItem('cc_pending_invite_code', cleanCode);
+              router.replace({ pathname: '/auth/login', params: { invitationCode: cleanCode } });
+            } else {
+              router.replace('/auth/login');
+            }
+          }}
+        />
         <AppButton title="Go to Home" onPress={() => router.replace('/(tabs)')} />
       </>
     );
