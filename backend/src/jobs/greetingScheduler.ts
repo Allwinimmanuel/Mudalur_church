@@ -12,6 +12,8 @@ function getIstDateParts(now = new Date()) {
 
 async function claimAndSendGreeting(
   memberId: number,
+  userId: number | null,
+  churchId: number | null,
   email: string,
   fullName: string,
   occasionType: string,
@@ -32,6 +34,25 @@ async function claimAndSendGreeting(
   } catch {
     // Already claimed or sent for this year/occasion
     return;
+  }
+
+  if (userId && churchId) {
+    try {
+      await prisma.notification.create({
+        data: {
+          churchId,
+          userId,
+          title: subject,
+          message,
+          category: occasionType,
+          dedupKey: `${occasionType}:${occasionYear}:${memberId}`,
+          channel: 'IN_APP',
+          status: 'SENT',
+        },
+      });
+    } catch {
+      // Ignore duplicate dedupKey
+    }
   }
 
   try {
@@ -74,6 +95,8 @@ export async function runDailyGreetingsCheck() {
     },
     select: {
       id: true,
+      userId: true,
+      churchId: true,
       fullName: true,
       email: true,
       dateOfBirth: true,
@@ -91,6 +114,8 @@ export async function runDailyGreetingsCheck() {
       if (dob.getUTCMonth() + 1 === month && dob.getUTCDate() === day) {
         await claimAndSendGreeting(
           m.id,
+          m.userId,
+          m.churchId,
           m.email,
           m.fullName,
           'BIRTHDAY',
@@ -106,6 +131,8 @@ export async function runDailyGreetingsCheck() {
       if (ann.getUTCMonth() + 1 === month && ann.getUTCDate() === day) {
         await claimAndSendGreeting(
           m.id,
+          m.userId,
+          m.churchId,
           m.email,
           m.fullName,
           'ANNIVERSARY',
@@ -139,7 +166,7 @@ export async function runDailyGreetingsCheck() {
     if (fest.month === month && fest.day === day) {
       for (const m of members) {
         if (!m.email || !m.birthdayGreetingConsent) continue;
-        await claimAndSendGreeting(m.id, m.email, m.fullName, fest.type, year, fest.subject, fest.message);
+        await claimAndSendGreeting(m.id, m.userId, m.churchId, m.email, m.fullName, fest.type, year, fest.subject, fest.message);
       }
     }
   }
