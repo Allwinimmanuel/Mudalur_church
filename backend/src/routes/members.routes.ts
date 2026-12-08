@@ -1196,4 +1196,61 @@ router.delete(
   }
 );
 
+import { sendCelebrationEmail } from '../utils/emailOtp';
+
+router.post(
+  '/send-greeting',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'),
+  async (req: Request, res: Response) => {
+    try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const title = String(req.body?.title || '').trim();
+      const message = String(req.body?.message || '').trim();
+      if (!title || !message) {
+        res.status(400).json({ error: 'Greeting title and message are required.' });
+        return;
+      }
+
+      const members = await prisma.member.findMany({
+        where: {
+          ...(authChurchId !== undefined ? { churchId: authChurchId } : {}),
+          status: 'ACTIVE',
+        },
+        select: { id: true, userId: true, email: true, fullName: true },
+      });
+
+      const emails = Array.from(new Set(members.map((m) => m.email?.trim().toLowerCase()).filter(Boolean) as string[]));
+      let sentCount = 0;
+      for (const email of emails) {
+        try {
+          await sendCelebrationEmail(email, title, message);
+          sentCount++;
+        } catch {
+          // Continue sending to remaining members
+        }
+      }
+
+      const userIds = Array.from(new Set(members.map((m) => m.userId).filter((id): id is number => Boolean(id))));
+      if (authChurchId !== undefined && userIds.length > 0) {
+        await prisma.notification.createMany({
+          data: userIds.map((userId) => ({
+            churchId: authChurchId,
+            userId,
+            category: 'GENERAL',
+            title,
+            message,
+          })),
+        });
+      }
+
+      res.json({ sentCount, notifiedUsers: userIds.length });
+    } catch (err) {
+      console.error('send-greeting error:', err);
+      res.status(500).json({ error: 'Failed to send festival greeting.' });
+    }
+  }
+);
+
 export default router;
