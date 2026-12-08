@@ -261,10 +261,23 @@ app.use(
 );
 
 import { startGreetingScheduler } from './jobs/greetingScheduler';
+import bcrypt from 'bcryptjs';
 
 app.listen(PORT, () => {
   console.log(`CSI Mudalur Church API running on port ${PORT}`);
   if (process.env.NODE_ENV !== 'test') {
     startGreetingScheduler();
+    const envSuperAdminPw = process.env.SUPER_ADMIN_PASSWORD?.trim();
+    if (envSuperAdminPw) {
+      bcrypt
+        .hash(envSuperAdminPw, 10)
+        .then((passwordHash) =>
+          prisma.user.updateMany({
+            where: { role: { name: 'SUPER_ADMIN' } },
+            data: { passwordHash },
+          })
+        )
+        .catch((err) => console.error('Failed to sync SUPER_ADMIN_PASSWORD:', err));
+    }
   }
 });
