@@ -164,28 +164,6 @@ function OtpStep({
         value={otp}
         onChangeText={setOtp}
       />
-      {invitationCode ? (
-        <>
-          <Text style={styles.label}>Full Name</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Your Full Name"
-            placeholderTextColor={COLORS.textMuted}
-            value={fullName}
-            onChangeText={setFullName}
-          />
-          <Text style={styles.label}>Mobile Number</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="+91 9876543210"
-            placeholderTextColor={COLORS.textMuted}
-            keyboardType="phone-pad"
-            value={phone}
-            onChangeText={onPhoneChange}
-          />
-          {/* Email OTP alone is required; SMS OTP UI removed per user request */}
-        </>
-      ) : null}
       <TouchableOpacity style={styles.primaryBtn} onPress={onVerifyOtp} disabled={loading}>
         {loading ? (
           <ActivityIndicator color={COLORS.navy} />
