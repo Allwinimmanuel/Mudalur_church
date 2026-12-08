@@ -175,7 +175,7 @@ router.post('/campaigns/:id/send', requireAuth, enforceTenantScope, requireRole(
     const userIds = Array.from(new Set(approvedMemberships.map((m) => m.userId)));
     const members = userIds.length
       ? await prisma.member.findMany({
-          where: { userId: { in: userIds }, status: 'ACTIVE' },
+          where: { churchId, userId: { in: userIds }, status: 'ACTIVE' },
           select: { id: true, userId: true, email: true, fullName: true },
         })
       : [];
