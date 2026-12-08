@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma';
 import { sendCelebrationEmail } from '../utils/emailOtp';
+import { sendPushToUser } from '../lib/pushService';
 
 function getIstDateParts(now = new Date()) {
   const istStr = now.toLocaleString('en-CA', { timeZone: 'Asia/Kolkata', hour12: false });
@@ -53,6 +54,12 @@ async function claimAndSendGreeting(
     } catch {
       // Ignore duplicate dedupKey
     }
+    await sendPushToUser(userId, subject, message, {
+      occasionType,
+      occasionYear,
+      churchId,
+      memberId,
+    }).catch(() => {});
   }
 
   try {
