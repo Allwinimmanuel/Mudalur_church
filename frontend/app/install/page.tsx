@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 
-const rawApkUrl = (process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL || '').trim();
-const apkUrl = rawApkUrl.startsWith('https://') ? rawApkUrl : '';
+const DEFAULT_APK_URL = 'https://expo.dev/accounts/alwin007s-team/projects/csi-mudalur-church/builds/44fa0a16-a307-4279-8323-c976f84edd3e';
+const rawApkUrl = (process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL || DEFAULT_APK_URL).trim();
+const apkUrl = rawApkUrl.startsWith('https://') ? rawApkUrl : DEFAULT_APK_URL;
 
 export default function InstallPage() {
   const [invitationCode, setInvitationCode] = useState('');
