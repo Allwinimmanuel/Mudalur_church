@@ -324,6 +324,8 @@ router.post('/manual-add-invite', requireAuth, enforceTenantScope, requireRole(.
       },
     });
 
+    let emailSent = false;
+    let emailError: string | undefined;
     if (member.email && member.email.includes('@')) {
       const church = await prisma.church.findUnique({ where: { id: churchId }, select: { name: true, churchCode: true } });
       const frontendBase = resolveInvitationFrontendBase(req.get('origin'));
@@ -334,7 +336,12 @@ router.post('/manual-add-invite', requireAuth, enforceTenantScope, requireRole(.
         churchCode: church?.churchCode || `CH${String(churchId).padStart(3, '0')}`,
         inviteUrl: `${frontendBase}/join?code=${code}`,
         expiresAt,
-      }).catch(() => ({ sent: false }));
+      }).catch((err: unknown) => {
+        console.error('[InviteEmail] manual-add-invite error:', err);
+        return { sent: false, reason: err instanceof Error ? err.message : 'Email send threw error' };
+      });
+      emailSent = emailRes.sent;
+      emailError = emailRes.reason;
       if (emailRes.sent) {
         invitation = await prisma.churchInvitation.update({ where: { id: invitation.id }, data: { status: 'SENT' } });
       }
@@ -343,6 +350,8 @@ router.post('/manual-add-invite', requireAuth, enforceTenantScope, requireRole(.
     res.status(201).json({
       member,
       reused,
+      emailSent,
+      emailError,
       invitation: { ...invitation, invitePath: `/join?code=${code}` },
     });
   } catch (err) {
