@@ -476,7 +476,7 @@ router.post(
           const adminPhone = req.body.adminPhone
             ? String(req.body.adminPhone).trim()
             : `+910000${String(nextNum).padStart(6, '0')}`;
-          const tempPassword = crypto.randomBytes(8).toString('base64url') + '!1A';
+          const tempPassword = crypto.randomBytes(4).toString('hex').toUpperCase() + 'a1';
           const passwordHash = await bcrypt.hash(tempPassword, 10);
 
           const duplicateChurch = await prisma.church.findFirst({
@@ -806,7 +806,7 @@ router.post(
 
       const bcrypt = await import('bcryptjs');
       const crypto = await import('crypto');
-      const tempPassword = crypto.randomBytes(6).toString('base64url') + 'A1!';
+      const tempPassword = crypto.randomBytes(4).toString('hex').toUpperCase() + 'a1';
       const passwordHash = await bcrypt.default.hash(tempPassword, 10);
 
       await prisma.user.update({
