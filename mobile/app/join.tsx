@@ -49,6 +49,7 @@ export default function DeepLinkJoinScreen() {
         );
         const data = await readInvitationResponse(response);
         if (!response.ok) {
+          await AsyncStorage.removeItem('cc_pending_invite_code').catch(() => {});
           if (!cancelled) {
             setError(
               data.error ||
