@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { TN_DENOMINATIONS, LOCATION_TREE } from '@/lib/churchMasterData';
+import { TN_DENOMINATIONS, getCountries, getStates, getDistricts, getVillages } from '@/lib/churchMasterData';
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://mudalur-church.onrender.com').replace(/\/api\/?$/, '');
 
@@ -347,7 +347,7 @@ export default function SuperAdminPage() {
               }}
               className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white"
             >
-              {Object.keys(LOCATION_TREE).map((c) => (
+              {getCountries().map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
@@ -358,7 +358,7 @@ export default function SuperAdminPage() {
               className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white"
             >
               <option value="">Select State *</option>
-              {Object.keys(LOCATION_TREE[country] || {}).map((st) => (
+              {getStates(country).map((st) => (
                 <option key={st} value={st}>{st}</option>
               ))}
             </select>
@@ -370,7 +370,7 @@ export default function SuperAdminPage() {
               className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white disabled:bg-slate-100"
             >
               <option value="">Select District *</option>
-              {Object.keys((LOCATION_TREE[country] || {})[form.state] || {}).map((dist) => (
+              {getDistricts(country, form.state).map((dist) => (
                 <option key={dist} value={dist}>{dist}</option>
               ))}
             </select>
@@ -382,7 +382,7 @@ export default function SuperAdminPage() {
               className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white disabled:bg-slate-100"
             >
               <option value="">Select Village / Town *</option>
-              {(((LOCATION_TREE[country] || {})[form.state] || {})[form.district] || []).map((v) => (
+              {getVillages(country, form.state, form.district).map((v) => (
                 <option key={v} value={v}>{v}</option>
               ))}
             </select>

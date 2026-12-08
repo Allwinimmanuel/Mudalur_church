@@ -1,3 +1,5 @@
+import { Country, State, City } from 'country-state-city';
+
 export const TN_DENOMINATIONS: readonly string[] = [
   'CSI (Church of South India)',
   'Roman Catholic',
@@ -63,3 +65,36 @@ export const LOCATION_TREE: Record<string, Record<string, Record<string, string[
     },
   },
 };
+
+export function getCountries(): string[] {
+  const all = Country.getAllCountries().map((c) => c.name);
+  return ['India', ...all.filter((name) => name !== 'India')];
+}
+
+export function getStates(countryName: string): string[] {
+  const country = Country.getAllCountries().find((c) => c.name === countryName);
+  if (!country) return [];
+  const states = State.getStatesOfCountry(country.isoCode).map((s) => s.name);
+  return states.length > 0 ? states : [countryName];
+}
+
+export function getDistricts(countryName: string, stateName: string): string[] {
+  const customState = LOCATION_TREE[countryName]?.[stateName];
+  if (customState) {
+    return Object.keys(customState);
+  }
+  const country = Country.getAllCountries().find((c) => c.name === countryName);
+  if (!country) return [];
+  const state = State.getStatesOfCountry(country.isoCode).find((s) => s.name === stateName);
+  if (!state) return [stateName];
+  const cities = City.getCitiesOfState(country.isoCode, state.isoCode).map((ct) => ct.name);
+  return cities.length > 0 ? cities : [stateName];
+}
+
+export function getVillages(countryName: string, stateName: string, districtName: string): string[] {
+  const customVillages = LOCATION_TREE[countryName]?.[stateName]?.[districtName];
+  if (customVillages) {
+    return customVillages;
+  }
+  return districtName ? [districtName] : [];
+}
