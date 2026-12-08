@@ -1037,3 +1037,38 @@ model DocumentReview {
   @@index([churchId, documentId])
   @@map("document_reviews")
 }
+
+model GreetingCampaign {
+  id         Int                 @id @default(autoincrement())
+  churchId   Int                 @map("church_id")
+  eventName  String              @map("event_name") @db.VarChar(150)
+  message    String              @db.Text
+  posterUrl  String?             @map("poster_url") @db.Text
+  status     String              @default("DRAFT") @db.VarChar(30)
+  createdBy  Int                 @map("created_by")
+  sentAt     DateTime?           @map("sent_at")
+  createdAt  DateTime            @default(now()) @map("created_at")
+  updatedAt  DateTime            @updatedAt @map("updated_at")
+  recipients GreetingRecipient[]
+
+  @@index([churchId, createdAt])
+  @@map("greeting_campaigns")
+}
+
+model GreetingRecipient {
+  id           Int              @id @default(autoincrement())
+  campaignId   Int              @map("campaign_id")
+  campaign     GreetingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  memberId     Int              @map("member_id")
+  userId       Int?             @map("user_id")
+  email        String?          @db.VarChar(200)
+  status       String           @default("PENDING") @db.VarChar(20)
+  errorMessage String?          @map("error_message") @db.Text
+  sentAt       DateTime?        @map("sent_at")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  @@unique([campaignId, memberId])
+  @@index([campaignId, status])
+  @@map("greeting_recipients")
+}
