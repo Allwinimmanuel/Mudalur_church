@@ -271,12 +271,29 @@ app.listen(PORT, () => {
     if (envSuperAdminPw) {
       bcrypt
         .hash(envSuperAdminPw, 10)
-        .then((passwordHash) =>
-          prisma.user.updateMany({
+        .then(async (passwordHash) => {
+          const updated = await prisma.user.updateMany({
             where: { role: { name: 'SUPER_ADMIN' } },
-            data: { passwordHash },
-          })
-        )
+            data: { passwordHash, isActive: true, isVerified: true },
+          });
+          if (updated.count === 0) {
+            const superRole = await prisma.userRole.upsert({
+              where: { name: 'SUPER_ADMIN' },
+              update: {},
+              create: { name: 'SUPER_ADMIN' },
+            });
+            await prisma.user.create({
+              data: {
+                phone: 'superadmin',
+                fullName: 'superadmin',
+                passwordHash,
+                roleId: superRole.id,
+                isActive: true,
+                isVerified: true,
+              },
+            });
+          }
+        })
         .catch((err) => console.error('Failed to sync SUPER_ADMIN_PASSWORD:', err));
     }
   }
