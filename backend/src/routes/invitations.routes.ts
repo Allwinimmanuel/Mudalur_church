@@ -590,8 +590,8 @@ router.post('/complete-join/:code', async (req: Request, res: Response) => {
     const cleanEmailOtp = emailOtp?.trim() || '';
     const cleanPhoneOtp = phoneOtp?.trim() || '';
 
-    if (!normalizedEmail || !/^\d{6}$/.test(cleanEmailOtp) || !normalizedPhone || !/^\d{6}$/.test(cleanPhoneOtp)) {
-      res.status(400).json({ error: 'Valid email, 6-digit email OTP, mobile number, and 6-digit SMS OTP are required.' });
+    if (!normalizedEmail || !/^\d{6}$/.test(cleanEmailOtp)) {
+      res.status(400).json({ error: 'Valid email and 6-digit email OTP are required.' });
       return;
     }
 
@@ -625,23 +625,27 @@ router.post('/complete-join/:code', async (req: Request, res: Response) => {
       return;
     }
 
-    // Verify Phone OTP
-    const phoneRecord = await prisma.otpVerification.findFirst({
-      where: { phone: normalizedPhone, verified: false, expiresAt: { gt: new Date() } },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (!phoneRecord) {
-      res.status(400).json({ error: 'SMS OTP expired or not found. Please request a new OTP.' });
-      return;
-    }
-    if (phoneRecord.attempts >= 5) {
-      res.status(429).json({ error: 'Maximum SMS OTP attempts exceeded.' });
-      return;
-    }
-    if (!verifyEmailOtpHash(normalizedPhone, cleanPhoneOtp, phoneRecord.otpHash)) {
-      await prisma.otpVerification.update({ where: { id: phoneRecord.id }, data: { attempts: { increment: 1 } } });
-      res.status(400).json({ error: 'Invalid SMS OTP code.' });
-      return;
+    // Verify Phone OTP only if provided
+    let phoneRecord: { id: number } | null = null;
+    if (normalizedPhone && /^\d{6}$/.test(cleanPhoneOtp)) {
+      const foundPhoneRecord = await prisma.otpVerification.findFirst({
+        where: { phone: normalizedPhone, verified: false, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!foundPhoneRecord) {
+        res.status(400).json({ error: 'SMS OTP expired or not found. Please request a new OTP.' });
+        return;
+      }
+      if (foundPhoneRecord.attempts >= 5) {
+        res.status(429).json({ error: 'Maximum SMS OTP attempts exceeded.' });
+        return;
+      }
+      if (!verifyEmailOtpHash(normalizedPhone, cleanPhoneOtp, foundPhoneRecord.otpHash)) {
+        await prisma.otpVerification.update({ where: { id: foundPhoneRecord.id }, data: { attempts: { increment: 1 } } });
+        res.status(400).json({ error: 'Invalid SMS OTP code.' });
+        return;
+      }
+      phoneRecord = foundPhoneRecord;
     }
 
     class ConflictError extends Error {
@@ -654,7 +658,7 @@ router.post('/complete-join/:code', async (req: Request, res: Response) => {
     const { existingUser, membership, isNewMember } = await prisma.$transaction(async (tx) => {
       // Mark both OTPs as verified (prevent reuse)
       await tx.otpVerification.updateMany({
-        where: { id: { in: [emailRecord.id, phoneRecord.id] } },
+        where: { id: { in: phoneRecord ? [emailRecord.id, phoneRecord.id] : [emailRecord.id] } },
         data: { verified: true },
       });
 

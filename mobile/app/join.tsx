@@ -113,6 +113,7 @@ export default function DeepLinkJoinScreen() {
               router.replace('/auth/login');
             }
           }}
+          style={{ marginBottom: 12 }}
         />
         <AppButton title="Go to Home" onPress={() => router.replace('/(tabs)')} />
       </>
