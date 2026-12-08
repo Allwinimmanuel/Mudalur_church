@@ -57,9 +57,7 @@ async function verifyLoginOtp(values: {
 }): Promise<string> {
   const emailOtp = values.emailOtp.trim();
   if (emailOtp.length < 6) throw new Error('Please enter the 6-digit OTP.');
-  if (values.invitationCode && (!values.phone.trim() || values.phoneOtp.trim().length < 6)) {
-    throw new Error('Enter your mobile number and the 6-digit SMS OTP.');
-  }
+  // SMS OTP is disabled; email OTP alone is sufficient for verification.
 
   const normalizedEmail = values.email.trim().toLowerCase();
   const result = values.invitationCode
@@ -185,31 +183,7 @@ function OtpStep({
             value={phone}
             onChangeText={onPhoneChange}
           />
-          <TouchableOpacity
-            style={[styles.primaryBtn, styles.secondaryBtn]}
-            onPress={onSendPhoneOtp}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color={COLORS.navy} />
-            ) : (
-              <Text style={styles.primaryBtnText}>Send SMS Verification Code</Text>
-            )}
-          </TouchableOpacity>
-          {phoneOtpSent ? (
-            <>
-              <Text style={[styles.label, styles.phoneOtpLabel]}>SMS Verification OTP</Text>
-              <TextInput
-                style={[styles.input, styles.otpInput]}
-                placeholder="123456"
-                placeholderTextColor={COLORS.textMuted}
-                keyboardType="number-pad"
-                maxLength={6}
-                value={phoneOtp}
-                onChangeText={setPhoneOtp}
-              />
-            </>
-          ) : null}
+          {/* Email OTP alone is required; SMS OTP UI removed per user request */}
         </>
       ) : null}
       <TouchableOpacity style={styles.primaryBtn} onPress={onVerifyOtp} disabled={loading}>
