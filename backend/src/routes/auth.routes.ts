@@ -71,12 +71,19 @@ router.post('/admin/login', async (req: Request, res: Response) => {
       return;
     }
 
-    const adminUser = await prisma.user.findFirst({
+    let adminUser = await prisma.user.findFirst({
       where: {
         OR: [{ phone: cleanUser }, { fullName: cleanUser }],
       },
       include: { role: true, member: true },
     });
+
+    if (!adminUser && cleanUser.toLowerCase() === 'superadmin') {
+      adminUser = await prisma.user.findFirst({
+        where: { role: { name: 'SUPER_ADMIN' } },
+        include: { role: true, member: true },
+      });
+    }
 
     if (!adminUser || !adminUser.passwordHash) {
       res.status(401).json({ error: 'Invalid admin credentials.' });
