@@ -41,8 +41,9 @@ export async function sendInvitationEmail(params: {
     day: 'numeric',
   });
 
-  const rawApkUrl = (process.env.EXPO_APK_DOWNLOAD_URL || '').trim();
-  const apkUrl = rawApkUrl.startsWith('https://') ? rawApkUrl : '';
+  const DEFAULT_APK_URL = 'https://expo.dev/accounts/alwin007s-team/projects/csi-mudalur-church/builds/44fa0a16-a307-4279-8323-c976f84edd3e';
+  const rawApkUrl = (process.env.EXPO_APK_DOWNLOAD_URL || DEFAULT_APK_URL).trim();
+  const apkUrl = rawApkUrl.startsWith('https://') ? rawApkUrl : DEFAULT_APK_URL;
   const appInviteUrl = createInvitationAppUrl(params.inviteUrl);
   const safeMemberName = escapeHtml(params.memberName);
   const safeChurchName = escapeHtml(params.churchName);
