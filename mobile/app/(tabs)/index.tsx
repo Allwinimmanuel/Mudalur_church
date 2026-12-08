@@ -64,7 +64,7 @@ export default function HomeScreen() {
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [activeChurch?.id]);
 
   useEffect(() => {
     loadHomeData();
