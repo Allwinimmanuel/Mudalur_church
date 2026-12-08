@@ -55,7 +55,11 @@ export default function AdminMembersPage() {
     if (res.ok) {
       setManualResult({ code: d.invitation.code, invitedName: d.member.fullName });
       setManualForm({ fullName: '', phone: '', email: '', gender: '', address: '' });
-      setInviteMsg(d.reused ? 'Existing member reused and invitation created.' : 'Member created and invitation generated.');
+      setInviteMsg(
+        d.emailSent
+          ? (d.reused ? 'Existing member reused and invitation email sent.' : 'Member created and invitation email sent.')
+          : `Invitation created, but email failed: ${d.emailError || 'Unknown email error'}`
+      );
       loadInvitations();
     } else {
       setInviteMsg(d.error || 'Failed to add and invite member.');
