@@ -86,6 +86,7 @@ router.post('/admin/login', async (req: Request, res: Response) => {
     }
 
     if (!adminUser || !adminUser.passwordHash) {
+      console.warn('[admin/login] 401 user not found or no hash:', { cleanUser, found: Boolean(adminUser) });
       res.status(401).json({ error: 'Invalid admin credentials.' });
       return;
     }
@@ -102,6 +103,7 @@ router.post('/admin/login', async (req: Request, res: Response) => {
 
     const validPassword = await bcrypt.compare(password, adminUser.passwordHash);
     if (!validPassword) {
+      console.warn('[admin/login] 401 password mismatch:', { cleanUser, userId: adminUser.id });
       res.status(401).json({ error: 'Invalid admin credentials.' });
       return;
     }
