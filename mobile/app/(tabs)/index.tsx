@@ -70,7 +70,32 @@ export default function HomeScreen() {
     loadHomeData();
   }, [loadHomeData]);
 
-  const todayStr = new Date().toLocaleDateString('en-IN', {
+  const today = new Date();
+  const todayMonth = today.getMonth() + 1;
+  const todayDay = today.getDate();
+
+  const matchesMonthDay = (iso?: string) => {
+    if (!iso) return false;
+    const d = new Date(iso);
+    return !Number.isNaN(d.getTime()) && d.getMonth() + 1 === todayMonth && d.getDate() === todayDay;
+  };
+
+  const isBirthday = matchesMonthDay(user?.member?.dateOfBirth);
+  const isAnniversary = matchesMonthDay(user?.member?.weddingAnniversary || user?.member?.weddingDate);
+  const isChristmas = todayMonth === 12 && todayDay === 25;
+  const isNewYear = todayMonth === 1 && todayDay === 1;
+
+  const greetingTitle = isBirthday
+    ? `Happy Birthday, ${user?.member?.fullName || user?.fullName || 'Member'}!`
+    : isAnniversary
+      ? `Happy Wedding Anniversary, ${user?.member?.fullName || user?.fullName || 'Member'}!`
+      : isChristmas
+        ? 'Merry Christmas!'
+        : isNewYear
+          ? 'Happy New Year!'
+          : null;
+
+  const todayStr = today.toLocaleDateString('en-IN', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -144,6 +169,14 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.section}>
+        {greetingTitle && (
+          <AppCard style={{ backgroundColor: '#FFFBEB', borderColor: '#FCD34D', borderWidth: 1, marginBottom: 14 }}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: COLORS.navy }}>{greetingTitle}</Text>
+            <Text style={{ fontSize: 13, color: '#92400E', marginTop: 4 }}>
+              Warm wishes from {activeChurch?.name || 'Church Connect'}
+            </Text>
+          </AppCard>
+        )}
         <Text style={styles.sectionTitle}>Quick Access</Text>
         <View style={styles.grid}>
           {QUICK_LINKS.map((item) => (
