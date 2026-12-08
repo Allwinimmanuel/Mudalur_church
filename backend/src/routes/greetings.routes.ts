@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
-import { requireAuth, requireRole } from '../middleware/auth.middleware';
-import { enforceTenantScope } from '../middleware/tenant.middleware';
+import { requireAuth, requireRole } from '../middleware/auth';
+import { enforceTenantScope } from '../middleware/churchAuth';
 import { sendCelebrationEmail } from '../utils/emailOtp';
 
 const router = Router();
