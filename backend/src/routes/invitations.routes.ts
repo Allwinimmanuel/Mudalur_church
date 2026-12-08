@@ -108,7 +108,23 @@ router.post('/', requireAuth, enforceTenantScope, requireRole(...MANAGE_ROLES), 
     const invitation = await prisma.churchInvitation.create({
       data: { churchId, code, invitedEmail, invitedName, expiresAt, createdBy },
     });
-    res.status(201).json({ ...invitation, invitePath: `/join?code=${code}` });
+    let finalInv = invitation;
+    if (invitedEmail && invitedEmail.includes('@')) {
+      const church = await prisma.church.findUnique({ where: { id: churchId }, select: { name: true, churchCode: true } });
+      const frontendBase = resolveInvitationFrontendBase(req.get('origin'));
+      const emailRes = await sendInvitationEmail({
+        to: invitedEmail,
+        memberName: invitedName || invitedEmail,
+        churchName: church?.name || 'Church Connect',
+        churchCode: church?.churchCode || `CH${String(churchId).padStart(3, '0')}`,
+        inviteUrl: `${frontendBase}/join?code=${code}`,
+        expiresAt,
+      }).catch(() => ({ sent: false }));
+      if (emailRes.sent) {
+        finalInv = await prisma.churchInvitation.update({ where: { id: invitation.id }, data: { status: 'SENT' } });
+      }
+    }
+    res.status(201).json({ ...finalInv, invitePath: `/join?code=${code}` });
   } catch (err) {
     console.error('create invitation error:', err);
     res.status(500).json({ error: 'Failed to create invitation' });
