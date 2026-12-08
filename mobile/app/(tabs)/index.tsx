@@ -49,9 +49,12 @@ export default function HomeScreen() {
 
   const loadHomeData = useCallback(async () => {
     try {
+      const churchQuery = activeChurch?.id ? `?churchId=${activeChurch.id}` : '';
+      const eventsPath = activeChurch?.id ? `/api/tenant/events${churchQuery}` : '/api/events';
+      const announcementsPath = activeChurch?.id ? `/api/tenant/announcements${churchQuery}` : '/api/announcements';
       const [evRes, annRes] = await Promise.allSettled([
-        apiFetch<{ events?: EventItem[] } | EventItem[]>('/api/events'),
-        apiFetch<{ announcements?: AnnouncementItem[] } | AnnouncementItem[]>('/api/announcements'),
+        apiFetch<{ events?: EventItem[] } | EventItem[]>(eventsPath),
+        apiFetch<{ announcements?: AnnouncementItem[] } | AnnouncementItem[]>(announcementsPath),
       ]);
       if (evRes.status === 'fulfilled') {
         const list = Array.isArray(evRes.value) ? evRes.value : evRes.value.events || [];
@@ -70,52 +73,53 @@ export default function HomeScreen() {
     loadHomeData();
   }, [loadHomeData]);
 
-  const today = new Date();
-  const todayMonth = today.getMonth() + 1;
-  const todayDay = today.getDate();
+    const today = new Date();
+    const todayMonth = today.getMonth() + 1;
+    const todayDay = today.getDate();
 
-  const matchesMonthDay = (iso?: string) => {
-    if (!iso) return false;
-    const d = new Date(iso);
-    return !Number.isNaN(d.getTime()) && d.getMonth() + 1 === todayMonth && d.getDate() === todayDay;
-  };
+    const matchesMonthDay = (iso?: string) => {
+      if (!iso) return false;
+      const d = new Date(iso);
+      return !Number.isNaN(d.getTime()) && d.getMonth() + 1 === todayMonth && d.getDate() === todayDay;
+    };
 
-  const isBirthday = matchesMonthDay(user?.member?.dateOfBirth);
-  const isAnniversary = matchesMonthDay(user?.member?.weddingAnniversary || user?.member?.weddingDate);
-  const isChristmas = todayMonth === 12 && todayDay === 25;
-  const isNewYear = todayMonth === 1 && todayDay === 1;
+    const isBirthday = matchesMonthDay(user?.member?.dateOfBirth);
+    const isAnniversary = matchesMonthDay(user?.member?.weddingAnniversary || user?.member?.weddingDate);
+    const isChristmas = todayMonth === 12 && todayDay === 25;
+    const isNewYear = todayMonth === 1 && todayDay === 1;
 
-  const greetingTitle = isBirthday
-    ? `Happy Birthday, ${user?.member?.fullName || user?.fullName || 'Member'}!`
-    : isAnniversary
-      ? `Happy Wedding Anniversary, ${user?.member?.fullName || user?.fullName || 'Member'}!`
-      : isChristmas
-        ? 'Merry Christmas!'
-        : isNewYear
-          ? 'Happy New Year!'
-          : null;
+    const greetingTitle = isBirthday
+      ? `Happy Birthday, ${user?.member?.fullName || user?.fullName || 'Member'}!`
+      : isAnniversary
+        ? `Happy Wedding Anniversary, ${user?.member?.fullName || user?.fullName || 'Member'}!`
+        : isChristmas
+          ? 'Merry Christmas!'
+          : isNewYear
+            ? 'Happy New Year!'
+            : null;
 
-  const todayStr = today.toLocaleDateString('en-IN', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+    const todayStr = today.toLocaleDateString('en-IN', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
 
-  const memberName = user?.member?.fullName || user?.email;
+    const memberName = user?.member?.fullName || user?.email;
 
-  return (
+    return(
     <ScrollView
-      style={styles.container}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            loadHomeData();
-          }}
-          tintColor={COLORS.gold}
-        />
+      style = { styles.container }
+      refreshControl = {
+        < RefreshControl
+          refreshing = { refreshing }
+          onRefresh = {() => {
+    setRefreshing(true);
+    loadHomeData();
+  }
+}
+tintColor = { COLORS.gold }
+  />
       }
     >
       <View style={styles.hero}>
@@ -244,7 +248,7 @@ export default function HomeScreen() {
           ))
         )}
       </View>
-    </ScrollView>
+    </ScrollView >
   );
 }
 
