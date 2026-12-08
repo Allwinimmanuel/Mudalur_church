@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
+import { TN_DENOMINATIONS, LOCATION_TREE } from '@/lib/churchMasterData';
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://mudalur-church.onrender.com').replace(/\/api\/?$/, '');
 
@@ -53,8 +54,9 @@ export default function SuperAdminPage() {
   const [opFilter, setOpFilter] = useState('');
 
   // Create form
+  const [country, setCountry] = useState('India');
   const [form, setForm] = useState({
-    name: '', denomination: '', state: '', district: '', city: '',
+    name: '', denomination: '', state: 'Tamil Nadu', district: '', city: '',
     address: '', pastorName: '', pastorPhone: '', registrationStatus: 'APPROVED',
   });
   const [provisionedResult, setProvisionedResult] = useState<{
@@ -324,10 +326,66 @@ export default function SuperAdminPage() {
           <h2 className="text-lg font-semibold text-slate-900">Register New Church</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <input required placeholder="Church Name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="border border-slate-300 rounded text-slate-900 placeholder:text-slate-400-lg px-3 py-2 text-sm" />
-            <input placeholder="Denomination" value={form.denomination} onChange={(e) => setForm({ ...form, denomination: e.target.value })} className="border border-slate-300 rounded text-slate-900 placeholder:text-slate-400-lg px-3 py-2 text-sm" />
-            <input required placeholder="State *" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} className="border border-slate-300 rounded text-slate-900 placeholder:text-slate-400-lg px-3 py-2 text-sm" />
-            <input required placeholder="District *" value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })} className="border border-slate-300 rounded text-slate-900 placeholder:text-slate-400-lg px-3 py-2 text-sm" />
-            <input required placeholder="City / Village *" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="border border-slate-300 rounded text-slate-900 placeholder:text-slate-400-lg px-3 py-2 text-sm" />
+            <select
+              required
+              value={form.denomination}
+              onChange={(e) => setForm({ ...form, denomination: e.target.value })}
+              className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white"
+            >
+              <option value="">Select Denomination *</option>
+              {TN_DENOMINATIONS.map((d) => (
+                <option key={d} value={d}>{d}</option>
+              ))}
+            </select>
+            <select
+              required
+              value={country}
+              onChange={(e) => {
+                const nextCountry = e.target.value;
+                setCountry(nextCountry);
+                setForm({ ...form, state: '', district: '', city: '' });
+              }}
+              className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white"
+            >
+              {Object.keys(LOCATION_TREE).map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <select
+              required
+              value={form.state}
+              onChange={(e) => setForm({ ...form, state: e.target.value, district: '', city: '' })}
+              className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white"
+            >
+              <option value="">Select State *</option>
+              {Object.keys(LOCATION_TREE[country] || {}).map((st) => (
+                <option key={st} value={st}>{st}</option>
+              ))}
+            </select>
+            <select
+              required
+              disabled={!form.state}
+              value={form.district}
+              onChange={(e) => setForm({ ...form, district: e.target.value, city: '' })}
+              className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white disabled:bg-slate-100"
+            >
+              <option value="">Select District *</option>
+              {Object.keys((LOCATION_TREE[country] || {})[form.state] || {}).map((dist) => (
+                <option key={dist} value={dist}>{dist}</option>
+              ))}
+            </select>
+            <select
+              required
+              disabled={!form.district}
+              value={form.city}
+              onChange={(e) => setForm({ ...form, city: e.target.value })}
+              className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white disabled:bg-slate-100"
+            >
+              <option value="">Select Village / Town *</option>
+              {(((LOCATION_TREE[country] || {})[form.state] || {})[form.district] || []).map((v) => (
+                <option key={v} value={v}>{v}</option>
+              ))}
+            </select>
             <input placeholder="Pastor Name" value={form.pastorName} onChange={(e) => setForm({ ...form, pastorName: e.target.value })} className="border border-slate-300 rounded text-slate-900 placeholder:text-slate-400-lg px-3 py-2 text-sm" />
           </div>
           <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">Register Church</button>
