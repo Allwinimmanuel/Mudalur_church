@@ -26,14 +26,21 @@ export default function SongsScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch(`${WEB_BASE_URL}/data/songs/aaradhanai-geethangal-861.json`)
-      .then((r) => r.json())
-      .then((data) => {
-        const list = Array.isArray(data) ? data : data.songs || [];
-        setSongs(list);
-      })
-      .catch(() => setSongs([]))
-      .finally(() => setLoading(false));
+    try {
+      const localData = require('../../assets/data/aaradhanai-geethangal-861.json');
+      const list = Array.isArray(localData) ? localData : localData.songs || [];
+      setSongs(list);
+      setLoading(false);
+    } catch {
+      fetch(`${WEB_BASE_URL}/data/songs/aaradhanai-geethangal-861.json`)
+        .then((r) => r.json())
+        .then((data) => {
+          const list = Array.isArray(data) ? data : data.songs || [];
+          setSongs(list);
+        })
+        .catch(() => setSongs([]))
+        .finally(() => setLoading(false));
+    }
   }, []);
 
   const filtered = useMemo(() => {
