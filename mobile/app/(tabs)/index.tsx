@@ -208,21 +208,35 @@ tintColor = { COLORS.gold }
         {events.length === 0 ? (
           <EmptyState icon="calendar-outline" title="No Upcoming Events" subtitle="Upcoming church events will appear here." />
         ) : (
-          events.map((ev) => (
-            <AppCard key={ev.id} style={{ marginBottom: 10 }}>
-              <Text style={styles.cardTitle}>{ev.title}</Text>
-              {ev.eventDate && (
-                <Text style={styles.cardMeta}>
-                  {new Date(ev.eventDate).toLocaleDateString('en-IN', {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric',
-                  })}
-                  {ev.location ? ` • ${ev.location}` : ''}
-                </Text>
-              )}
-            </AppCard>
-          ))
+          events.map((ev: any) => {
+            const evTitle = ev.title || ev.name || 'Church Event';
+            const evDate = ev.eventDate || ev.date || ev.startDate;
+            const evPlace = ev.location || ev.venue || '';
+            const evTime = ev.eventTime || ev.time || '';
+            return (
+              <AppCard key={ev.id} style={{ marginBottom: 10 }}>
+                <Text style={styles.cardTitle}>{evTitle}</Text>
+                {(evDate || evPlace || evTime) ? (
+                  <Text style={styles.cardMeta}>
+                    {evDate
+                      ? new Date(evDate).toLocaleDateString('en-IN', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })
+                      : ''}
+                    {evTime ? `${evDate ? ' • ' : ''}${evTime}` : ''}
+                    {evPlace ? `${evDate || evTime ? ' • ' : ''}${evPlace}` : ''}
+                  </Text>
+                ) : null}
+                {ev.description ? (
+                  <Text style={styles.cardMeta} numberOfLines={2}>
+                    {ev.description}
+                  </Text>
+                ) : null}
+              </AppCard>
+            );
+          })
         )}
       </View>
 
