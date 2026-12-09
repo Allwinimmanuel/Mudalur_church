@@ -363,7 +363,7 @@ export default function SuperAdminPage() {
               {TN_DENOMINATIONS.map((d) => (
                 <option key={d} value={d}>{d}</option>
               ))}
-              <option value="__OTHER__">Others</option>
+              <option value="__OTHER__">Other</option>
             </select>
             {form.denomination === '__OTHER__' && (
               <input
@@ -387,7 +387,7 @@ export default function SuperAdminPage() {
               {getCountries().map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
-              <option value="__OTHER__">Others</option>
+              <option value="__OTHER__">Other</option>
             </select>
             <select
               required
@@ -399,7 +399,7 @@ export default function SuperAdminPage() {
               {getStates(country).map((st) => (
                 <option key={st} value={st}>{st}</option>
               ))}
-              <option value="__OTHER__">Others</option>
+              <option value="__OTHER__">Other</option>
             </select>
             {form.state === '__OTHER__' && (
               <input
@@ -421,7 +421,7 @@ export default function SuperAdminPage() {
               {(form.state === '__OTHER__' ? [] : getDistricts(country, form.state)).map((dist) => (
                 <option key={dist} value={dist}>{dist}</option>
               ))}
-              <option value="__OTHER__">Others</option>
+              <option value="__OTHER__">Other</option>
             </select>
             {form.district === '__OTHER__' && (
               <input
@@ -443,7 +443,7 @@ export default function SuperAdminPage() {
               {(form.district === '__OTHER__' ? [] : getVillages(country, form.state, form.district)).map((v) => (
                 <option key={v} value={v}>{v}</option>
               ))}
-              <option value="__OTHER__">Others</option>
+              <option value="__OTHER__">Other</option>
             </select>
             {form.city === '__OTHER__' && (
               <input
