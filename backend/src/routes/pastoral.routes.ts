@@ -946,13 +946,13 @@ router.post(
         churchId: authChurchId,
         status: 'ACTIVE',
         userId: { not: null },
-        memberCode: { startsWith: 'QA-SYNTH-' },
+        isSyntheticQaTest: true,
       },
       select: { id: true, userId: true, churchId: true, fullName: true },
     });
 
     if (members.length === 0) {
-      res.status(403).json({ error: 'No eligible synthetic QA members (QA-SYNTH-*) found in this church.' });
+      res.status(403).json({ error: 'No eligible synthetic QA members (isSyntheticQaTest=true) found in this church.' });
       return;
     }
 

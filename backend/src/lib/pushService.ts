@@ -66,7 +66,28 @@ export async function sendPushToUser(
       const ticket = tickets[i];
       if (ticket?.status === 'ok') {
         accepted += 1;
-        if (ticket.id) ticketIds.push(ticket.id);
+        if (ticket.id) {
+          ticketIds.push(ticket.id);
+          const churchId = typeof data.churchId === 'number' ? data.churchId : undefined;
+          const memberId = typeof data.memberId === 'number' ? data.memberId : undefined;
+          const occasionType = typeof data.occasionType === 'string' ? data.occasionType : undefined;
+          const occasionYear = typeof data.occasionYear === 'number' ? data.occasionYear : undefined;
+          if (churchId && memberId && occasionType && occasionYear) {
+            await prisma.pushDeliveryReceipt.create({
+              data: {
+                churchId,
+                userId,
+                memberId,
+                occasionType,
+                occasionYear,
+                ticketId: ticket.id,
+                deviceTokenId: expoMessages[i].id,
+                pushStatus: 'ACCEPTED',
+                receiptStatus: 'PENDING',
+              },
+            }).catch(() => {});
+          }
+        }
       } else {
         failed += 1;
         if (ticket?.details?.error === 'DeviceNotRegistered') {
@@ -105,5 +126,42 @@ export async function fetchExpoPushReceipts(
     return out;
   } catch {
     return {};
+  }
+}
+
+export async function pollPendingPushReceipts(): Promise<void> {
+  const pending = await prisma.pushDeliveryReceipt.findMany({
+    where: { receiptStatus: 'PENDING' },
+    take: 100,
+    orderBy: { createdAt: 'asc' },
+  });
+  if (pending.length === 0) return;
+
+  const receipts = await fetchExpoPushReceipts(pending.map((p) => p.ticketId));
+  const now = new Date();
+  for (const item of pending) {
+    const rec = receipts[item.ticketId];
+    if (!rec) {
+      await prisma.pushDeliveryReceipt.update({
+        where: { id: item.id },
+        data: { lastCheckedAt: now },
+      }).catch(() => {});
+      continue;
+    }
+    const nextStatus = rec.status === 'ok' ? 'CONFIRMED' : 'FAILED';
+    await prisma.pushDeliveryReceipt.update({
+      where: { id: item.id },
+      data: {
+        receiptStatus: nextStatus,
+        providerErrorCode: rec.error || null,
+        lastCheckedAt: now,
+      },
+    }).catch(() => {});
+    if (rec.error === 'DeviceNotRegistered') {
+      await prisma.deviceToken.update({
+        where: { id: item.deviceTokenId },
+        data: { isActive: false },
+      }).catch(() => {});
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { prisma } from '../lib/prisma';
-import { sendPushToUser } from '../lib/pushService';
+import { sendPushToUser, pollPendingPushReceipts } from '../lib/pushService';
 
 function getIstDateParts(now = new Date()) {
   const istStr = now.toLocaleString('en-CA', { timeZone: 'Asia/Kolkata', hour12: false });
@@ -209,5 +209,6 @@ export function startGreetingScheduler() {
 
   setInterval(() => {
     void tick();
+    void pollPendingPushReceipts().catch(() => {});
   }, 60_000);
 }
