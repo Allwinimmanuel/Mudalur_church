@@ -740,9 +740,10 @@ router.post('/complete-join/:code', async (req: Request, res: Response) => {
           create: { name: RoleType.CHURCH_MEMBER, description: 'Church Member' },
         });
         const resolvedName = fullName?.trim() || inv.invitedName || resolvedMember?.fullName || normalizedEmail.split('@')[0];
+        const safePhone = normalizedPhone || resolvedMember?.phone || `email:${normalizedEmail}`;
         resolvedUser = await tx.user.create({
           data: {
-            phone: normalizedPhone,
+            phone: safePhone,
             fullName: resolvedName,
             roleId: memberRole.id,
             isActive: true,
