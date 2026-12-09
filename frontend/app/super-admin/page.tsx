@@ -363,7 +363,17 @@ export default function SuperAdminPage() {
               {TN_DENOMINATIONS.map((d) => (
                 <option key={d} value={d}>{d}</option>
               ))}
+              <option value="__OTHER__">Others</option>
             </select>
+            {form.denomination === '__OTHER__' && (
+              <input
+                required
+                placeholder="Enter Denomination *"
+                value={customDenomination}
+                onChange={(e) => setCustomDenomination(e.target.value)}
+                className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white"
+              />
+            )}
             <select
               required
               value={country}
