@@ -914,6 +914,11 @@ router.post(
     }
 
     const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+    if (authChurchId === undefined) {
+      res.status(400).json({ error: 'X-Church-Id is required.' });
+      return;
+    }
+
     const { memberIds, occasionType, occasionYear } = req.body as {
       memberIds?: number[];
       occasionType?: 'BIRTHDAY' | 'ANNIVERSARY';
@@ -938,18 +943,35 @@ router.post(
     const members = await prisma.member.findMany({
       where: {
         id: { in: memberIds },
-        ...(authChurchId !== undefined ? { churchId: authChurchId } : {}),
+        churchId: authChurchId,
         status: 'ACTIVE',
         userId: { not: null },
+        memberCode: { startsWith: 'QA-SYNTH-' },
       },
       select: { id: true, userId: true, churchId: true, fullName: true },
     });
+
+    if (members.length === 0) {
+      res.status(403).json({ error: 'No eligible synthetic QA members (QA-SYNTH-*) found in this church.' });
+      return;
+    }
+
+    const approvedMemberships = await prisma.memberChurch.findMany({
+      where: {
+        churchId: authChurchId,
+        userId: { in: members.map((m) => m.userId!).filter(Boolean) },
+        approvalStatus: 'APPROVED',
+        isActive: true,
+      },
+      select: { userId: true },
+    });
+    const approvedUserIds = new Set(approvedMemberships.map((mc) => mc.userId));
 
     const subject = occasionType === 'BIRTHDAY' ? 'Happy Birthday!' : 'Happy Wedding Anniversary!';
     const results = [];
 
     for (const m of members) {
-      if (!m.userId || !m.churchId) continue;
+      if (!m.userId || !m.churchId || !approvedUserIds.has(m.userId)) continue;
       const message =
         occasionType === 'BIRTHDAY'
           ? `Dear ${m.fullName}, wishing you a blessed and joyful Birthday!`
