@@ -662,10 +662,12 @@ router.post('/complete-join/:code', async (req: Request, res: Response) => {
         data: { verified: true },
       });
 
-      const phoneUser = await tx.user.findFirst({
-        where: { phone: normalizedPhone },
-        include: { role: true },
-      });
+      const phoneUser = normalizedPhone
+        ? await tx.user.findFirst({
+            where: { phone: normalizedPhone },
+            include: { role: true },
+          })
+        : null;
       const emailMember = await tx.member.findFirst({
         where: { email: normalizedEmail },
       });
