@@ -67,6 +67,10 @@ export default function SuperAdminPage() {
 
   // Create form
   const [country, setCountry] = useState('India');
+  const [customDenomination, setCustomDenomination] = useState('');
+  const [customState, setCustomState] = useState('');
+  const [customDistrict, setCustomDistrict] = useState('');
+  const [customCity, setCustomCity] = useState('');
   const [form, setForm] = useState({
     name: '', denomination: '', state: 'Tamil Nadu', district: '', city: '',
     address: '', pastorName: '', pastorPhone: '', registrationStatus: 'APPROVED',
@@ -174,10 +178,17 @@ export default function SuperAdminPage() {
     setMessage('');
     setError('');
     try {
+      const payload = {
+        ...form,
+        denomination: form.denomination === '__OTHER__' ? customDenomination.trim() : form.denomination,
+        state: form.state === '__OTHER__' ? customState.trim() : form.state,
+        district: form.district === '__OTHER__' ? customDistrict.trim() : form.district,
+        city: form.city === '__OTHER__' ? customCity.trim() : form.city,
+      };
       const res = await fetch(`${API_URL}/api/super-admin/churches`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || 'Failed to register church');
@@ -192,6 +203,10 @@ export default function SuperAdminPage() {
         });
       }
       setForm({ name: '', denomination: '', state: '', district: '', city: '', address: '', pastorName: '', pastorPhone: '', registrationStatus: 'APPROVED' });
+      setCustomDenomination('');
+      setCustomState('');
+      setCustomDistrict('');
+      setCustomCity('');
       loadChurches();
     } catch (e: any) {
       setError(e.message);
@@ -362,6 +377,7 @@ export default function SuperAdminPage() {
               {getCountries().map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
+              <option value="__OTHER__">Others</option>
             </select>
             <select
               required
@@ -373,7 +389,17 @@ export default function SuperAdminPage() {
               {getStates(country).map((st) => (
                 <option key={st} value={st}>{st}</option>
               ))}
+              <option value="__OTHER__">Others</option>
             </select>
+            {form.state === '__OTHER__' && (
+              <input
+                required
+                placeholder="Enter State *"
+                value={customState}
+                onChange={(e) => setCustomState(e.target.value)}
+                className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white"
+              />
+            )}
             <select
               required
               disabled={!form.state}
@@ -382,10 +408,20 @@ export default function SuperAdminPage() {
               className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white disabled:bg-slate-100"
             >
               <option value="">Select District *</option>
-              {getDistricts(country, form.state).map((dist) => (
+              {(form.state === '__OTHER__' ? [] : getDistricts(country, form.state)).map((dist) => (
                 <option key={dist} value={dist}>{dist}</option>
               ))}
+              <option value="__OTHER__">Others</option>
             </select>
+            {form.district === '__OTHER__' && (
+              <input
+                required
+                placeholder="Enter District *"
+                value={customDistrict}
+                onChange={(e) => setCustomDistrict(e.target.value)}
+                className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white"
+              />
+            )}
             <select
               required
               disabled={!form.district}
@@ -394,10 +430,20 @@ export default function SuperAdminPage() {
               className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white disabled:bg-slate-100"
             >
               <option value="">Select Village / Town *</option>
-              {getVillages(country, form.state, form.district).map((v) => (
+              {(form.district === '__OTHER__' ? [] : getVillages(country, form.state, form.district)).map((v) => (
                 <option key={v} value={v}>{v}</option>
               ))}
+              <option value="__OTHER__">Others</option>
             </select>
+            {form.city === '__OTHER__' && (
+              <input
+                required
+                placeholder="Enter Village / Town *"
+                value={customCity}
+                onChange={(e) => setCustomCity(e.target.value)}
+                className="border border-slate-300 rounded text-slate-900 px-3 py-2 text-sm bg-white"
+              />
+            )}
             <input placeholder="Pastor Name" value={form.pastorName} onChange={(e) => setForm({ ...form, pastorName: e.target.value })} className="border border-slate-300 rounded text-slate-900 placeholder:text-slate-400-lg px-3 py-2 text-sm" />
           </div>
           <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700">Register Church</button>
