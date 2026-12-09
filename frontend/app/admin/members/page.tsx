@@ -539,7 +539,7 @@ export default function AdminMembersPage() {
                         ⋮
                       </button>
                       {openMenuId === m.id && (
-                        <div className="absolute right-0 mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-lg z-30 text-left">
+                        <div className="absolute right-full mr-2 top-0 w-36 bg-white border border-slate-200 rounded-lg shadow-lg z-30 text-left">
                           <button
                             type="button"
                             onClick={() => { setOpenMenuId(null); setDeleteTarget(m); }}
