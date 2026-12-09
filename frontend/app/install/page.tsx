@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 
-const DEFAULT_APK_URL = 'https://expo.dev/accounts/alwin007s-team/projects/csi-mudalur-church/builds/aa84d6de-698e-47b7-ae21-f5d66de5fd38';
+const DEFAULT_APK_URL = 'https://expo.dev/accounts/alwin007s-team/projects/csi-mudalur-church/builds/3c33cce8-6e41-4332-8eaa-b0ff645480d3';
 const rawApkUrl = (process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL || DEFAULT_APK_URL).trim();
 const apkUrl = rawApkUrl.startsWith('https://') ? rawApkUrl : DEFAULT_APK_URL;
 
