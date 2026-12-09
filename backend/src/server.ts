@@ -263,10 +263,16 @@ app.use(
 import { startGreetingScheduler } from './jobs/greetingScheduler';
 import bcrypt from 'bcryptjs';
 
+export function shouldStartGreetingScheduler(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV !== 'test' && env.ENABLE_AUTOMATIC_GREETINGS === 'true';
+}
+
 app.listen(PORT, () => {
   console.log(`CSI Mudalur Church API running on port ${PORT}`);
-  if (process.env.NODE_ENV !== 'test') {
+  if (shouldStartGreetingScheduler()) {
     startGreetingScheduler();
+  }
+  if (process.env.NODE_ENV !== 'test') {
     const envSuperAdminPw = process.env.SUPER_ADMIN_PASSWORD?.trim();
     if (envSuperAdminPw) {
       bcrypt
