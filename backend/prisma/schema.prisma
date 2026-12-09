@@ -181,6 +181,7 @@ model Member {
   showBirthdayPublic         Boolean             @default(true) @map("show_birthday_public")
   showAnniversaryPublic      Boolean             @default(false) @map("show_anniversary_public")
   birthdayGreetingConsent    Boolean             @default(true) @map("birthday_greeting_consent")
+  isSyntheticQaTest          Boolean             @default(false) @map("is_synthetic_qa_test")
   anniversaryGreetingConsent Boolean             @default(true) @map("anniversary_greeting_consent")
   pendingDob                 DateTime?           @map("pending_dob") @db.Date
   birthdayApprovalStatus     ApprovalStatus      @default(APPROVED) @map("birthday_approval_status")
@@ -1071,4 +1072,24 @@ model GreetingRecipient {
   @@unique([campaignId, memberId])
   @@index([campaignId, status])
   @@map("greeting_recipients")
+}
+
+model PushDeliveryReceipt {
+  id                Int       @id @default(autoincrement())
+  churchId          Int       @map("church_id")
+  userId            Int       @map("user_id")
+  memberId          Int       @map("member_id")
+  occasionType      String    @map("occasion_type") @db.VarChar(30)
+  occasionYear      Int       @map("occasion_year")
+  ticketId          String    @unique @map("ticket_id") @db.VarChar(120)
+  deviceTokenId     Int       @map("device_token_id")
+  pushStatus        String    @default("ACCEPTED") @map("push_status") @db.VarChar(30)
+  receiptStatus     String    @default("PENDING") @map("receipt_status") @db.VarChar(30)
+  providerErrorCode String?   @map("provider_error_code") @db.VarChar(80)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  lastCheckedAt     DateTime? @map("last_checked_at")
+
+  @@index([receiptStatus, createdAt])
+  @@index([churchId, userId])
+  @@map("push_delivery_receipts")
 }

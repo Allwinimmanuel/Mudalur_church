@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { enforceTenantScope } from '../middleware/churchAuth';
+import { sendPushToUser } from '../lib/pushService';
 import { logActivity } from '../utils/audit';
 import { notifyUserInChurch } from '../lib/notificationService';
 import { sendCelebrationEmail } from '../utils/emailOtp';
@@ -898,6 +899,142 @@ router.patch(
       console.error('pastoral/visits PATCH error:', err);
       res.status(500).json({ error: 'Failed to update pastoral visit.' });
     }
+  }
+);
+
+router.post(
+  '/qa/test-greeting',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    if (process.env.ENABLE_QA_GREETING_TEST !== 'true' || process.env.RENDER_SERVICE_NAME === 'Mudalur_church') {
+      res.status(404).json({ error: 'Not found.' });
+      return;
+    }
+
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+    if (authChurchId === undefined) {
+      res.status(400).json({ error: 'X-Church-Id is required.' });
+      return;
+    }
+
+    const { memberIds, occasionType, occasionYear } = req.body as {
+      memberIds?: number[];
+      occasionType?: 'BIRTHDAY' | 'ANNIVERSARY';
+      occasionYear?: number;
+    };
+
+    if (
+      !Array.isArray(memberIds) ||
+      memberIds.length === 0 ||
+      memberIds.length > 10 ||
+      !memberIds.every((id) => typeof id === 'number' && Number.isInteger(id) && id > 0)
+    ) {
+      res.status(400).json({ error: 'memberIds must be a non-empty array of up to 10 positive integers.' });
+      return;
+    }
+    if (occasionType !== 'BIRTHDAY' && occasionType !== 'ANNIVERSARY') {
+      res.status(400).json({ error: 'occasionType must be BIRTHDAY or ANNIVERSARY.' });
+      return;
+    }
+
+    const year = typeof occasionYear === 'number' && Number.isInteger(occasionYear) ? occasionYear : new Date().getUTCFullYear();
+    const members = await prisma.member.findMany({
+      where: {
+        id: { in: memberIds },
+        churchId: authChurchId,
+        status: 'ACTIVE',
+        userId: { not: null },
+        isSyntheticQaTest: true,
+      },
+      select: { id: true, userId: true, churchId: true, fullName: true },
+    });
+
+    if (members.length === 0) {
+      res.status(403).json({ error: 'No eligible synthetic QA members (isSyntheticQaTest=true) found in this church.' });
+      return;
+    }
+
+    const approvedMemberships = await prisma.memberChurch.findMany({
+      where: {
+        churchId: authChurchId,
+        userId: { in: members.map((m) => m.userId!).filter(Boolean) },
+        approvalStatus: 'APPROVED',
+        isActive: true,
+      },
+      select: { userId: true },
+    });
+    const approvedUserIds = new Set(approvedMemberships.map((mc) => mc.userId));
+
+    const subject = occasionType === 'BIRTHDAY' ? 'Happy Birthday!' : 'Happy Wedding Anniversary!';
+    const results = [];
+
+    for (const m of members) {
+      if (!m.userId || !m.churchId || !approvedUserIds.has(m.userId)) continue;
+      const message =
+        occasionType === 'BIRTHDAY'
+          ? `Dear ${m.fullName}, wishing you a blessed and joyful Birthday!`
+          : `Dear ${m.fullName}, wishing you a blessed Wedding Anniversary!`;
+
+      let greetingLogCreated = false;
+      try {
+        await prisma.greetingLog.create({
+          data: { memberId: m.id, occasionType, occasionYear: year, status: 'SENDING', message },
+        });
+        greetingLogCreated = true;
+      } catch {
+        results.push({ memberId: m.id, status: 'DUPLICATE_SKIPPED', greetingLogCreated: false, notificationCreated: false });
+        continue;
+      }
+
+      let notificationCreated = false;
+      try {
+        await prisma.notification.create({
+          data: {
+            churchId: m.churchId,
+            userId: m.userId,
+            title: subject,
+            message,
+            category: occasionType,
+            dedupKey: `${occasionType}:${year}:${m.id}`,
+            channel: 'IN_APP',
+            status: 'SENT',
+          },
+        });
+        notificationCreated = true;
+      } catch {
+        // Ignore duplicate dedupKey
+      }
+
+      const pushRes = await sendPushToUser(m.userId, subject, message, {
+        occasionType,
+        occasionYear: year,
+        churchId: m.churchId,
+        memberId: m.id,
+      });
+
+      await prisma.greetingLog.update({
+        where: { memberId_occasionType_occasionYear: { memberId: m.id, occasionType, occasionYear: year } },
+        data: {
+          status: 'SENT',
+          sentAt: new Date(),
+          errorMessage: pushRes.attempted === 0 ? 'No active device token; delivered in-app.' : null,
+        },
+      });
+
+      results.push({
+        memberId: m.id,
+        status: 'SENT',
+        greetingLogCreated,
+        notificationCreated,
+        pushAttempted: pushRes.attempted,
+        pushAccepted: pushRes.accepted,
+        pushFailed: pushRes.failed,
+      });
+    }
+
+    res.json({ occasionType, occasionYear: year, results });
   }
 );
 

@@ -1,6 +1,5 @@
 import { prisma } from '../lib/prisma';
-import { sendCelebrationEmail } from '../utils/emailOtp';
-import { sendPushToUser } from '../lib/pushService';
+import { sendPushToUser, pollPendingPushReceipts } from '../lib/pushService';
 
 function getIstDateParts(now = new Date()) {
   const istStr = now.toLocaleString('en-CA', { timeZone: 'Asia/Kolkata', hour12: false });
@@ -37,7 +36,17 @@ async function claimAndSendGreeting(
     return;
   }
 
-  if (userId && churchId) {
+  if (!userId || !churchId) {
+    await prisma.greetingLog.update({
+      where: {
+        memberId_occasionType_occasionYear: { memberId, occasionType, occasionYear },
+      },
+      data: { status: 'FAILED', errorMessage: 'Member is not connected to a mobile user account.' },
+    });
+    return;
+  }
+
+  try {
     try {
       await prisma.notification.create({
         data: {
@@ -54,16 +63,14 @@ async function claimAndSendGreeting(
     } catch {
       // Ignore duplicate dedupKey
     }
-    await sendPushToUser(userId, subject, message, {
+
+    const pushRes = await sendPushToUser(userId, subject, message, {
       occasionType,
       occasionYear,
       churchId,
       memberId,
-    }).catch(() => {});
-  }
+    });
 
-  try {
-    await sendCelebrationEmail(email, subject, message);
     await prisma.greetingLog.update({
       where: {
         memberId_occasionType_occasionYear: {
@@ -72,7 +79,11 @@ async function claimAndSendGreeting(
           occasionYear,
         },
       },
-      data: { status: 'SENT', sentAt: new Date() },
+      data: {
+        status: 'SENT',
+        sentAt: new Date(),
+        errorMessage: pushRes.attempted === 0 ? 'No active device token; delivered in-app.' : null,
+      },
     });
   } catch (err) {
     await prisma.greetingLog.update({
@@ -85,7 +96,7 @@ async function claimAndSendGreeting(
       },
       data: {
         status: 'FAILED',
-        errorMessage: err instanceof Error ? err.message.slice(0, 250) : 'Send failed',
+        errorMessage: err instanceof Error ? err.message.slice(0, 250) : 'Mobile notification failed',
       },
     });
   }
@@ -98,7 +109,7 @@ export async function runDailyGreetingsCheck() {
   const members = await prisma.member.findMany({
     where: {
       status: 'ACTIVE',
-      email: { not: null },
+      userId: { not: null },
     },
     select: {
       id: true,
@@ -114,7 +125,7 @@ export async function runDailyGreetingsCheck() {
   });
 
   for (const m of members) {
-    if (!m.email) continue;
+    const recipientEmail = m.email || '';
 
     if (m.birthdayGreetingConsent && m.dateOfBirth) {
       const dob = new Date(m.dateOfBirth);
@@ -123,7 +134,7 @@ export async function runDailyGreetingsCheck() {
           m.id,
           m.userId,
           m.churchId,
-          m.email,
+          recipientEmail,
           m.fullName,
           'BIRTHDAY',
           year,
@@ -140,7 +151,7 @@ export async function runDailyGreetingsCheck() {
           m.id,
           m.userId,
           m.churchId,
-          m.email,
+          recipientEmail,
           m.fullName,
           'ANNIVERSARY',
           year,
@@ -172,8 +183,8 @@ export async function runDailyGreetingsCheck() {
   for (const fest of festivals) {
     if (fest.month === month && fest.day === day) {
       for (const m of members) {
-        if (!m.email || !m.birthdayGreetingConsent) continue;
-        await claimAndSendGreeting(m.id, m.userId, m.churchId, m.email, m.fullName, fest.type, year, fest.subject, fest.message);
+        if (!m.birthdayGreetingConsent) continue;
+        await claimAndSendGreeting(m.id, m.userId, m.churchId, m.email || '', m.fullName, fest.type, year, fest.subject, fest.message);
       }
     }
   }
@@ -198,5 +209,6 @@ export function startGreetingScheduler() {
 
   setInterval(() => {
     void tick();
+    void pollPendingPushReceipts().catch(() => {});
   }, 60_000);
 }
