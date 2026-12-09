@@ -342,7 +342,7 @@ export default function SuperAdminPage() {
         {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-sm">{error}</div>}
 
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-          <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Total</div><div className="text-2xl font-bold">{total}</div></div>
+          <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Total</div><div className="text-2xl font-bold text-slate-900">{total}</div></div>
           <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Pending</div><div className="text-2xl font-bold text-amber-600">{pendingCount}</div></div>
           <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Approved</div><div className="text-2xl font-bold text-blue-600">{approvedCount}</div></div>
           <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Active</div><div className="text-2xl font-bold text-emerald-600">{activeCount}</div></div>
