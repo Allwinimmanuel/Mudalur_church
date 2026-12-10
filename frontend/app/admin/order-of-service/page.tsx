@@ -127,7 +127,7 @@ export default function AdminOrderOfServicePage() {
             {items.map((it, idx) => (
               <div key={it.uiKey} className="grid sm:grid-cols-3 gap-2">
                 <input
-                  className="border rounded-xl px-3 py-2 text-xs"
+                  className="border rounded-xl px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
                   placeholder="Type (e.g. SERMON, HYMN)"
                   value={it.itemType}
                   onChange={(e) => {
@@ -137,7 +137,7 @@ export default function AdminOrderOfServicePage() {
                   }}
                 />
                 <input
-                  className="border rounded-xl px-3 py-2 text-xs"
+                  className="border rounded-xl px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
                   placeholder="Programme Title"
                   value={it.title}
                   onChange={(e) => {
@@ -147,7 +147,7 @@ export default function AdminOrderOfServicePage() {
                   }}
                 />
                 <input
-                  className="border rounded-xl px-3 py-2 text-xs"
+                  className="border rounded-xl px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
                   placeholder="Assigned Person"
                   value={it.assignedPerson || ''}
                   onChange={(e) => {
@@ -163,6 +163,21 @@ export default function AdminOrderOfServicePage() {
           <div className="flex flex-wrap gap-3">
             <button onClick={addItem} className="inline-flex items-center gap-1 bg-slate-100 text-[#0B1F3A] text-xs font-bold px-4 py-2.5 rounded-xl">
               <Plus className="w-4 h-4" /> Add Programme Item
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTitle('Sunday Morning Worship');
+                setServiceDate(new Date().toISOString().slice(0, 10));
+                setItems([
+                  { itemType: 'OPENING PRAYER', title: 'Invocation & Opening Prayer', assignedPerson: 'Parish Pastor' },
+                  { itemType: 'HYMN', title: 'Opening Hymn of Praise', assignedPerson: 'Church Choir' },
+                  { itemType: 'SERMON', title: 'Word of God & Message', assignedPerson: 'Parish Pastor' },
+                ]);
+              }}
+              className="inline-flex items-center gap-1 bg-[#FAF7F2] border border-[#D4AF37]/50 text-[#0B1F3A] text-xs font-bold px-4 py-2.5 rounded-xl"
+            >
+              Load Template
             </button>
             <button onClick={() => saveOrder('DRAFT')} className="bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
               Save Draft
