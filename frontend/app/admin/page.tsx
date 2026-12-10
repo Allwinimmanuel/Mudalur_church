@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Users,
   Music,
@@ -42,8 +42,31 @@ interface AdminSongItem { id: number; songNumber: string; title: string; languag
 
 export default function AdminDashboard() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [stats, setStats] = useState<Stats | null>(null);
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'MEMBERS' | 'BULK IMPORT' | 'PASTORAL VISITS' | 'CELEBRATIONS' | 'EVENTS' | 'SONGS' | 'FESTIVALS' | 'YOUTUBE LIVE' | 'PRAYER POINTS' | 'ANNOUNCEMENTS'>('OVERVIEW');
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab')?.toLowerCase();
+    const tabMap: Record<string, typeof activeTab> = {
+      overview: 'OVERVIEW',
+      families: 'OVERVIEW',
+      members: 'MEMBERS',
+      'bulk-import': 'BULK IMPORT',
+      visits: 'PASTORAL VISITS',
+      'pastoral-visits': 'PASTORAL VISITS',
+      celebrations: 'CELEBRATIONS',
+      events: 'EVENTS',
+      songs: 'SONGS',
+      festivals: 'FESTIVALS',
+      youtube: 'YOUTUBE LIVE',
+      prayer: 'PRAYER POINTS',
+      announcements: 'ANNOUNCEMENTS',
+    };
+    if (tabParam && tabMap[tabParam]) {
+      setActiveTab(tabMap[tabParam]);
+    }
+  }, [searchParams]);
   const [liveConfig, setLiveConfig] = useState<LiveConfig>({
     channelName: 'Mudalur St Michaels church',
     channelUrl: 'https://www.youtube.com/channel/UClLSO8J6hQHY8X5_OMZDfEA',
@@ -171,6 +194,7 @@ export default function AdminDashboard() {
   const [visits, setVisits] = useState<{ id: number; assignedTo: string; visitDate: string; purpose: string; status: string }[]>([]);
   const [newVisit, setNewVisit] = useState({ memberId: '', assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
   const [visitMembers, setVisitMembers] = useState<Array<{ id: number; fullName: string }>>([]);
+  const [visitMemberSearch, setVisitMemberSearch] = useState('');
 
   useEffect(() => {
     if (activeTab === 'PASTORAL VISITS' && visitMembers.length === 0) {
@@ -427,15 +451,23 @@ export default function AdminDashboard() {
               className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3"
             >
               <h2 className="font-serif font-bold text-lg">Plan Pastoral Visit</h2>
+              <input
+                placeholder="Search member by name..."
+                value={visitMemberSearch}
+                onChange={(e) => setVisitMemberSearch(e.target.value)}
+                className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
+              />
               <select
                 value={newVisit.memberId}
                 onChange={(e) => setNewVisit({ ...newVisit, memberId: e.target.value })}
                 className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
               >
                 <option value="">Select Member (notifies mobile app)</option>
-                {visitMembers.map((m) => (
-                  <option key={m.id} value={m.id}>{m.fullName}</option>
-                ))}
+                {visitMembers
+                  .filter((m) => !visitMemberSearch.trim() || m.fullName.toLowerCase().includes(visitMemberSearch.trim().toLowerCase()))
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>{m.fullName}</option>
+                  ))}
               </select>
               <input required placeholder="Assigned Pastor / Elder" value={newVisit.assignedTo} onChange={(e) => setNewVisit({ ...newVisit, assignedTo: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input required type="date" value={newVisit.visitDate} onChange={(e) => setNewVisit({ ...newVisit, visitDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
