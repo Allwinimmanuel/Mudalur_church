@@ -2235,47 +2235,62 @@ export default function AdminDashboard() {
                 const res = await api.get('/gallery');
                 setGalleryItems(Array.isArray(res.data) ? res.data : res.data?.items || []);
               }}
-              className="card p-5 space-y-3"
+              className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4"
             >
-              <h2 className="font-serif font-bold text-lg">Add Gallery Photo</h2>
-              <input className="input" placeholder="Photo Title" value={newGallery.title} onChange={(e) => setNewGallery({ ...newGallery, title: e.target.value })} required />
-              <select className="input" value={newGallery.category} onChange={(e) => setNewGallery({ ...newGallery, category: e.target.value })}>
-                <option value="Worship">Worship</option>
-                <option value="Festivals">Festivals</option>
-                <option value="Youth">Youth</option>
-                <option value="Community">Community</option>
-              </select>
-              <input className="input" placeholder="Image URL (https://...)" value={newGallery.imageUrl} onChange={(e) => setNewGallery({ ...newGallery, imageUrl: e.target.value })} required />
-              <textarea className="input" rows={2} placeholder="Description (optional)" value={newGallery.description} onChange={(e) => setNewGallery({ ...newGallery, description: e.target.value })} />
-              <button className="btn-primary text-xs">Add Photo</button>
+              <div>
+                <h2 className="font-serif font-bold text-lg text-slate-900">Add Gallery Photo</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Upload a new photo link to your church gallery.</p>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Photo Title</label>
+                <input className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none" placeholder="e.g. Sunday Choir" value={newGallery.title} onChange={(e) => setNewGallery({ ...newGallery, title: e.target.value })} required />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Category</label>
+                <select className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none" value={newGallery.category} onChange={(e) => setNewGallery({ ...newGallery, category: e.target.value })}>
+                  <option value="Worship">Worship</option>
+                  <option value="Festivals">Festivals</option>
+                  <option value="Youth">Youth</option>
+                  <option value="Community">Community</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Image URL</label>
+                <input className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none" placeholder="https://..." value={newGallery.imageUrl} onChange={(e) => setNewGallery({ ...newGallery, imageUrl: e.target.value })} required />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Description (optional)</label>
+                <textarea className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none" rows={2} placeholder="Short caption..." value={newGallery.description} onChange={(e) => setNewGallery({ ...newGallery, description: e.target.value })} />
+              </div>
+              <button className="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition">Add Photo</button>
             </form>
 
-            <div className="card p-5 space-y-3">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-serif font-bold text-lg">Church Gallery ({galleryItems.length})</h2>
-                <button type="button" onClick={async () => { const res = await api.get('/gallery'); setGalleryItems(Array.isArray(res.data) ? res.data : res.data?.items || []); }} className="text-xs px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50">Refresh</button>
+                <h2 className="font-serif font-bold text-lg text-slate-900">Church Gallery ({galleryItems.length})</h2>
+                <button type="button" onClick={async () => { const res = await api.get('/gallery'); setGalleryItems(Array.isArray(res.data) ? res.data : res.data?.items || []); }} className="text-xs font-semibold text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 transition">Refresh</button>
               </div>
               {galleryItems.length === 0 ? (
-                <p className="text-xs text-slate-400">No gallery photos found.</p>
+                <p className="text-sm text-slate-600 py-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">No gallery photos found.</p>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[440px] overflow-y-auto pr-1">
                   {galleryItems.map((g) => (
-                    <div key={g.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 space-y-1.5">
-                      <img src={g.imageUrl} alt={g.title} className="w-full h-28 object-cover rounded" />
+                    <div key={g.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                      <img src={g.imageUrl} alt={g.title} className="w-full h-32 object-cover rounded-lg bg-slate-200" />
                       <div className="flex items-center justify-between gap-2">
-                        <div className="text-xs font-semibold text-navy-900 truncate">{g.title}</div>
+                        <div className="text-sm font-semibold text-slate-900 truncate">{g.title}</div>
                         <button
                           type="button"
                           onClick={async () => {
                             await api.delete(`/gallery/${g.id}`);
                             setGalleryItems((prev) => prev.filter((item) => item.id !== g.id));
                           }}
-                          className="text-[11px] text-red-600 hover:underline"
+                          className="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline shrink-0"
                         >
                           Delete
                         </button>
                       </div>
-                      <div className="text-[11px] text-slate-500">{g.category}</div>
+                      <div className="text-xs font-medium text-slate-600">{g.category}</div>
                     </div>
                   ))}
                 </div>
@@ -2294,45 +2309,57 @@ export default function AdminDashboard() {
                 const res = await api.get('/attendance');
                 setAttendanceRecords(Array.isArray(res.data) ? res.data : res.data?.records || []);
               }}
-              className="card p-5 space-y-3"
+              className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4"
             >
-              <h2 className="font-serif font-bold text-lg">Record Attendance</h2>
-              <select className="input" value={newAttendance.memberId} onChange={(e) => setNewAttendance({ ...newAttendance, memberId: e.target.value })} required>
-                <option value="">Select Member</option>
-                {visitMembers.map((m) => (
-                  <option key={m.id} value={m.id}>{m.fullName}</option>
-                ))}
-              </select>
-              <input className="input" type="date" value={newAttendance.serviceDate} onChange={(e) => setNewAttendance({ ...newAttendance, serviceDate: e.target.value })} required />
-              <select className="input" value={newAttendance.serviceType} onChange={(e) => setNewAttendance({ ...newAttendance, serviceType: e.target.value })}>
-                <option value="Sunday Service">Sunday Service</option>
-                <option value="Prayer Meeting">Prayer Meeting</option>
-                <option value="Youth Fellowship">Youth Fellowship</option>
-                <option value="Special Service">Special Service</option>
-              </select>
-              <label className="flex items-center gap-2 text-xs text-slate-700">
-                <input type="checkbox" checked={newAttendance.present} onChange={(e) => setNewAttendance({ ...newAttendance, present: e.target.checked })} />
+              <div>
+                <h2 className="font-serif font-bold text-lg text-slate-900">Record Attendance</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Mark member attendance for church services.</p>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Member</label>
+                <select className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none" value={newAttendance.memberId} onChange={(e) => setNewAttendance({ ...newAttendance, memberId: e.target.value })} required>
+                  <option value="">Select Member</option>
+                  {visitMembers.map((m) => (
+                    <option key={m.id} value={m.id}>{m.fullName}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Service Date</label>
+                <input className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none" type="date" value={newAttendance.serviceDate} onChange={(e) => setNewAttendance({ ...newAttendance, serviceDate: e.target.value })} required />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Service Type</label>
+                <select className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none" value={newAttendance.serviceType} onChange={(e) => setNewAttendance({ ...newAttendance, serviceType: e.target.value })}>
+                  <option value="Sunday Service">Sunday Service</option>
+                  <option value="Prayer Meeting">Prayer Meeting</option>
+                  <option value="Youth Fellowship">Youth Fellowship</option>
+                  <option value="Special Service">Special Service</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-800 pt-1">
+                <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-slate-900" checked={newAttendance.present} onChange={(e) => setNewAttendance({ ...newAttendance, present: e.target.checked })} />
                 Present
               </label>
-              <button className="btn-primary text-xs">Save Attendance</button>
+              <button className="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition">Save Attendance</button>
             </form>
 
-            <div className="card p-5 space-y-3">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-serif font-bold text-lg">Attendance Records ({attendanceRecords.length})</h2>
-                <button type="button" onClick={async () => { const res = await api.get('/attendance'); setAttendanceRecords(Array.isArray(res.data) ? res.data : res.data?.records || []); }} className="text-xs px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50">Refresh</button>
+                <h2 className="font-serif font-bold text-lg text-slate-900">Attendance Records ({attendanceRecords.length})</h2>
+                <button type="button" onClick={async () => { const res = await api.get('/attendance'); setAttendanceRecords(Array.isArray(res.data) ? res.data : res.data?.records || []); }} className="text-xs font-semibold text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 transition">Refresh</button>
               </div>
               {attendanceRecords.length === 0 ? (
-                <p className="text-xs text-slate-400">No attendance records found.</p>
+                <p className="text-sm text-slate-600 py-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">No attendance records found.</p>
               ) : (
-                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                <div className="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
                   {attendanceRecords.map((r) => (
-                    <div key={r.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
+                    <div key={r.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
                       <div>
-                        <div className="font-semibold text-navy-900">{r.member?.fullName || 'Member'}</div>
-                        <div className="text-[11px] text-slate-500">{r.serviceType} · {new Date(r.serviceDate).toLocaleDateString()}</div>
+                        <div className="text-sm font-semibold text-slate-900">{r.member?.fullName || 'Member'}</div>
+                        <div className="text-xs text-slate-600 mt-0.5">{r.serviceType} · {new Date(r.serviceDate).toLocaleDateString()}</div>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${r.present ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${r.present ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
                         {r.present ? 'Present' : 'Absent'}
                       </span>
                     </div>
@@ -2357,38 +2384,58 @@ export default function AdminDashboard() {
                 const res = await api.get('/donations');
                 setDonationsList(Array.isArray(res.data) ? res.data : res.data?.donations || []);
               }}
-              className="card p-5 space-y-3"
+              className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4"
             >
-              <h2 className="font-serif font-bold text-lg">Record Donation</h2>
-              <input className="input" placeholder="Donor Name" value={newDonation.donorName} onChange={(e) => setNewDonation({ ...newDonation, donorName: e.target.value })} required />
-              <input className="input" type="number" min="1" placeholder="Amount (₹)" value={newDonation.amount} onChange={(e) => setNewDonation({ ...newDonation, amount: e.target.value })} required />
-              <input className="input" placeholder="Purpose (e.g. Tithe / Building Fund)" value={newDonation.purpose} onChange={(e) => setNewDonation({ ...newDonation, purpose: e.target.value })} required />
-              <select className="input" value={newDonation.paymentMethod} onChange={(e) => setNewDonation({ ...newDonation, paymentMethod: e.target.value })}>
-                <option value="UPI">UPI</option>
-                <option value="Cash">Cash</option>
-                <option value="Bank Transfer">Bank Transfer</option>
-                <option value="Cheque">Cheque</option>
-              </select>
-              <input className="input" type="date" value={newDonation.donationDate} onChange={(e) => setNewDonation({ ...newDonation, donationDate: e.target.value })} />
-              <button className="btn-primary text-xs">Save Donation</button>
+              <div>
+                <h2 className="font-serif font-bold text-lg text-slate-900">Record Donation</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Log tithes, offerings, and special church donations.</p>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Donor Name</label>
+                <input className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none" placeholder="e.g. John Samuel" value={newDonation.donorName} onChange={(e) => setNewDonation({ ...newDonation, donorName: e.target.value })} required />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700">Amount (₹)</label>
+                  <input className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none" type="number" min="1" placeholder="1000" value={newDonation.amount} onChange={(e) => setNewDonation({ ...newDonation, amount: e.target.value })} required />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700">Payment Method</label>
+                  <select className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none" value={newDonation.paymentMethod} onChange={(e) => setNewDonation({ ...newDonation, paymentMethod: e.target.value })}>
+                    <option value="UPI">UPI</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Cheque">Cheque</option>
+                  </select>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Purpose</label>
+                <input className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none" placeholder="e.g. Tithe / Building Fund" value={newDonation.purpose} onChange={(e) => setNewDonation({ ...newDonation, purpose: e.target.value })} required />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Donation Date</label>
+                <input className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none" type="date" value={newDonation.donationDate} onChange={(e) => setNewDonation({ ...newDonation, donationDate: e.target.value })} />
+              </div>
+              <button className="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition">Save Donation</button>
             </form>
 
-            <div className="card p-5 space-y-3">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-serif font-bold text-lg">Donations ({donationsList.length})</h2>
-                <button type="button" onClick={async () => { const res = await api.get('/donations'); setDonationsList(Array.isArray(res.data) ? res.data : res.data?.donations || []); }} className="text-xs px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50">Refresh</button>
+                <h2 className="font-serif font-bold text-lg text-slate-900">Donations ({donationsList.length})</h2>
+                <button type="button" onClick={async () => { const res = await api.get('/donations'); setDonationsList(Array.isArray(res.data) ? res.data : res.data?.donations || []); }} className="text-xs font-semibold text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 transition">Refresh</button>
               </div>
               {donationsList.length === 0 ? (
-                <p className="text-xs text-slate-400">No donations recorded.</p>
+                <p className="text-sm text-slate-600 py-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">No donations recorded.</p>
               ) : (
-                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                <div className="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
                   {donationsList.map((d) => (
-                    <div key={d.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
+                    <div key={d.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
                       <div>
-                        <div className="font-semibold text-navy-900">{d.donorName} · ₹{d.amount}</div>
-                        <div className="text-[11px] text-slate-500">{d.purpose} ({d.paymentMethod}) · {d.receiptNumber}</div>
+                        <div className="text-sm font-semibold text-slate-900">{d.donorName} · ₹{d.amount}</div>
+                        <div className="text-xs text-slate-600 mt-0.5">{d.purpose} ({d.paymentMethod}) · {d.receiptNumber}</div>
                       </div>
-                      <span className="text-[11px] text-slate-400">{new Date(d.donationDate).toLocaleDateString()}</span>
+                      <span className="text-xs font-medium text-slate-600">{new Date(d.donationDate).toLocaleDateString()}</span>
                     </div>
                   ))}
                 </div>
