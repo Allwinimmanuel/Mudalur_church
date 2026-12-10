@@ -169,7 +169,17 @@ export default function AdminDashboard() {
       .catch(() => { });
   }, [activeTab]);
   const [visits, setVisits] = useState<{ id: number; assignedTo: string; visitDate: string; purpose: string; status: string }[]>([]);
-  const [newVisit, setNewVisit] = useState({ assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
+  const [newVisit, setNewVisit] = useState({ memberId: '', assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
+  const [visitMembers, setVisitMembers] = useState<Array<{ id: number; fullName: string }>>([]);
+
+  useEffect(() => {
+    if (activeTab === 'PASTORAL VISITS' && visitMembers.length === 0) {
+      api.get('/members?limit=200').then((res) => {
+        const list = Array.isArray(res.data) ? res.data : res.data?.members || [];
+        setVisitMembers(list);
+      }).catch(() => {});
+    }
+  }, [activeTab, visitMembers.length]);
   const [newAnnouncement, setNewAnnouncement] = useState({ title: '', content: '', category: 'General' });
   const [newFestival, setNewFestival] = useState({ name: '', startDate: '', venue: 'Main Sanctuary' });
 
@@ -406,14 +416,27 @@ export default function AdminDashboard() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                await api.post('/pastoral/visits', newVisit);
-                setNewVisit({ assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
+                await api.post('/pastoral/visits', {
+                  ...newVisit,
+                  memberId: newVisit.memberId ? Number(newVisit.memberId) : undefined,
+                });
+                setNewVisit({ memberId: '', assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
                 const res = await api.get('/pastoral/visits');
                 setVisits(res.data);
               }}
               className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3"
             >
               <h2 className="font-serif font-bold text-lg">Plan Pastoral Visit</h2>
+              <select
+                value={newVisit.memberId}
+                onChange={(e) => setNewVisit({ ...newVisit, memberId: e.target.value })}
+                className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
+              >
+                <option value="">Select Member (notifies mobile app)</option>
+                {visitMembers.map((m) => (
+                  <option key={m.id} value={m.id}>{m.fullName}</option>
+                ))}
+              </select>
               <input required placeholder="Assigned Pastor / Elder" value={newVisit.assignedTo} onChange={(e) => setNewVisit({ ...newVisit, assignedTo: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input required type="date" value={newVisit.visitDate} onChange={(e) => setNewVisit({ ...newVisit, visitDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input required placeholder="Visit Purpose (e.g., Birthday Prayer)" value={newVisit.purpose} onChange={(e) => setNewVisit({ ...newVisit, purpose: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
