@@ -451,7 +451,24 @@ export default function AdminDashboard() {
               }}
               className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3"
             >
-              <h2 className="font-serif font-bold text-lg">Plan Pastoral Visit</h2>
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif font-bold text-lg">Plan Pastoral Visit</h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setNewVisit((prev) => ({
+                      ...prev,
+                      assignedTo: 'Parish Pastor',
+                      visitDate: new Date().toISOString().slice(0, 10),
+                      purpose: 'Birthday & Family Prayer Visit',
+                      notes: 'Pastoral home visit scheduled by our church.',
+                    }))
+                  }
+                  className="px-2.5 py-1 text-xs font-semibold border border-[#D4AF37] rounded text-[#0B1F3A] bg-[#F8F5EE]"
+                >
+                  Load Template
+                </button>
+              </div>
               <input
                 placeholder="Search member by name..."
                 value={visitMemberSearch}
@@ -2047,7 +2064,22 @@ export default function AdminDashboard() {
         {activeTab === 'ANNOUNCEMENTS' && (
           <div className="grid md:grid-cols-2 gap-6">
             <form onSubmit={handlePublishAnnouncement} className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3 h-fit">
-              <h2 className="font-serif font-bold text-lg text-[#0B1F3A]">Publish Announcement</h2>
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif font-bold text-lg text-[#0B1F3A]">Publish Announcement</h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setNewAnnouncement({
+                      title: 'Sunday Worship & Fellowship',
+                      content: 'Warm greetings from our church! All members are invited to join this Sunday worship service and fellowship.',
+                      category: 'GENERAL',
+                    })
+                  }
+                  className="px-2.5 py-1 text-xs font-semibold border border-[#D4AF37] rounded text-[#0B1F3A] bg-[#F8F5EE]"
+                >
+                  Load Template
+                </button>
+              </div>
               <input
                 required
                 placeholder="Announcement Title"
