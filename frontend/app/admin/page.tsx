@@ -1526,7 +1526,22 @@ export default function AdminDashboard() {
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <form onSubmit={handleCreateFestival} className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3">
-                <h2 className="font-serif font-bold text-lg">Add Festival / Community Event</h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="font-serif font-bold text-lg">Add Festival / Community Event</h2>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewFestival({
+                        name: 'Church Thanksgiving & Harvest Festival',
+                        startDate: new Date().toISOString().slice(0, 10),
+                        venue: 'Main Church Sanctuary',
+                      })
+                    }
+                    className="px-2.5 py-1 text-xs font-semibold border border-[#D4AF37] rounded text-[#0B1F3A] bg-[#F8F5EE]"
+                  >
+                    Load Template
+                  </button>
+                </div>
                 <input required placeholder="Festival Name" value={newFestival.name} onChange={(e) => setNewFestival({ ...newFestival, name: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
                 <input required type="date" value={newFestival.startDate} onChange={(e) => setNewFestival({ ...newFestival, startDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
                 <button type="submit" className="w-full bg-[#0B1F3A] text-white px-5 py-2.5 rounded-lg text-sm font-semibold">Save Festival</button>
@@ -1953,7 +1968,22 @@ export default function AdminDashboard() {
         {activeTab === 'SONGS' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 text-[#0B1F3A]">
             <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-4 text-xs">
-              <h2 className="font-serif font-bold text-lg">{songForm.id ? 'Edit Song' : 'Add Song'}</h2>
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif font-bold text-lg">{songForm.id ? 'Edit Song' : 'Add Song'}</h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSongForm((prev) => ({
+                      ...prev,
+                      title: 'Praise to the Lord, the Almighty',
+                      lyrics: 'Praise to the Lord, the Almighty, the King of creation!\nO my soul, praise Him, for He is thy health and salvation!',
+                    }))
+                  }
+                  className="px-2.5 py-1 text-xs font-semibold border border-[#D4AF37] rounded text-[#0B1F3A] bg-[#F8F5EE]"
+                >
+                  Load Template
+                </button>
+              </div>
               {songMsg && <div className="p-2 rounded bg-green-50 text-green-800">{songMsg}</div>}
               <form
                 onSubmit={async (e) => {
