@@ -215,7 +215,7 @@ export default function AdminDashboard() {
       return;
     }
     api.get('/dashboard/stats').then((r) => setStats(r.data)).catch(() => router.push('/login'));
-    api.get('/announcements').then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : [])).catch(() => { });
+    api.get('/announcements').then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : r.data?.announcements || [])).catch(() => { });
 
   }, [router]);
 
@@ -2073,7 +2073,7 @@ export default function AdminDashboard() {
                 <h2 className="font-serif font-bold text-lg text-[#0B1F3A]">All Announcements ({adminAnnouncements.length})</h2>
                 <button
                   type="button"
-                  onClick={() => api.get('/announcements').then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : [])).catch(() => { })}
+                  onClick={() => api.get('/announcements').then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : r.data?.announcements || [])).catch(() => { })}
                   className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
                 >
                   Refresh
