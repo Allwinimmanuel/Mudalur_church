@@ -211,20 +211,20 @@ export default function AdminDashboard() {
     if (activeTab === 'GALLERY') {
       api.get('/gallery').then((res) => {
         setGalleryItems(Array.isArray(res.data) ? res.data : res.data?.items || []);
-      }).catch(() => {});
+      }).catch(() => { });
     } else if (activeTab === 'ATTENDANCE') {
       api.get('/attendance').then((res) => {
         setAttendanceRecords(Array.isArray(res.data) ? res.data : res.data?.records || []);
-      }).catch(() => {});
+      }).catch(() => { });
       if (visitMembers.length === 0) {
         api.get('/members?limit=200').then((res) => {
           setVisitMembers(Array.isArray(res.data) ? res.data : res.data?.members || []);
-        }).catch(() => {});
+        }).catch(() => { });
       }
     } else if (activeTab === 'DONATIONS') {
       api.get('/donations').then((res) => {
         setDonationsList(Array.isArray(res.data) ? res.data : res.data?.donations || []);
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [activeTab, visitMembers.length]);
 
@@ -232,7 +232,7 @@ export default function AdminDashboard() {
     if (activeTab === 'ANNOUNCEMENTS') {
       api.get('/announcements', { params: { churchCode: JSON.parse(localStorage.getItem('csim_user') || '{}')?.churchCode } }).then((res) => {
         setAdminAnnouncements(Array.isArray(res.data) ? res.data : res.data?.announcements || []);
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [activeTab]);
 
@@ -241,7 +241,7 @@ export default function AdminDashboard() {
       api.get('/members?limit=200').then((res) => {
         const list = Array.isArray(res.data) ? res.data : res.data?.members || [];
         setVisitMembers(list);
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [activeTab, visitMembers.length]);
   const [newAnnouncement, setNewAnnouncement] = useState({ title: '', content: '', category: 'General' });
@@ -1789,26 +1789,50 @@ export default function AdminDashboard() {
               }}
               className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-3 text-xs"
             >
-              <h2 className="font-serif font-bold text-lg">{ppForm.id ? 'Edit Prayer Point' : 'Create Prayer Point'}</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-serif font-bold text-lg text-slate-900">{ppForm.id ? 'Edit Prayer Point' : 'Create Prayer Point'}</h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const activeChurchName = JSON.parse(localStorage.getItem('csim_user') || '{}')?.churchName || 'our church';
+                    const today = new Date().toISOString().slice(0, 10);
+                    const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+                    setPpForm({
+                      ...ppForm,
+                      title: `Prayer for ${activeChurchName} Revival`,
+                      category: 'Church',
+                      startDate: today,
+                      expiryDate: nextWeek,
+                      priority: 1,
+                      status: 'ACTIVE',
+                      isPublished: true,
+                      description: `Let us unite in prayer for the spiritual growth, unity, and blessings of ${activeChurchName} and all its families.`,
+                    });
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-[#D4AF37]/50 bg-[#FAF7F2] text-[#0B1F3A] font-semibold text-xs hover:bg-[#D4AF37]/20"
+                >
+                  Load Template
+                </button>
+              </div>
               {ppMsg && <div className="p-2 rounded bg-green-50 text-green-800">{ppMsg}</div>}
-              <input required placeholder="Prayer Title *" value={ppForm.title} onChange={(e) => setPpForm({ ...ppForm, title: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
-              <select value={ppForm.category} onChange={(e) => setPpForm({ ...ppForm, category: e.target.value })} className="w-full px-3 py-2 border rounded bg-white">
+              <input required placeholder="Prayer Title *" value={ppForm.title} onChange={(e) => setPpForm({ ...ppForm, title: e.target.value })} className="w-full px-3 py-2 border rounded bg-white text-slate-900 placeholder:text-slate-400" />
+              <select value={ppForm.category} onChange={(e) => setPpForm({ ...ppForm, category: e.target.value })} className="w-full px-3 py-2 border rounded bg-white text-slate-900">
                 {['Church', 'Pastor', 'Families', 'Youth', 'Children', 'Health', 'Mission', 'Community', 'Thanksgiving', 'Other'].map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
               <div className="grid grid-cols-2 gap-2">
-                <input type="date" value={ppForm.startDate} onChange={(e) => setPpForm({ ...ppForm, startDate: e.target.value })} className="px-3 py-2 border rounded bg-white" />
-                <input type="date" value={ppForm.expiryDate} onChange={(e) => setPpForm({ ...ppForm, expiryDate: e.target.value })} className="px-3 py-2 border rounded bg-white" />
+                <input type="date" value={ppForm.startDate} onChange={(e) => setPpForm({ ...ppForm, startDate: e.target.value })} className="px-3 py-2 border rounded bg-white text-slate-900" />
+                <input type="date" value={ppForm.expiryDate} onChange={(e) => setPpForm({ ...ppForm, expiryDate: e.target.value })} className="px-3 py-2 border rounded bg-white text-slate-900" />
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <input type="number" min={1} max={10} value={ppForm.priority} onChange={(e) => setPpForm({ ...ppForm, priority: Number(e.target.value) })} placeholder="Priority" className="px-3 py-2 border rounded bg-white" />
-                <select value={ppForm.status} onChange={(e) => setPpForm({ ...ppForm, status: e.target.value })} className="px-3 py-2 border rounded bg-white">
+                <input type="number" min={1} max={10} value={ppForm.priority} onChange={(e) => setPpForm({ ...ppForm, priority: Number(e.target.value) })} placeholder="Priority" className="px-3 py-2 border rounded bg-white text-slate-900" />
+                <select value={ppForm.status} onChange={(e) => setPpForm({ ...ppForm, status: e.target.value })} className="px-3 py-2 border rounded bg-white text-slate-900">
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="ANSWERED">ANSWERED</option>
                 </select>
               </div>
-              <textarea required rows={3} placeholder="Description *" value={ppForm.description} onChange={(e) => setPpForm({ ...ppForm, description: e.target.value })} className="w-full p-3 border rounded bg-white" />
+              <textarea required rows={3} placeholder="Description *" value={ppForm.description} onChange={(e) => setPpForm({ ...ppForm, description: e.target.value })} className="w-full p-3 border rounded bg-white text-slate-900 placeholder:text-slate-400" />
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={ppForm.isPublished} onChange={(e) => setPpForm({ ...ppForm, isPublished: e.target.checked })} />
                 Published
