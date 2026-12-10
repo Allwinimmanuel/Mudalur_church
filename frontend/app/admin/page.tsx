@@ -54,6 +54,7 @@ export default function AdminDashboard() {
       members: 'MEMBERS',
       'bulk-import': 'BULK IMPORT',
       visits: 'PASTORAL VISITS',
+      pastoral: 'PASTORAL VISITS',
       'pastoral-visits': 'PASTORAL VISITS',
       celebrations: 'CELEBRATIONS',
       events: 'EVENTS',
