@@ -198,6 +198,14 @@ export default function AdminDashboard() {
   const [visitMemberSearch, setVisitMemberSearch] = useState('');
 
   useEffect(() => {
+    if (activeTab === 'ANNOUNCEMENTS') {
+      api.get('/announcements').then((res) => {
+        setAdminAnnouncements(Array.isArray(res.data) ? res.data : res.data?.announcements || []);
+      }).catch(() => {});
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
     if (activeTab === 'PASTORAL VISITS' && visitMembers.length === 0) {
       api.get('/members?limit=200').then((res) => {
         const list = Array.isArray(res.data) ? res.data : res.data?.members || [];
@@ -760,7 +768,7 @@ export default function AdminDashboard() {
                     setBulkMessage(
                       bulkLang === 'TA'
                         ? `இனிய ${occ} நல்வாழ்த்துக்கள்! கர்த்தருடைய கிருபையும் சமாதானமும் உங்களோடும் உங்கள் குடும்பத்தாரோடும் இருப்பதாக.`
-                        : `Warm ${occ} greetings from CSI St. Michael & All Angels Church, Mudalur! May God's grace and peace be with you and your family.`
+                        : `Warm ${occ} greetings from ${(() => { try { return JSON.parse(localStorage.getItem('csim_user') || '{}')?.churchName || 'our church'; } catch { return 'our church'; } })()}! May God's grace and peace be with you and your family.`
                     );
                   }}
                   className="border border-[#D4AF37] text-[#0B1F3A] px-3 py-2 rounded-lg text-xs font-semibold bg-[#F8F5EE]"
