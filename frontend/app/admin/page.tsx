@@ -230,7 +230,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (activeTab === 'ANNOUNCEMENTS') {
-      api.get('/announcements').then((res) => {
+      api.get('/announcements', { params: { churchCode: JSON.parse(localStorage.getItem('csim_user') || '{}')?.churchCode } }).then((res) => {
         setAdminAnnouncements(Array.isArray(res.data) ? res.data : res.data?.announcements || []);
       }).catch(() => {});
     }
@@ -254,7 +254,7 @@ export default function AdminDashboard() {
       return;
     }
     api.get('/dashboard/stats').then((r) => setStats(r.data)).catch(() => router.push('/login'));
-    api.get('/announcements').then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : r.data?.announcements || [])).catch(() => { });
+    api.get('/announcements', { params: { churchCode: JSON.parse(localStorage.getItem('csim_user') || '{}')?.churchCode } }).then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : r.data?.announcements || [])).catch(() => { });
 
   }, [router]);
 
@@ -2174,7 +2174,7 @@ export default function AdminDashboard() {
                 <h2 className="font-serif font-bold text-lg text-[#0B1F3A]">All Announcements ({adminAnnouncements.length})</h2>
                 <button
                   type="button"
-                  onClick={() => api.get('/announcements').then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : r.data?.announcements || [])).catch(() => { })}
+                  onClick={() => api.get('/announcements', { params: { churchCode: JSON.parse(localStorage.getItem('csim_user') || '{}')?.churchCode } }).then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : r.data?.announcements || [])).catch(() => { })}
                   className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
                 >
                   Refresh
