@@ -121,8 +121,12 @@ router.get(
   requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
   async (req: Request, res: Response) => {
     try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const { locality, familyId, ageGroup } = req.query as Record<string, string>;
-      const where: Record<string, unknown> = { status: 'ACTIVE' };
+      const where: Record<string, unknown> = {
+        ...(authChurchId !== undefined ? { churchId: authChurchId } : {}),
+        status: 'ACTIVE',
+      };
       if (locality) where.locality = locality;
       if (familyId && !Number.isNaN(Number(familyId))) where.familyId = Number(familyId);
 
@@ -421,8 +425,10 @@ router.post(
 router.get(
   '/greetings/history',
   requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
-  async (_req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
     const logs = await prisma.greetingLog.findMany({
+      where: authChurchId !== undefined ? { member: { churchId: authChurchId } } : undefined,
       include: { member: { select: { id: true, fullName: true, memberCode: true } } },
       orderBy: { createdAt: 'desc' },
       take: 50,
