@@ -928,32 +928,6 @@ export default function AdminDashboard() {
             <div className="bg-white p-6 rounded-xl border border-[#D4AF37]/30 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-serif font-bold text-lg">YouTube Live &amp; Channel Settings</h2>
-                <div className="flex items-center gap-3">
-                  <a href={liveConfig.channelUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold underline text-[#B8860B]">
-                    Open Official Channel
-                  </a>
-                  <button
-                    type="button"
-                    disabled={liveLoading}
-                    onClick={async () => {
-                      setLiveErr('');
-                      setLiveMsg('');
-                      setLiveLoading(true);
-                      try {
-                        const r = await api.get('/live-config/admin');
-                        setLiveConfig(r.data);
-                        setLiveMsg('Loaded current YouTube Live configuration.');
-                      } catch (err: unknown) {
-                        setLiveErr(getApiErrorMessage(err, 'Failed to load YouTube Live configuration.'));
-                      } finally {
-                        setLiveLoading(false);
-                      }
-                    }}
-                    className="text-xs font-semibold underline disabled:opacity-50"
-                  >
-                    {liveLoading ? 'Loading...' : 'Load Current'}
-                  </button>
-                </div>
               </div>
               {liveMsg && <div className="p-2.5 rounded bg-green-50 text-green-800 text-xs">{liveMsg}</div>}
               {liveErr && <div className="p-2.5 rounded bg-red-50 text-red-700 text-xs">{liveErr}</div>}
