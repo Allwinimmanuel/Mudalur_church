@@ -119,8 +119,8 @@ export default function AdminOrderOfServicePage() {
 
         <div className="bg-white rounded-2xl p-6 border border-slate-200 space-y-4">
           <div className="grid sm:grid-cols-2 gap-3">
-            <input className="border rounded-xl px-3 py-2 text-sm" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Service Title" />
-            <input className="border rounded-xl px-3 py-2 text-sm" type="date" value={serviceDate} onChange={(e) => setServiceDate(e.target.value)} />
+            <input className="border rounded-xl px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Service Title" />
+            <input className="border rounded-xl px-3 py-2 text-sm text-slate-900" type="date" value={serviceDate} onChange={(e) => setServiceDate(e.target.value)} />
           </div>
 
           <div className="space-y-2">
