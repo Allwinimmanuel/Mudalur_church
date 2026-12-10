@@ -44,7 +44,7 @@ export default function AdminDashboard() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [stats, setStats] = useState<Stats | null>(null);
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'MEMBERS' | 'BULK IMPORT' | 'PASTORAL VISITS' | 'CELEBRATIONS' | 'EVENTS' | 'SONGS' | 'FESTIVALS' | 'YOUTUBE LIVE' | 'PRAYER POINTS' | 'ANNOUNCEMENTS'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'MEMBERS' | 'BULK IMPORT' | 'PASTORAL VISITS' | 'CELEBRATIONS' | 'EVENTS' | 'SONGS' | 'FESTIVALS' | 'YOUTUBE LIVE' | 'PRAYER POINTS' | 'ANNOUNCEMENTS' | 'GALLERY' | 'ATTENDANCE' | 'DONATIONS'>('OVERVIEW');
 
   useEffect(() => {
     const tabParam = searchParams.get('tab')?.toLowerCase();
@@ -63,6 +63,9 @@ export default function AdminDashboard() {
       youtube: 'YOUTUBE LIVE',
       prayer: 'PRAYER POINTS',
       announcements: 'ANNOUNCEMENTS',
+      gallery: 'GALLERY',
+      attendance: 'ATTENDANCE',
+      donations: 'DONATIONS',
     };
     if (tabParam && tabMap[tabParam]) {
       setActiveTab(tabMap[tabParam]);
@@ -197,6 +200,34 @@ export default function AdminDashboard() {
   const [visitMembers, setVisitMembers] = useState<Array<{ id: number; fullName: string }>>([]);
   const [visitMemberSearch, setVisitMemberSearch] = useState('');
 
+  const [galleryItems, setGalleryItems] = useState<Array<{ id: number; title: string; category: string; imageUrl: string; description?: string; albumYear?: number }>>([]);
+  const [newGallery, setNewGallery] = useState({ title: '', category: 'Worship', imageUrl: '', description: '' });
+  const [attendanceRecords, setAttendanceRecords] = useState<Array<{ id: number; serviceDate: string; serviceType: string; present: boolean; member?: { fullName?: string } }>>([]);
+  const [newAttendance, setNewAttendance] = useState({ memberId: '', serviceDate: '', serviceType: 'Sunday Service', present: true });
+  const [donationsList, setDonationsList] = useState<Array<{ id: number; receiptNumber: string; donorName: string; amount: number; purpose: string; paymentMethod: string; donationDate: string }>>([]);
+  const [newDonation, setNewDonation] = useState({ donorName: '', amount: '', purpose: 'Tithe / Offering', paymentMethod: 'UPI', donationDate: '' });
+
+  useEffect(() => {
+    if (activeTab === 'GALLERY') {
+      api.get('/gallery').then((res) => {
+        setGalleryItems(Array.isArray(res.data) ? res.data : res.data?.items || []);
+      }).catch(() => {});
+    } else if (activeTab === 'ATTENDANCE') {
+      api.get('/attendance').then((res) => {
+        setAttendanceRecords(Array.isArray(res.data) ? res.data : res.data?.records || []);
+      }).catch(() => {});
+      if (visitMembers.length === 0) {
+        api.get('/members?limit=200').then((res) => {
+          setVisitMembers(Array.isArray(res.data) ? res.data : res.data?.members || []);
+        }).catch(() => {});
+      }
+    } else if (activeTab === 'DONATIONS') {
+      api.get('/donations').then((res) => {
+        setDonationsList(Array.isArray(res.data) ? res.data : res.data?.donations || []);
+      }).catch(() => {});
+    }
+  }, [activeTab, visitMembers.length]);
+
   useEffect(() => {
     if (activeTab === 'ANNOUNCEMENTS') {
       api.get('/announcements').then((res) => {
@@ -289,7 +320,7 @@ export default function AdminDashboard() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'SONGS', 'FESTIVALS', 'YOUTUBE LIVE', 'PRAYER POINTS', 'ANNOUNCEMENTS'] as const).map((tab) => (
+          {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'SONGS', 'FESTIVALS', 'YOUTUBE LIVE', 'PRAYER POINTS', 'ANNOUNCEMENTS', 'GALLERY', 'ATTENDANCE', 'DONATIONS'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -2186,6 +2217,178 @@ export default function AdminDashboard() {
                         </div>
                       </div>
                       <p className="text-xs text-slate-600 whitespace-pre-wrap">{a.content}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'GALLERY' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await api.post('/gallery', newGallery);
+                setNewGallery({ title: '', category: 'Worship', imageUrl: '', description: '' });
+                const res = await api.get('/gallery');
+                setGalleryItems(Array.isArray(res.data) ? res.data : res.data?.items || []);
+              }}
+              className="card p-5 space-y-3"
+            >
+              <h2 className="font-serif font-bold text-lg">Add Gallery Photo</h2>
+              <input className="input" placeholder="Photo Title" value={newGallery.title} onChange={(e) => setNewGallery({ ...newGallery, title: e.target.value })} required />
+              <select className="input" value={newGallery.category} onChange={(e) => setNewGallery({ ...newGallery, category: e.target.value })}>
+                <option value="Worship">Worship</option>
+                <option value="Festivals">Festivals</option>
+                <option value="Youth">Youth</option>
+                <option value="Community">Community</option>
+              </select>
+              <input className="input" placeholder="Image URL (https://...)" value={newGallery.imageUrl} onChange={(e) => setNewGallery({ ...newGallery, imageUrl: e.target.value })} required />
+              <textarea className="input" rows={2} placeholder="Description (optional)" value={newGallery.description} onChange={(e) => setNewGallery({ ...newGallery, description: e.target.value })} />
+              <button className="btn-primary text-xs">Add Photo</button>
+            </form>
+
+            <div className="card p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif font-bold text-lg">Church Gallery ({galleryItems.length})</h2>
+                <button type="button" onClick={async () => { const res = await api.get('/gallery'); setGalleryItems(Array.isArray(res.data) ? res.data : res.data?.items || []); }} className="text-xs px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50">Refresh</button>
+              </div>
+              {galleryItems.length === 0 ? (
+                <p className="text-xs text-slate-400">No gallery photos found.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
+                  {galleryItems.map((g) => (
+                    <div key={g.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 space-y-1.5">
+                      <img src={g.imageUrl} alt={g.title} className="w-full h-28 object-cover rounded" />
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-semibold text-navy-900 truncate">{g.title}</div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await api.delete(`/gallery/${g.id}`);
+                            setGalleryItems((prev) => prev.filter((item) => item.id !== g.id));
+                          }}
+                          className="text-[11px] text-red-600 hover:underline"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                      <div className="text-[11px] text-slate-500">{g.category}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'ATTENDANCE' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await api.post('/attendance', newAttendance);
+                setNewAttendance({ memberId: '', serviceDate: '', serviceType: 'Sunday Service', present: true });
+                const res = await api.get('/attendance');
+                setAttendanceRecords(Array.isArray(res.data) ? res.data : res.data?.records || []);
+              }}
+              className="card p-5 space-y-3"
+            >
+              <h2 className="font-serif font-bold text-lg">Record Attendance</h2>
+              <select className="input" value={newAttendance.memberId} onChange={(e) => setNewAttendance({ ...newAttendance, memberId: e.target.value })} required>
+                <option value="">Select Member</option>
+                {visitMembers.map((m) => (
+                  <option key={m.id} value={m.id}>{m.fullName}</option>
+                ))}
+              </select>
+              <input className="input" type="date" value={newAttendance.serviceDate} onChange={(e) => setNewAttendance({ ...newAttendance, serviceDate: e.target.value })} required />
+              <select className="input" value={newAttendance.serviceType} onChange={(e) => setNewAttendance({ ...newAttendance, serviceType: e.target.value })}>
+                <option value="Sunday Service">Sunday Service</option>
+                <option value="Prayer Meeting">Prayer Meeting</option>
+                <option value="Youth Fellowship">Youth Fellowship</option>
+                <option value="Special Service">Special Service</option>
+              </select>
+              <label className="flex items-center gap-2 text-xs text-slate-700">
+                <input type="checkbox" checked={newAttendance.present} onChange={(e) => setNewAttendance({ ...newAttendance, present: e.target.checked })} />
+                Present
+              </label>
+              <button className="btn-primary text-xs">Save Attendance</button>
+            </form>
+
+            <div className="card p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif font-bold text-lg">Attendance Records ({attendanceRecords.length})</h2>
+                <button type="button" onClick={async () => { const res = await api.get('/attendance'); setAttendanceRecords(Array.isArray(res.data) ? res.data : res.data?.records || []); }} className="text-xs px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50">Refresh</button>
+              </div>
+              {attendanceRecords.length === 0 ? (
+                <p className="text-xs text-slate-400">No attendance records found.</p>
+              ) : (
+                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                  {attendanceRecords.map((r) => (
+                    <div key={r.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
+                      <div>
+                        <div className="font-semibold text-navy-900">{r.member?.fullName || 'Member'}</div>
+                        <div className="text-[11px] text-slate-500">{r.serviceType} · {new Date(r.serviceDate).toLocaleDateString()}</div>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${r.present ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                        {r.present ? 'Present' : 'Absent'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'DONATIONS' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await api.post('/donations', {
+                  ...newDonation,
+                  amount: Number(newDonation.amount),
+                  donationDate: newDonation.donationDate || new Date().toISOString().slice(0, 10),
+                });
+                setNewDonation({ donorName: '', amount: '', purpose: 'Tithe / Offering', paymentMethod: 'UPI', donationDate: '' });
+                const res = await api.get('/donations');
+                setDonationsList(Array.isArray(res.data) ? res.data : res.data?.donations || []);
+              }}
+              className="card p-5 space-y-3"
+            >
+              <h2 className="font-serif font-bold text-lg">Record Donation</h2>
+              <input className="input" placeholder="Donor Name" value={newDonation.donorName} onChange={(e) => setNewDonation({ ...newDonation, donorName: e.target.value })} required />
+              <input className="input" type="number" min="1" placeholder="Amount (₹)" value={newDonation.amount} onChange={(e) => setNewDonation({ ...newDonation, amount: e.target.value })} required />
+              <input className="input" placeholder="Purpose (e.g. Tithe / Building Fund)" value={newDonation.purpose} onChange={(e) => setNewDonation({ ...newDonation, purpose: e.target.value })} required />
+              <select className="input" value={newDonation.paymentMethod} onChange={(e) => setNewDonation({ ...newDonation, paymentMethod: e.target.value })}>
+                <option value="UPI">UPI</option>
+                <option value="Cash">Cash</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="Cheque">Cheque</option>
+              </select>
+              <input className="input" type="date" value={newDonation.donationDate} onChange={(e) => setNewDonation({ ...newDonation, donationDate: e.target.value })} />
+              <button className="btn-primary text-xs">Save Donation</button>
+            </form>
+
+            <div className="card p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif font-bold text-lg">Donations ({donationsList.length})</h2>
+                <button type="button" onClick={async () => { const res = await api.get('/donations'); setDonationsList(Array.isArray(res.data) ? res.data : res.data?.donations || []); }} className="text-xs px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50">Refresh</button>
+              </div>
+              {donationsList.length === 0 ? (
+                <p className="text-xs text-slate-400">No donations recorded.</p>
+              ) : (
+                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                  {donationsList.map((d) => (
+                    <div key={d.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
+                      <div>
+                        <div className="font-semibold text-navy-900">{d.donorName} · ₹{d.amount}</div>
+                        <div className="text-[11px] text-slate-500">{d.purpose} ({d.paymentMethod}) · {d.receiptNumber}</div>
+                      </div>
+                      <span className="text-[11px] text-slate-400">{new Date(d.donationDate).toLocaleDateString()}</span>
                     </div>
                   ))}
                 </div>
