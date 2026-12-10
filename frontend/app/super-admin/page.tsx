@@ -50,6 +50,12 @@ export default function SuperAdminPage() {
 
   useEffect(() => {
     if (!message) return;
+    const t = setTimeout(() => setMessage(''), 10000);
+    return () => clearTimeout(t);
+  }, [message]);
+
+  useEffect(() => {
+    if (!message) return;
     const t = setTimeout(() => setMessage(''), 5000);
     return () => clearTimeout(t);
   }, [message]);
