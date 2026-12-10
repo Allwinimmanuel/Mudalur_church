@@ -72,12 +72,12 @@ export default function AdminDashboard() {
     }
   }, [searchParams]);
   const [liveConfig, setLiveConfig] = useState<LiveConfig>({
-    channelName: 'Mudalur St Michaels church',
-    channelUrl: 'https://www.youtube.com/channel/UClLSO8J6hQHY8X5_OMZDfEA',
-    channelId: 'UClLSO8J6hQHY8X5_OMZDfEA',
+    channelName: '',
+    channelUrl: '',
+    channelId: '',
     videoId: '',
     isLive: false,
-    scheduledText: 'Sunday Worship: 10:30 AM',
+    scheduledText: '',
     upcomingStreams: [],
     recordings: [],
   });
