@@ -2266,9 +2266,31 @@ export default function AdminDashboard() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-slate-700">Image URL</label>
+                <label className="block text-xs font-semibold text-slate-700">Upload Photo from Device</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === 'string') {
+                        setNewGallery((prev) => ({ ...prev, imageUrl: reader.result as string }));
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                  className="block w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-900 hover:file:bg-slate-200"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-slate-700">Or Image URL</label>
                 <input className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none" placeholder="https://..." value={newGallery.imageUrl} onChange={(e) => setNewGallery({ ...newGallery, imageUrl: e.target.value })} required />
               </div>
+              {newGallery.imageUrl && (
+                <img src={newGallery.imageUrl} alt="Preview" className="w-full h-32 object-cover rounded-lg border border-slate-200" />
+              )}
               <div className="space-y-1">
                 <label className="block text-xs font-semibold text-slate-700">Description (optional)</label>
                 <textarea className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none" rows={2} placeholder="Short caption..." value={newGallery.description} onChange={(e) => setNewGallery({ ...newGallery, description: e.target.value })} />
