@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { PrayerStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
@@ -256,7 +257,27 @@ router.get('/anniversaries/upcoming', requireAuth, enforceTenantScope, async (_r
 // Announcements
 router.get('/announcements', async (req: Request, res: Response) => {
   try {
-    const churchId = await resolvePublicChurchIdFromRequest(req);
+    let churchId = await resolvePublicChurchIdFromRequest(req);
+    if (churchId === null && req.headers.authorization?.startsWith('Bearer ')) {
+      try {
+        const token = req.headers.authorization.slice(7);
+        const decoded = jwt.verify(token, process.env.JWT_SECRET || '') as { churchId?: number; role?: string };
+        if (decoded?.role === 'SUPER_ADMIN' && req.headers['x-church-id']) {
+          churchId = Number(req.headers['x-church-id']) || null;
+        } else if (decoded?.churchId) {
+          churchId = decoded.churchId;
+        }
+      } catch {
+        // ignore invalid token for public fallback
+      }
+    }
+    if (churchId === null && typeof req.query.churchCode === 'string' && req.query.churchCode.trim()) {
+      const ch = await prisma.church.findFirst({
+        where: { churchCode: req.query.churchCode.trim().toUpperCase(), isActive: true },
+        select: { id: true },
+      });
+      churchId = ch?.id ?? null;
+    }
     if (churchId === null) {
       res.json([]);
       return;
