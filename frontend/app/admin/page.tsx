@@ -141,6 +141,19 @@ export default function AdminDashboard() {
   const [festCatFilter, setFestCatFilter] = useState('All');
   const [festStatusFilter, setFestStatusFilter] = useState('All');
   const [festMsg, setFestMsg] = useState('');
+
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (liveMsg) timers.push(setTimeout(() => setLiveMsg(''), 10000));
+    if (bulkMessage) timers.push(setTimeout(() => setBulkMessage(''), 10000));
+    if (editSuccess) timers.push(setTimeout(() => setEditSuccess(''), 10000));
+    if (regMsg) timers.push(setTimeout(() => setRegMsg(''), 10000));
+    if (ppMsg) timers.push(setTimeout(() => setPpMsg(''), 10000));
+    if (inboxMsg) timers.push(setTimeout(() => setInboxMsg(''), 10000));
+    if (songMsg) timers.push(setTimeout(() => setSongMsg(''), 10000));
+    if (festMsg) timers.push(setTimeout(() => setFestMsg(''), 10000));
+    return () => timers.forEach(clearTimeout);
+  }, [liveMsg, bulkMessage, editSuccess, regMsg, ppMsg, inboxMsg, songMsg, festMsg]);
   const [festLoading, setFestLoading] = useState(false);
   const [importPreview, setImportPreview] = useState<{
     fileName: string;
