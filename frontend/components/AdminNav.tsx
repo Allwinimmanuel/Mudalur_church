@@ -58,7 +58,10 @@ export function AdminNav() {
         if (approved.length > 0) {
           const saved = Number(localStorage.getItem('admin_active_church_id'));
           const match = approved.find((m: { church: { id: number } }) => m.church.id === saved) || approved[0];
-          setChurchInfo(match.church);
+          const savedLogo = (() => {
+            try { return JSON.parse(localStorage.getItem('csim_user') || '{}')?.churchLogoUrl || null; } catch { return null; }
+          })();
+          setChurchInfo({ ...match.church, logoUrl: match.church.logoUrl || savedLogo });
           setLogoApiOrigin(apiOrigin);
         }
       })
