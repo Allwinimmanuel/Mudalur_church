@@ -63,7 +63,7 @@ export function AdminNav() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [pathname]);
 
   return (
     <div className="bg-[#0B1F3A] text-white border-b border-[#D4AF37]/30">
