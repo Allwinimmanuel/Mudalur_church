@@ -3,7 +3,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5055').replace(/\/api\/?$/, '');
+import { API_ORIGIN } from '@/lib/apiConfig';
+
+const API_BASE = API_ORIGIN;
 
 interface MemberRow {
   id: number;

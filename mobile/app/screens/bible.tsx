@@ -33,12 +33,21 @@ interface RawBook {
   Chapter?: RawChapter[];
 }
 
+type Testament = 'OT' | 'NT';
+type ViewMode = 'books' | 'chapters' | 'verses';
+
 export default function BibleScreen() {
   const [books, setBooks] = useState<RawBook[]>([]);
+  const [testament, setTestament] = useState<Testament>('OT');
+  const [viewMode, setViewMode] = useState<ViewMode>('books');
   const [bookIdx, setBookIdx] = useState(0);
   const [chapIdx, setChapIdx] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedBooks, setSelectedBooks] = useState<number[]>([]);
+  const [selectedChapters, setSelectedChapters] = useState<number[]>([]);
 
   const loadBible = useCallback(() => {
     setLoading(true);
@@ -87,69 +96,349 @@ export default function BibleScreen() {
     );
   }
 
+  const startIdx = testament === 'OT' ? 0 : 39;
+  const endIdx = testament === 'OT' ? Math.min(39, books.length) : Math.min(66, books.length);
+  const testamentBooks = books.slice(startIdx, endIdx);
+
   const currentBook = books[bookIdx];
   const chapters = currentBook?.Chapter || [];
-  const verses = chapters[chapIdx]?.Verse || [];
-  const bookTitle = TAMIL_BOOK_NAMES[bookIdx] || `Book ${bookIdx + 1}`;
+  const currentChapter = chapters[chapIdx];
+  const verses = currentChapter?.Verse || [];
 
-  return (
-    <View style={styles.container}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bookBar}>
-        {books.map((_, i) => (
+  const toggleBookSelection = (globalIdx: number) => {
+    setSelectedBooks((prev) =>
+      prev.includes(globalIdx) ? prev.filter((i) => i !== globalIdx) : [...prev, globalIdx]
+    );
+  };
+
+  const toggleChapterSelection = (cIdx: number) => {
+    setSelectedChapters((prev) =>
+      prev.includes(cIdx) ? prev.filter((i) => i !== cIdx) : [...prev, cIdx]
+    );
+  };
+
+  if (viewMode === 'books') {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.tabRow}>
           <TouchableOpacity
-            key={i}
-            style={[styles.chip, i === bookIdx && styles.chipActive]}
+            style={[styles.tabBtn, testament === 'OT' && styles.tabBtnActive]}
             onPress={() => {
-              setBookIdx(i);
-              setChapIdx(0);
+              setTestament('OT');
+              setSelectedBooks([]);
             }}
           >
-            <Text style={[styles.chipText, i === bookIdx && styles.chipTextActive]}>
-              {TAMIL_BOOK_NAMES[i] || `Book ${i + 1}`}
+            <Text style={[styles.tabText, testament === 'OT' && styles.tabTextActive]}>
+              பழைய ஏற்பாடு (39)
             </Text>
           </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chapBar}>
-        {chapters.map((_, i) => (
           <TouchableOpacity
-            key={i}
-            style={[styles.chapChip, i === chapIdx && styles.chipActive]}
-            onPress={() => setChapIdx(i)}
+            style={[styles.tabBtn, testament === 'NT' && styles.tabBtnActive]}
+            onPress={() => {
+              setTestament('NT');
+              setSelectedBooks([]);
+            }}
           >
-            <Text style={[styles.chipText, i === chapIdx && styles.chipTextActive]}>{i + 1}</Text>
+            <Text style={[styles.tabText, testament === 'NT' && styles.tabTextActive]}>
+              புதிய ஏற்பாடு (27)
+            </Text>
           </TouchableOpacity>
-        ))}
-      </ScrollView>
+        </View>
 
-      <ScrollView style={styles.versesWrap} contentContainerStyle={{ padding: 16 }}>
-        <Text style={styles.heading}>
-          {bookTitle} — அதிகாரம் {chapIdx + 1}
-        </Text>
-        {verses.map((v, idx) => (
-          <Text key={idx} style={styles.verse}>
-            <Text style={styles.verseNum}>{idx + 1}. </Text>
-            {v.Verse || ''}
+        <View style={styles.toolbar}>
+          <Text style={styles.toolbarTitle}>
+            {testament === 'OT' ? 'Old Testament Books' : 'New Testament Books'}
+            {selectionMode && selectedBooks.length > 0 ? ` · ${selectedBooks.length} selected` : ''}
           </Text>
+          <View style={styles.toolbarActions}>
+            {selectionMode && (
+              <>
+                <TouchableOpacity
+                  onPress={() =>
+                    setSelectedBooks(testamentBooks.map((_, i) => startIdx + i))
+                  }
+                >
+                  <Text style={styles.toolbarLink}>Select All</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setSelectedBooks([])}>
+                  <Text style={styles.toolbarLink}>Clear</Text>
+                </TouchableOpacity>
+              </>
+            )}
+            <TouchableOpacity
+              onPress={() => {
+                setSelectionMode((prev) => !prev);
+                setSelectedBooks([]);
+              }}
+            >
+              <Text style={styles.toolbarLink}>{selectionMode ? 'Done' : 'Select'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <ScrollView style={styles.whiteList}>
+          {testamentBooks.map((b, localIdx) => {
+            const globalIdx = startIdx + localIdx;
+            const chapCount = b.Chapter?.length || 0;
+            const isChecked = selectedBooks.includes(globalIdx);
+            return (
+              <TouchableOpacity
+                key={globalIdx}
+                style={styles.bookRow}
+                onPress={() => {
+                  if (selectionMode) {
+                    toggleBookSelection(globalIdx);
+                  } else {
+                    setBookIdx(globalIdx);
+                    setChapIdx(0);
+                    setSelectedChapters([]);
+                    setViewMode('chapters');
+                  }
+                }}
+              >
+                <View style={styles.bookRowLeft}>
+                  {selectionMode && (
+                    <View style={[styles.checkbox, isChecked && styles.checkboxChecked]}>
+                      {isChecked && <Text style={styles.checkmark}>✓</Text>}
+                    </View>
+                  )}
+                  <Text style={styles.bookSerial}>{localIdx + 1}.</Text>
+                  <Text style={styles.bookName}>{TAMIL_BOOK_NAMES[globalIdx] || `Book ${globalIdx + 1}`}</Text>
+                </View>
+                <View style={styles.bookRowRight}>
+                  <Text style={styles.chapterCount}>{chapCount} Chapters</Text>
+                  <Text style={styles.arrow}>›</Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  if (viewMode === 'chapters') {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.subHeader}>
+          <TouchableOpacity onPress={() => setViewMode('books')}>
+            <Text style={styles.backLink}>‹ Books</Text>
+          </TouchableOpacity>
+          <Text style={styles.subHeaderTitle}>
+            {TAMIL_BOOK_NAMES[bookIdx]} — {chapters.length} Chapters
+          </Text>
+          <TouchableOpacity
+            onPress={() => {
+              setSelectionMode((prev) => !prev);
+              setSelectedChapters([]);
+            }}
+          >
+            <Text style={styles.toolbarLink}>{selectionMode ? 'Done' : 'Select'}</Text>
+          </TouchableOpacity>
+        </View>
+
+        {selectionMode && (
+          <View style={styles.toolbar}>
+            <Text style={styles.toolbarTitle}>{selectedChapters.length} chapters selected</Text>
+            <View style={styles.toolbarActions}>
+              <TouchableOpacity onPress={() => setSelectedChapters(chapters.map((_, i) => i))}>
+                <Text style={styles.toolbarLink}>Select All</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setSelectedChapters([])}>
+                <Text style={styles.toolbarLink}>Clear</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        <ScrollView contentContainerStyle={styles.gridWrap}>
+          {chapters.map((_, i) => {
+            const isSelected = selectionMode ? selectedChapters.includes(i) : chapIdx === i;
+            return (
+              <TouchableOpacity
+                key={i}
+                style={[styles.chapterCell, isSelected && styles.chapterCellSelected]}
+                onPress={() => {
+                  if (selectionMode) {
+                    toggleChapterSelection(i);
+                  } else {
+                    setChapIdx(i);
+                    setViewMode('verses');
+                  }
+                }}
+              >
+                <Text style={[styles.chapterCellText, isSelected && styles.chapterCellTextSelected]}>
+                  {i + 1}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <View style={styles.subHeader}>
+        <TouchableOpacity onPress={() => setViewMode('chapters')}>
+          <Text style={styles.backLink}>‹ Chapters</Text>
+        </TouchableOpacity>
+        <Text style={styles.subHeaderTitle}>
+          {TAMIL_BOOK_NAMES[bookIdx]} — அதிகாரம் {chapIdx + 1}
+        </Text>
+        <View style={{ width: 50 }} />
+      </View>
+
+      <View style={styles.versesCard}>
+        {verses.map((v, idx) => (
+          <View key={idx} style={styles.verseRow}>
+            <Text style={styles.verseNum}>{idx + 1}</Text>
+            <Text style={styles.verseText}>{v.Verse || ''}</Text>
+          </View>
         ))}
-      </ScrollView>
-    </View>
+      </View>
+
+      <View style={styles.navRow}>
+        <TouchableOpacity
+          disabled={chapIdx === 0}
+          style={[styles.navBtn, chapIdx === 0 && styles.navBtnDisabled]}
+          onPress={() => setChapIdx((c) => Math.max(0, c - 1))}
+        >
+          <Text style={styles.navBtnText}>‹ Previous</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          disabled={chapIdx >= chapters.length - 1}
+          style={[styles.navBtn, chapIdx >= chapters.length - 1 && styles.navBtnDisabled]}
+          onPress={() => setChapIdx((c) => Math.min(chapters.length - 1, c + 1))}
+        >
+          <Text style={styles.navBtnText}>Next ›</Text>
+        </TouchableOpacity>
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  bookBar: { maxHeight: 50, backgroundColor: COLORS.white, paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: 1, borderColor: COLORS.border },
-  chapBar: { maxHeight: 46, backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 6 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#E2E8F0', marginRight: 8 },
-  chapChip: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, backgroundColor: COLORS.white, marginRight: 6 },
-  chipActive: { backgroundColor: COLORS.navy },
-  chipText: { fontSize: 13, fontWeight: '600', color: COLORS.navy },
-  chipTextActive: { color: COLORS.gold },
-  versesWrap: { flex: 1 },
-  heading: { fontSize: 17, fontWeight: '700', color: COLORS.navy, marginBottom: 12 },
-  verse: { fontSize: 15, color: COLORS.text, lineHeight: 24, marginBottom: 10 },
-  verseNum: { fontWeight: '700', color: COLORS.navy },
+  screen: { flex: 1, backgroundColor: '#FFFFFF' },
+  content: { padding: 16, paddingBottom: 32 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+  tabRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    padding: 4,
+    margin: 12,
+    borderRadius: 10,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  tabBtnActive: {
+    backgroundColor: COLORS.navy,
+  },
+  tabText: { fontSize: 13, fontWeight: '700', color: '#475569' },
+  tabTextActive: { color: '#FFFFFF' },
+  toolbar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  toolbarTitle: { fontSize: 12, fontWeight: '600', color: '#475569' },
+  toolbarActions: { flexDirection: 'row', gap: 14 },
+  toolbarLink: { fontSize: 12, fontWeight: '700', color: COLORS.navy },
+  whiteList: { flex: 1, backgroundColor: '#FFFFFF' },
+  bookRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+  },
+  bookRowLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  bookSerial: { fontSize: 13, fontWeight: '700', color: '#64748B', width: 26 },
+  bookName: { fontSize: 15, fontWeight: '600', color: COLORS.navy },
+  bookRowRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  chapterCount: { fontSize: 12, color: '#64748B', fontWeight: '500' },
+  arrow: { fontSize: 18, color: '#94A3B8', fontWeight: '600' },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: '#94A3B8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxChecked: {
+    backgroundColor: COLORS.navy,
+    borderColor: COLORS.navy,
+  },
+  checkmark: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  subHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+  },
+  backLink: { fontSize: 13, fontWeight: '700', color: COLORS.navy },
+  subHeaderTitle: { fontSize: 14, fontWeight: '800', color: COLORS.navy },
+  gridWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    padding: 12,
+    gap: 8,
+  },
+  chapterCell: {
+    width: '12.5%',
+    aspectRatio: 1,
+    borderRadius: 8,
+    backgroundColor: '#EBF4FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chapterCellSelected: {
+    backgroundColor: COLORS.navy,
+    borderColor: COLORS.navy,
+  },
+  chapterCellText: { fontSize: 14, fontWeight: '700', color: '#1E3A8A' },
+  chapterCellTextSelected: { color: '#FFFFFF' },
+  versesCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginTop: 12,
+    gap: 10,
+  },
+  verseRow: { flexDirection: 'row', gap: 10 },
+  verseNum: { fontSize: 12, fontWeight: '800', color: COLORS.gold, width: 24 },
+  verseText: { flex: 1, fontSize: 15, lineHeight: 24, color: COLORS.navy },
+  navRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16, gap: 12 },
+  navBtn: {
+    flex: 1,
+    backgroundColor: COLORS.navy,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  navBtnDisabled: { opacity: 0.4 },
+  navBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
 });

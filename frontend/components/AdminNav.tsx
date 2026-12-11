@@ -18,6 +18,7 @@ import {
   ListOrdered,
   Building2,
 } from 'lucide-react';
+import { resolveLogoApiOrigin, resolveLogoSrc } from '@/lib/logoApi';
 
 const ADMIN_LINKS = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard, exact: true },
@@ -37,12 +38,17 @@ const ADMIN_LINKS = [
 
 export function AdminNav() {
   const pathname = usePathname();
-  const [churchInfo, setChurchInfo] = React.useState<{ churchCode: string; name: string } | null>(null);
+  const [churchInfo, setChurchInfo] = React.useState<{ churchCode: string; name: string; logoUrl?: string | null } | null>(null);
+  const [logoApiOrigin, setLogoApiOrigin] = React.useState<string | null>(null);
+  const logoSrc = resolveLogoSrc(churchInfo?.logoUrl, logoApiOrigin);
 
   React.useEffect(() => {
     const token = localStorage.getItem('csim_token') || localStorage.getItem('token');
     if (!token) return;
-    const apiOrigin = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5055').replace(/\/api\/?$/, '');
+    // No hard-coded fallback: without a valid API URL the nav keeps the default icon.
+    const resolved = resolveLogoApiOrigin(window.location.hostname);
+    if (!resolved.ok) return;
+    const apiOrigin = resolved.origin;
     fetch(`${apiOrigin}/api/churches/my-memberships`, {
       headers: { Authorization: `Bearer ${token}` },
     })
@@ -53,6 +59,7 @@ export function AdminNav() {
           const saved = Number(localStorage.getItem('admin_active_church_id'));
           const match = approved.find((m: { church: { id: number } }) => m.church.id === saved) || approved[0];
           setChurchInfo(match.church);
+          setLogoApiOrigin(apiOrigin);
         }
       })
       .catch(() => {});
@@ -62,7 +69,15 @@ export function AdminNav() {
     <div className="bg-[#0B1F3A] text-white border-b border-[#D4AF37]/30">
       <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10">
         <div className="flex items-center gap-2.5">
-          <Building2 className="w-5 h-5 text-[#D4AF37]" />
+          {logoSrc ? (
+            <img
+              src={logoSrc}
+              alt={churchInfo?.name || 'Church logo'}
+              className="w-7 h-7 rounded-full object-cover border border-[#D4AF37]/60 bg-white"
+            />
+          ) : (
+            <Building2 className="w-5 h-5 text-[#D4AF37]" />
+          )}
           <span className="font-bold text-sm sm:text-base">
             {churchInfo?.name || 'Church Connect'}
           </span>
@@ -70,7 +85,12 @@ export function AdminNav() {
             {churchInfo?.churchCode || 'PORTAL'}
           </span>
         </div>
-        <span className="text-xs text-slate-300">Church Admin Portal</span>
+        <div className="flex items-center gap-3">
+          <Link href="/admin/setup-logo" className="text-xs text-[#D4AF37] hover:underline font-medium">
+            {churchInfo?.logoUrl ? 'Update Logo' : 'Add Logo'}
+          </Link>
+          <span className="text-xs text-slate-300">Church Admin Portal</span>
+        </div>
       </div>
 
       <nav className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center gap-1.5">

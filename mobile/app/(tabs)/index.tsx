@@ -124,7 +124,18 @@ tintColor = { COLORS.gold }
     >
       <View style={styles.hero}>
         <View style={styles.heroTop}>
-          <Image source={require('../../assets/images/icon.png')} style={styles.logo} />
+          <Image
+            source={
+              activeChurch?.logoUrl
+                ? {
+                    uri: activeChurch.logoUrl.startsWith('/uploads/')
+                      ? `${require('../../src/api/client').API_BASE_URL}${activeChurch.logoUrl}`
+                      : activeChurch.logoUrl,
+                  }
+                : require('../../assets/images/icon.png')
+            }
+            style={styles.logo}
+          />
           <View style={styles.heroTextWrap}>
             <Text style={styles.churchName}>
               {activeChurch?.name || 'Church Connect'}
