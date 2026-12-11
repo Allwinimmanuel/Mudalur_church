@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, TextInput } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS } from '../../src/theme/colors';
 import { WEB_BASE_URL } from '../../src/api/client';
 import { AppButton, EmptyState, SkeletonCard } from '../../src/components/UI';
@@ -48,6 +49,47 @@ export default function BibleScreen() {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedBooks, setSelectedBooks] = useState<number[]>([]);
   const [selectedChapters, setSelectedChapters] = useState<number[]>([]);
+
+  const [fontSize, setFontSize] = useState(15);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [bookmarks, setBookmarks] = useState<string[]>([]);
+  const [showBookmarks, setShowBookmarks] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem('csim_bible_bookmarks')
+      .then((raw) => {
+        if (raw) setBookmarks(JSON.parse(raw));
+      })
+      .catch(() => {});
+  }, []);
+
+  const toggleBookmark = useCallback((key: string) => {
+    setBookmarks((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [key, ...prev];
+      AsyncStorage.setItem('csim_bible_bookmarks', JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) return [];
+    const results: Array<{ bIdx: number; cIdx: number; vIdx: number; text: string }> = [];
+    for (let bIdx = 0; bIdx < books.length; bIdx++) {
+      const chaps = books[bIdx]?.Chapter || [];
+      for (let cIdx = 0; cIdx < chaps.length; cIdx++) {
+        const vs = chaps[cIdx]?.Verse || [];
+        for (let vIdx = 0; vIdx < vs.length; vIdx++) {
+          const text = vs[vIdx]?.Verse || '';
+          if (text.includes(q)) {
+            results.push({ bIdx, cIdx, vIdx, text });
+            if (results.length >= 40) return results;
+          }
+        }
+      }
+    }
+    return results;
+  }, [books, searchQuery]);
 
   const loadBible = useCallback(() => {
     setLoading(true);
@@ -120,6 +162,85 @@ export default function BibleScreen() {
   if (viewMode === 'books') {
     return (
       <View style={styles.screen}>
+        <View style={styles.searchBarRow}>
+          <TextInput
+            style={styles.searchInput}
+            placeholder="வசனம் தேடுங்கள் (Search verses)..."
+            placeholderTextColor="#94A3B8"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          <TouchableOpacity
+            style={[styles.bookmarkFilterBtn, showBookmarks && styles.bookmarkFilterBtnActive]}
+            onPress={() => setShowBookmarks((p) => !p)}
+          >
+            <Text style={[styles.bookmarkFilterText, showBookmarks && { color: '#FFFFFF' }]}>
+              ★ ({bookmarks.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {searchQuery.trim().length >= 2 ? (
+          <ScrollView style={styles.whiteList}>
+            {searchResults.length === 0 ? (
+              <Text style={styles.emptySearchText}>No matching verses found.</Text>
+            ) : (
+              searchResults.map((r, i) => (
+                <TouchableOpacity
+                  key={i}
+                  style={styles.searchResultRow}
+                  onPress={() => {
+                    setBookIdx(r.bIdx);
+                    setChapIdx(r.cIdx);
+                    setSearchQuery('');
+                    setViewMode('verses');
+                  }}
+                >
+                  <Text style={styles.searchResultRef}>
+                    {TAMIL_BOOK_NAMES[r.bIdx]} {r.cIdx + 1}:{r.vIdx + 1}
+                  </Text>
+                  <Text style={styles.searchResultText} numberOfLines={2}>
+                    {r.text}
+                  </Text>
+                </TouchableOpacity>
+              ))
+            )}
+          </ScrollView>
+        ) : showBookmarks ? (
+          <ScrollView style={styles.whiteList}>
+            {bookmarks.length === 0 ? (
+              <Text style={styles.emptySearchText}>No bookmarked verses yet. Tap any verse while reading to bookmark it.</Text>
+            ) : (
+              bookmarks.map((key) => {
+                const [bStr, cStr, vStr] = key.split(':');
+                const bIdx = Number(bStr);
+                const cIdx = Number(cStr);
+                const vIdx = Number(vStr);
+                const vText = books[bIdx]?.Chapter?.[cIdx]?.Verse?.[vIdx]?.Verse || '';
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    style={styles.searchResultRow}
+                    onPress={() => {
+                      setBookIdx(bIdx);
+                      setChapIdx(cIdx);
+                      setShowBookmarks(false);
+                      setViewMode('verses');
+                    }}
+                  >
+                    <Text style={styles.searchResultRef}>
+                      ★ {TAMIL_BOOK_NAMES[bIdx]} {cIdx + 1}:{vIdx + 1}
+                    </Text>
+                    <Text style={styles.searchResultText} numberOfLines={2}>
+                      {vText}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })
+            )}
+          </ScrollView>
+        ) : (
+          <>
         <View style={styles.tabRow}>
           <TouchableOpacity
             style={[styles.tabBtn, testament === 'OT' && styles.tabBtnActive]}
@@ -213,6 +334,8 @@ export default function BibleScreen() {
             );
           })}
         </ScrollView>
+          </>
+        )}
       </View>
     );
   }
@@ -287,16 +410,27 @@ export default function BibleScreen() {
         <Text style={styles.subHeaderTitle}>
           {TAMIL_BOOK_NAMES[bookIdx]} — அதிகாரம் {chapIdx + 1}
         </Text>
-        <View style={{ width: 50 }} />
+        <View style={styles.fontControls}>
+          <TouchableOpacity onPress={() => setFontSize((f) => Math.max(12, f - 2))} style={styles.fontBtn}>
+            <Text style={styles.fontBtnText}>A-</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setFontSize((f) => Math.min(24, f + 2))} style={styles.fontBtn}>
+            <Text style={styles.fontBtnText}>A+</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={styles.versesCard}>
-        {verses.map((v, idx) => (
-          <View key={idx} style={styles.verseRow}>
-            <Text style={styles.verseNum}>{idx + 1}</Text>
-            <Text style={styles.verseText}>{v.Verse || ''}</Text>
-          </View>
-        ))}
+        {verses.map((v, idx) => {
+          const bKey = `${bookIdx}:${chapIdx}:${idx}`;
+          const isBookmarked = bookmarks.includes(bKey);
+          return (
+            <TouchableOpacity key={idx} style={styles.verseRow} onPress={() => toggleBookmark(bKey)}>
+              <Text style={styles.verseNum}>{isBookmarked ? '★' : idx + 1}</Text>
+              <Text style={[styles.verseText, { fontSize, lineHeight: Math.round(fontSize * 1.6) }]}>{v.Verse || ''}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       <View style={styles.navRow}>
@@ -441,4 +575,16 @@ const styles = StyleSheet.create({
   },
   navBtnDisabled: { opacity: 0.4 },
   navBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  searchBarRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 10, alignItems: 'center' },
+  searchInput: { flex: 1, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, color: '#0F172A', backgroundColor: '#FFFFFF' },
+  bookmarkFilterBtn: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC' },
+  bookmarkFilterBtnActive: { backgroundColor: COLORS.navy, borderColor: COLORS.navy },
+  bookmarkFilterText: { fontSize: 12, fontWeight: '700', color: COLORS.navy },
+  searchResultRow: { padding: 14, borderBottomWidth: 1, borderBottomColor: '#F1F5F9', backgroundColor: '#FFFFFF' },
+  searchResultRef: { fontSize: 12, fontWeight: '700', color: COLORS.navy, marginBottom: 3 },
+  searchResultText: { fontSize: 13, color: '#334155', lineHeight: 19 },
+  emptySearchText: { padding: 24, textAlign: 'center', color: '#64748B', fontSize: 13 },
+  fontControls: { flexDirection: 'row', gap: 6 },
+  fontBtn: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' },
+  fontBtnText: { fontSize: 12, fontWeight: '700', color: COLORS.navy },
 });
