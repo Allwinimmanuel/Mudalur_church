@@ -63,5 +63,6 @@ export function resolveLogoSrc(logoUrl: string | null | undefined, apiOrigin: st
     return apiOrigin ? `${apiOrigin}${logoUrl}` : null;
   }
   if (/^https?:\/\//i.test(logoUrl)) return logoUrl;
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(logoUrl)) return logoUrl;
   return null;
 }
