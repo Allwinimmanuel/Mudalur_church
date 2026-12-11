@@ -162,7 +162,6 @@ export default function SetupChurchLogoPage() {
 
       const savedSrc = resolveLogoSrc(data.logoUrl, apiOrigin);
       setExistingLogoSrc(savedSrc);
-      setSelectedDataUrl('');
       try {
         const raw = localStorage.getItem('csim_user');
         if (raw && data.logoUrl) {
