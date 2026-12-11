@@ -1,7 +1,0 @@
-APK: C:\Users\alwin immanuel.J\Downloads\Aaradhanai Geethangal.apk
-Total index lines in res/j9.txt: 866
-Total mapped res/*.txt in resources.arsc: 868
-Extracted records: 866
-Unique song numbers: 861
-Missing song numbers (1..861): 0
-Issues logged: 5
