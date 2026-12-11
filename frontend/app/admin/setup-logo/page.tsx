@@ -174,6 +174,7 @@ export default function SetupChurchLogoPage() {
       } catch {}
 
       setSuccess('Church logo saved successfully! Redirecting to dashboard...');
+      window.dispatchEvent(new Event('church-logo-updated'));
       setTimeout(() => {
         router.replace(getDashboardTarget());
       }, 1000);
