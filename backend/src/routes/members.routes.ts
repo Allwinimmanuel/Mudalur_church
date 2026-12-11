@@ -6,6 +6,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { enforceTenantScope } from '../middleware/churchAuth';
 import { logActivity } from '../utils/audit';
+import { sendCelebrationEmail } from '../utils/emailOtp';
 
 const router = Router();
 const ALLOWED_IMPORT_EXTS = new Set(['.csv', '.xlsx', '.xls']);
@@ -1196,7 +1197,9 @@ router.delete(
   }
 );
 
-import { sendCelebrationEmail } from '../utils/emailOtp';
+const GREETING_TITLE_MAX = 150;
+const GREETING_MESSAGE_MAX = 2000;
+const GREETING_EMAIL_CONCURRENCY = 5;
 
 router.post(
   '/send-greeting',
@@ -1206,34 +1209,70 @@ router.post(
   async (req: Request, res: Response) => {
     try {
       const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      // A greeting must always target exactly one church. A Super Admin without an
+      // active church (X-Church-Id) would otherwise email members of every church.
+      if (authChurchId === undefined || authChurchId === null) {
+        res.status(400).json({ error: 'Select a church before sending a greeting.' });
+        return;
+      }
+
       const title = String(req.body?.title || '').trim();
       const message = String(req.body?.message || '').trim();
       if (!title || !message) {
         res.status(400).json({ error: 'Greeting title and message are required.' });
         return;
       }
+      if (title.length > GREETING_TITLE_MAX || message.length > GREETING_MESSAGE_MAX) {
+        res.status(400).json({
+          error: `Title must be at most ${GREETING_TITLE_MAX} characters and message at most ${GREETING_MESSAGE_MAX}.`,
+        });
+        return;
+      }
 
       const members = await prisma.member.findMany({
-        where: {
-          ...(authChurchId !== undefined ? { churchId: authChurchId } : {}),
-          status: 'ACTIVE',
-        },
-        select: { id: true, userId: true, email: true, fullName: true },
+        where: { churchId: authChurchId, status: 'ACTIVE', isSyntheticQaTest: false },
+        select: { id: true, userId: true, email: true },
       });
 
-      const emails = Array.from(new Set(members.map((m) => m.email?.trim().toLowerCase()).filter(Boolean) as string[]));
+      // Respect members who turned off GENERAL notifications for this church.
+      const memberUserIds = Array.from(
+        new Set(members.map((m) => m.userId).filter((id): id is number => Boolean(id)))
+      );
+      const optedOut = new Set(
+        memberUserIds.length === 0
+          ? []
+          : (
+              await prisma.notificationPreference.findMany({
+                where: { churchId: authChurchId, category: 'GENERAL', enabled: false, userId: { in: memberUserIds } },
+                select: { userId: true },
+              })
+            ).map((p) => p.userId)
+      );
+      const recipients = members.filter((m) => !(m.userId && optedOut.has(m.userId)));
+      const skippedOptOut = members.length - recipients.length;
+
+      const emails = Array.from(
+        new Set(recipients.map((m) => m.email?.trim().toLowerCase()).filter(Boolean) as string[])
+      );
       let sentCount = 0;
-      for (const email of emails) {
-        try {
-          await sendCelebrationEmail(email, title, message);
-          sentCount++;
-        } catch {
-          // Continue sending to remaining members
+      let failedCount = 0;
+      for (let i = 0; i < emails.length; i += GREETING_EMAIL_CONCURRENCY) {
+        const batch = emails.slice(i, i + GREETING_EMAIL_CONCURRENCY);
+        const results = await Promise.allSettled(batch.map((email) => sendCelebrationEmail(email, title, message)));
+        for (const result of results) {
+          if (result.status === 'fulfilled') {
+            sentCount++;
+          } else {
+            failedCount++;
+            console.error('send-greeting email failed:', result.reason instanceof Error ? result.reason.message : result.reason);
+          }
         }
       }
 
-      const userIds = Array.from(new Set(members.map((m) => m.userId).filter((id): id is number => Boolean(id))));
-      if (authChurchId !== undefined && userIds.length > 0) {
+      const userIds = Array.from(
+        new Set(recipients.map((m) => m.userId).filter((id): id is number => Boolean(id)))
+      );
+      if (userIds.length > 0) {
         await prisma.notification.createMany({
           data: userIds.map((userId) => ({
             churchId: authChurchId,
@@ -1245,7 +1284,16 @@ router.post(
         });
       }
 
-      res.json({ sentCount, notifiedUsers: userIds.length });
+      await logActivity({
+        userId: req.user?.userId,
+        action: 'SEND_GREETING',
+        entity: 'Church',
+        entityId: String(authChurchId),
+        details: `"${title}" sent=${sentCount} failed=${failedCount} optedOut=${skippedOptOut} notified=${userIds.length}`,
+        ipAddress: req.ip,
+      });
+
+      res.json({ sentCount, failedCount, skippedOptOut, notifiedUsers: userIds.length });
     } catch (err) {
       console.error('send-greeting error:', err);
       res.status(500).json({ error: 'Failed to send festival greeting.' });

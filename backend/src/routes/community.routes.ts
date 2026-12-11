@@ -4,7 +4,7 @@ import rateLimit from 'express-rate-limit';
 import { PrayerStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { notifyApprovedChurchMembers } from '../lib/notificationService';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requireRole, resolveJwtSecret } from '../middleware/auth';
 import { enforceTenantScope, resolvePublicChurchIdFromRequest } from '../middleware/churchAuth';
 import { logActivity } from '../utils/audit';
 
@@ -261,7 +261,7 @@ router.get('/announcements', async (req: Request, res: Response) => {
     if (churchId === null && req.headers.authorization?.startsWith('Bearer ')) {
       try {
         const token = req.headers.authorization.slice(7);
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || '') as { churchId?: number; role?: string };
+        const decoded = jwt.verify(token, resolveJwtSecret(), { algorithms: ['HS256'] }) as { churchId?: number; role?: string };
         if (decoded?.role === 'SUPER_ADMIN' && req.headers['x-church-id']) {
           churchId = Number(req.headers['x-church-id']) || null;
         } else if (decoded?.churchId) {

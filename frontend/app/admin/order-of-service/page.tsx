@@ -3,7 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { ListOrdered, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://mudalur-church.onrender.com').replace(/\/api\/?$/, '');
+import { API_ORIGIN } from '@/lib/apiConfig';
+
+const API_URL = API_ORIGIN;
 
 interface ProgrammeItem {
   uiKey?: string;

@@ -1,5 +1,6 @@
 'use client';
 
+import { API_BASE_URL } from '@/lib/apiConfig';
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -1324,7 +1325,7 @@ export default function AdminDashboard() {
                       type="button"
                       onClick={async () => {
                         const token = localStorage.getItem('csim_token');
-                        const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+                        const base = API_BASE_URL;
                         const resp = await fetch(`${base}/events/${regEventId}/registrations/export`, {
                           headers: token ? { Authorization: `Bearer ${token}` } : {},
                         });
@@ -1683,7 +1684,7 @@ export default function AdminDashboard() {
                       type="button"
                       onClick={async () => {
                         const token = localStorage.getItem('csim_token');
-                        const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+                        const base = API_BASE_URL;
                         const resp = await fetch(`${base}/events/${regEventId}/registrations/export`, {
                           headers: token ? { Authorization: `Bearer ${token}` } : {},
                         });

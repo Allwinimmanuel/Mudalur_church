@@ -6,9 +6,6 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import dns from 'node:dns/promises';
-import net from 'node:net';
-import fs from 'node:fs';
 
 import { prisma } from './lib/prisma';
 
@@ -32,6 +29,7 @@ import notificationsRoutes from './routes/notifications.routes';
 import analyticsRoutes from './routes/analytics.routes';
 import invitationsRoutes from './routes/invitations.routes';
 import { enforceTenantScope } from './middleware/churchAuth';
+import { LOGO_UPLOAD_ROOT, LOGO_UPLOAD_JSON_LIMIT_BYTES } from './lib/logoStorage';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -71,7 +69,26 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '5mb' }));
+// JSON body parsing. The church logo upload route gets a slightly larger limit
+// (a 5 MB image is ~6.7 MB as base64 JSON); every other route keeps the 5 MB limit.
+// The 5 MB decoded-image limit itself is enforced in lib/logoStorage.
+const LOGO_UPLOAD_ROUTE = '/api/churches/logo';
+const defaultJsonParser = express.json({ limit: '5mb' });
+const logoJsonParser = express.json({ limit: LOGO_UPLOAD_JSON_LIMIT_BYTES });
+app.use((req, res, next) => {
+  const normalizedPath = req.path.replace(/\/+$/, '').toLowerCase();
+  if (req.method === 'POST' && normalizedPath === LOGO_UPLOAD_ROUTE) {
+    logoJsonParser(req, res, (err?: unknown) => {
+      if ((err as { type?: string } | undefined)?.type === 'entity.too.large') {
+        res.status(413).json({ error: 'Logo image must be 5 MB or smaller.' });
+        return;
+      }
+      next(err);
+    });
+    return;
+  }
+  defaultJsonParser(req, res, next);
+});
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -80,6 +97,20 @@ const apiLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Public church logo files. Helmet's default Cross-Origin-Resource-Policy (same-origin)
+// blocks the Admin web app (a different origin) from rendering them, so it is relaxed
+// to cross-origin for this static route ONLY. Helmet's nosniff and CSP headers still apply.
+app.use(
+  '/uploads/church-logos',
+  express.static(LOGO_UPLOAD_ROOT, {
+    dotfiles: 'deny',
+    index: false,
+    redirect: false,
+    setHeaders: (res) => {
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    },
+  })
+);
 app.use('/api', apiLimiter);
 
 // Health check
@@ -88,128 +119,6 @@ app.get('/api/health', (_req, res) => {
     status: 'ok',
     service: 'CSI Mudalur Church API',
   });
-});
-
-// Temporary database diagnostic
-app.get('/api/diagnostics/db-network', async (_req, res) => {
-  try {
-    const databaseUrl = process.env.DATABASE_URL;
-
-    if (!databaseUrl) {
-      res.status(500).json({
-        error: 'DATABASE_URL is missing',
-      });
-      return;
-    }
-
-    const dbUrl = new URL(databaseUrl);
-    const host = dbUrl.hostname;
-    const port = Number(dbUrl.port || 3306);
-
-    // Check SSL certificate path
-    const certificateSetting = dbUrl.searchParams.get('sslcert');
-
-    const certificatePath = certificateSetting
-      ? path.resolve(
-        process.cwd(),
-        decodeURIComponent(certificateSetting)
-      )
-      : null;
-
-    const certificateExists = certificatePath
-      ? fs.existsSync(certificatePath)
-      : false;
-
-    const certificateSize =
-      certificateExists && certificatePath
-        ? fs.statSync(certificatePath).size
-        : 0;
-
-    // Check DNS
-    let dnsResult;
-
-    try {
-      dnsResult = await dns.lookup(host);
-    } catch (error) {
-      res.status(503).json({
-        stage: 'DNS',
-        status: 'FAILED',
-        error:
-          error instanceof Error
-            ? error.message
-            : 'DNS lookup failed',
-      });
-      return;
-    }
-
-    // Check TCP connectivity
-    const tcpResult = await new Promise<string>((resolve) => {
-      const socket = net.createConnection({ host, port });
-
-      socket.setTimeout(7000);
-
-      socket.once('connect', () => {
-        socket.destroy();
-        resolve('CONNECTED');
-      });
-
-      socket.once('timeout', () => {
-        socket.destroy();
-        resolve('TIMEOUT');
-      });
-
-      socket.once('error', (error: NodeJS.ErrnoException) => {
-        resolve(`FAILED: ${error.code || 'UNKNOWN'}`);
-      });
-    });
-
-    // Test actual Prisma database connection
-    try {
-      await prisma.$queryRaw`SELECT 1`;
-
-      res.json({
-        dns: 'SUCCESS',
-        resolvedAddress: dnsResult.address,
-        tcp: tcpResult,
-        port,
-        sslCertificate: {
-          configured: Boolean(certificateSetting),
-          exists: certificateExists,
-          sizeBytes: certificateSize,
-        },
-        prisma: 'CONNECTED',
-        database: 'SUCCESS',
-      });
-    } catch (error) {
-      const prismaError = error as {
-        name?: string;
-        code?: string;
-        message?: string;
-      };
-
-      console.error('Database diagnostic failed:', error);
-
-      res.status(503).json({
-        dns: 'SUCCESS',
-        tcp: tcpResult,
-        sslCertificate: {
-          configured: Boolean(certificateSetting),
-          exists: certificateExists,
-          sizeBytes: certificateSize,
-        },
-        prisma: 'FAILED',
-        errorName: prismaError.name || 'UnknownError',
-        errorCode: prismaError.code || 'UNKNOWN',
-        errorMessage: prismaError.message || 'Database query failed',
-      });
-    }
-  } catch (error) {
-    console.error('Diagnostic configuration failed:', error);
-
-    res.status(500).json({
-      error: 'Diagnostic configuration failed',
-    });
-  }
 });
 
 // API routes
@@ -273,16 +182,30 @@ app.listen(PORT, () => {
     startGreetingScheduler();
   }
   if (process.env.NODE_ENV !== 'test') {
+    // SUPER_ADMIN_PASSWORD only bootstraps the first Super Admin when none exists.
+    // Existing Super Admin passwords are never overwritten on startup unless
+    // SUPER_ADMIN_PASSWORD_RESET=true is set explicitly (remove it again after one deploy).
     const envSuperAdminPw = process.env.SUPER_ADMIN_PASSWORD?.trim();
+    const forceReset = process.env.SUPER_ADMIN_PASSWORD_RESET === 'true';
     if (envSuperAdminPw) {
       bcrypt
         .hash(envSuperAdminPw, 10)
         .then(async (passwordHash) => {
-          const updated = await prisma.user.updateMany({
+          const existingCount = await prisma.user.count({
             where: { role: { name: 'SUPER_ADMIN' } },
-            data: { passwordHash, isActive: true, isVerified: true },
           });
-          if (updated.count === 0) {
+          if (existingCount > 0) {
+            if (!forceReset) return;
+            const updated = await prisma.user.updateMany({
+              where: { role: { name: 'SUPER_ADMIN' } },
+              data: { passwordHash, isActive: true, isVerified: true },
+            });
+            console.warn(
+              `SUPER_ADMIN_PASSWORD_RESET=true: reset password for ${updated.count} Super Admin account(s). Remove this variable now.`
+            );
+            return;
+          }
+          {
             const superRole = await prisma.userRole.upsert({
               where: { name: 'SUPER_ADMIN' },
               update: {},

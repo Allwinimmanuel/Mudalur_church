@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 
-const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5055').replace(/\/api\/?$/, '');
+import { API_ORIGIN } from '@/lib/apiConfig';
 
 interface Membership {
   id: number;

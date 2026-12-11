@@ -40,3 +40,14 @@ backend/dist-seed/
 
 .env.test
 backend/.env.test
+
+# Local church logo uploads (generated at runtime, never commit)
+backend/uploads/
+
+# Local browser test profiles
+chrome-test-profile/
+
+# Database dumps (contain member personal data, never commit)
+*.sql.bak
+*_backup.sql
+*.dump

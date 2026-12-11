@@ -4,6 +4,13 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { requireApprovedMembership, enforceTenantScope } from '../middleware/churchAuth';
+import {
+  saveChurchLogo,
+  deleteChurchLogoFile,
+  decodeLogoDataUrl,
+  LogoValidationError,
+  ValidatedLogo,
+} from '../lib/logoStorage';
 
 const router = Router();
 
@@ -951,5 +958,104 @@ router.get('/resolve-host/:host', async (req: Request, res: Response) => {
     res.status(500).json({ error: 'Failed to resolve church host.' });
   }
 });
+
+/**
+ * Church logo upload (local disk storage + MySQL path).
+ *
+ * Authorization is intentionally stricter than enforceTenantScope:
+ * - The client must send an explicit churchId (the admin's selected active church).
+ * - SUPER_ADMIN may manage any existing church's logo.
+ * - CHURCH_ADMIN may manage a logo only when they are the church's assigned admin
+ *   (Church.adminUserId) AND still hold an active, approved membership there.
+ *   Ordinary approved membership in another church never grants this permission.
+ */
+router.post(
+  '/churches/logo',
+  requireAuth,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as { churchId?: unknown; imageDataUrl?: unknown };
+      const churchId = Number(body.churchId);
+      if (!Number.isInteger(churchId) || churchId <= 0) {
+        res.status(400).json({ error: 'An explicit active church ID is required.' });
+        return;
+      }
+
+      const church = await prisma.church.findUnique({
+        where: { id: churchId },
+        select: { id: true, isActive: true, adminUserId: true, logoUrl: true },
+      });
+
+      const user = req.user!;
+      if (user.role === 'SUPER_ADMIN') {
+        if (!church) {
+          res.status(404).json({ error: 'Church not found.' });
+          return;
+        }
+      } else {
+        const isAssignedAdmin = Boolean(church && church.isActive && church.adminUserId === user.userId);
+        const adminMembership = isAssignedAdmin
+          ? await prisma.memberChurch.findFirst({
+              where: { userId: user.userId, churchId, approvalStatus: 'APPROVED', isActive: true },
+              select: { id: true },
+            })
+          : null;
+        if (!church || !isAssignedAdmin || !adminMembership) {
+          res.status(403).json({ error: 'You are not authorized to manage the logo for this church.' });
+          return;
+        }
+      }
+
+      let image: ValidatedLogo;
+      try {
+        image = decodeLogoDataUrl(body.imageDataUrl);
+      } catch (validationErr) {
+        if (validationErr instanceof LogoValidationError) {
+          res.status(400).json({ error: validationErr.message });
+          return;
+        }
+        throw validationErr;
+      }
+
+      const previousLogoUrl = church.logoUrl;
+      const saved = saveChurchLogo(churchId, image);
+
+      let updatedCount = 0;
+      try {
+        // Conditional update: only succeeds if the logo has not changed since we read it,
+        // so concurrent uploads cannot orphan each other's files.
+        const result = await prisma.church.updateMany({
+          where: { id: churchId, logoUrl: previousLogoUrl },
+          data: { logoUrl: saved.relativeUrl },
+        });
+        updatedCount = result.count;
+      } catch (dbErr) {
+        deleteChurchLogoFile(saved.relativeUrl, churchId);
+        throw dbErr;
+      }
+
+      if (updatedCount !== 1) {
+        deleteChurchLogoFile(saved.relativeUrl, churchId);
+        res.status(409).json({ error: 'The church logo was changed by another request. Please try again.' });
+        return;
+      }
+
+      if (previousLogoUrl && previousLogoUrl !== saved.relativeUrl) {
+        deleteChurchLogoFile(previousLogoUrl, churchId);
+      }
+
+      const updated = await prisma.church.findUnique({
+        where: { id: churchId },
+        select: { id: true, churchCode: true, name: true, logoUrl: true },
+      });
+
+      res.json({ logoUrl: saved.relativeUrl, church: updated });
+    } catch (err) {
+      console.error('upload church logo error:', err);
+      res.status(500).json({ error: 'Failed to save church logo.' });
+    }
+  }
+);
 
 export default router;

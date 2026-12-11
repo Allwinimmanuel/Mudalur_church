@@ -3,7 +3,9 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://mudalur-church.onrender.com').replace(/\/api\/?$/, '');
+import { API_ORIGIN } from '@/lib/apiConfig';
+
+const API_URL = API_ORIGIN;
 
 export default function AdminChangePasswordPage() {
   const router = useRouter();
@@ -48,18 +50,7 @@ export default function AdminChangePasswordPage() {
         }
       } catch {}
 
-      const host = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
-      const isSubdomain = Boolean(host && host !== 'localhost' && host !== '127.0.0.1');
-      let target = '/admin';
-      if (!isSubdomain) {
-        try {
-          const u = JSON.parse(localStorage.getItem('csim_user') || '{}');
-          if (u?.role === 'CHURCH_ADMIN' && u?.churchCode) {
-            target = `/admin/${u.churchCode}`;
-          }
-        } catch {}
-      }
-      router.replace(target);
+      router.replace('/admin/setup-logo');
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Failed to update password');
     } finally {

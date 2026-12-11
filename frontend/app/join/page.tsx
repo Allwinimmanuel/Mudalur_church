@@ -4,10 +4,14 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
-const ENV_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5055').replace(/\/api\/?$/, '');
+import { API_ORIGIN } from '@/lib/apiConfig';
+
+const ENV_API_URL = API_ORIGIN;
 function getApiUrl(): string {
   if (typeof window !== 'undefined' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(ENV_API_URL) && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-    return `${window.location.protocol}//${window.location.hostname}:5055`;
+    // Opened from another device on the LAN while the API is configured as localhost:
+    // reach the same backend port on this machine's LAN address.
+    return `${window.location.protocol}//${window.location.hostname}:${new URL(ENV_API_URL).port || '5000'}`;
   }
   return ENV_API_URL;
 }
