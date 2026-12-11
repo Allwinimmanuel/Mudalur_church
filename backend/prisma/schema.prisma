@@ -759,7 +759,7 @@ model Church {
   district     String   @db.VarChar(100)
   city         String   @db.VarChar(100)
   address      String?  @db.Text
-  logoUrl      String?  @map("logo_url") @db.VarChar(500)
+  logoUrl      String?  @map("logo_url") @db.Text
   pastorName   String?  @map("pastor_name") @db.VarChar(150)
   pastorPhone  String?  @map("pastor_phone") @db.VarChar(30)
   isActive           Boolean   @default(true) @map("is_active")
