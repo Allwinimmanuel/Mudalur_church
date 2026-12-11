@@ -43,6 +43,11 @@ export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { memberships, activeChurch, switchChurch } = useChurch();
+  const [logoError, setLogoError] = useState(false);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [activeChurch?.logoUrl]);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -126,7 +131,7 @@ tintColor = { COLORS.gold }
         <View style={styles.heroTop}>
           <Image
             source={
-              activeChurch?.logoUrl
+              activeChurch?.logoUrl && !logoError
                 ? {
                     uri: activeChurch.logoUrl.startsWith('/uploads/')
                       ? `${require('../../src/api/client').API_BASE_URL}${activeChurch.logoUrl}`
@@ -134,6 +139,8 @@ tintColor = { COLORS.gold }
                   }
                 : require('../../assets/images/icon.png')
             }
+            resizeMode="cover"
+            onError={() => setLogoError(true)}
             style={styles.logo}
           />
           <View style={styles.heroTextWrap}>
@@ -288,7 +295,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 24,
   },
   heroTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
-  logo: { width: 48, height: 48, borderRadius: 12, marginRight: 12 },
+  logo: { width: 64, height: 64, borderRadius: 32, marginRight: 14, borderWidth: 2, borderColor: COLORS.gold, backgroundColor: COLORS.white },
   heroTextWrap: { flex: 1 },
   churchName: { color: COLORS.white, fontSize: 17, fontWeight: '700' },
   churchLoc: { color: COLORS.gold, fontSize: 12, fontWeight: '600', marginTop: 2 },
