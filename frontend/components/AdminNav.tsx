@@ -43,13 +43,14 @@ export function AdminNav() {
   const logoSrc = resolveLogoSrc(churchInfo?.logoUrl, logoApiOrigin);
 
   React.useEffect(() => {
-    const token = localStorage.getItem('csim_token') || localStorage.getItem('token');
-    if (!token) return;
-    // No hard-coded fallback: without a valid API URL the nav keeps the default icon.
-    const resolved = resolveLogoApiOrigin(window.location.hostname);
-    if (!resolved.ok) return;
-    const apiOrigin = resolved.origin;
-    fetch(`${apiOrigin}/api/churches/my-memberships`, {
+    const loadChurchInfo = () => {
+      const token = localStorage.getItem('csim_token') || localStorage.getItem('token');
+      if (!token) return;
+      // No hard-coded fallback: without a valid API URL the nav keeps the default icon.
+      const resolved = resolveLogoApiOrigin(window.location.hostname);
+      if (!resolved.ok) return;
+      const apiOrigin = resolved.origin;
+      fetch(`${apiOrigin}/api/churches/my-memberships`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -66,6 +67,10 @@ export function AdminNav() {
         }
       })
       .catch(() => {});
+    };
+    loadChurchInfo();
+    window.addEventListener('church-logo-updated', loadChurchInfo);
+    return () => window.removeEventListener('church-logo-updated', loadChurchInfo);
   }, [pathname]);
 
   return (
