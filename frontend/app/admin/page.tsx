@@ -373,18 +373,23 @@ export default function AdminDashboard() {
         {activeTab === 'OVERVIEW' && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
             {[
-              { label: 'Total Members', value: stats?.totalMembers ?? 0, icon: Users },
-              { label: 'Active Members', value: stats?.activeMembers ?? 0, icon: Users },
-              { label: 'Total Songs', value: stats?.totalSongs ?? 0, icon: Music },
-              { label: 'Upcoming Festivals', value: stats?.upcomingFestivals ?? 0, icon: Calendar },
-              { label: 'Pending Prayers', value: stats?.pendingPrayers ?? 0, icon: HeartHandshake },
-              { label: 'Announcements', value: stats?.totalAnnouncements ?? 0, icon: Bell },
+              { label: 'Total Members', value: stats?.totalMembers ?? 0, icon: Users, tab: 'MEMBERS' as const },
+              { label: 'Active Members', value: stats?.activeMembers ?? 0, icon: Users, tab: 'MEMBERS' as const },
+              { label: 'Total Songs', value: stats?.totalSongs ?? 0, icon: Music, tab: 'SONGS' as const },
+              { label: 'Upcoming Festivals', value: stats?.upcomingFestivals ?? 0, icon: Calendar, tab: 'FESTIVALS' as const },
+              { label: 'Pending Prayers', value: stats?.pendingPrayers ?? 0, icon: HeartHandshake, tab: 'PRAYER POINTS' as const },
+              { label: 'Announcements', value: stats?.totalAnnouncements ?? 0, icon: Bell, tab: 'ANNOUNCEMENTS' as const },
             ].map((card) => (
-              <div key={card.label} className="bg-white p-5 rounded-xl border border-[#D4AF37]/30">
+              <button
+                key={card.label}
+                type="button"
+                onClick={() => setActiveTab(card.tab)}
+                className="bg-white p-5 rounded-xl border border-[#D4AF37]/30 text-left hover:border-[#B8860B] hover:shadow-sm transition cursor-pointer"
+              >
                 <card.icon className="w-5 h-5 text-[#B8860B] mb-2" />
                 <div className="text-2xl font-bold text-[#0B1F3A]">{card.value}</div>
                 <div className="text-xs text-[#0B1F3A]/70">{card.label}</div>
-              </div>
+              </button>
             ))}
           </div>
         )}
