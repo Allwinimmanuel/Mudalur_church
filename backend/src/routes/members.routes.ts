@@ -1173,6 +1173,19 @@ router.delete(
             });
           }
           await tx.member.delete({ where: { id } });
+          if (existing.userId) {
+            const [remainingMemberships, remainingMembers] = await Promise.all([
+              tx.memberChurch.count({ where: { userId: existing.userId } }),
+              tx.member.count({ where: { userId: existing.userId } }),
+            ]);
+            if (remainingMemberships === 0 && remainingMembers === 0) {
+              try {
+                await tx.user.delete({ where: { id: existing.userId } });
+              } catch {
+                // Keep user row if referenced by historical logs/requests
+              }
+            }
+          }
         });
         await logActivity({
           userId: req.user?.userId,
