@@ -370,15 +370,15 @@ export default function AdminDashboard() {
           ))}
         </div>
 
-        {activeTab === 'OVERVIEW' && stats && (
+        {activeTab === 'OVERVIEW' && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
             {[
-              { label: 'Total Members', value: stats.totalMembers, icon: Users },
-              { label: 'Active Members', value: stats.activeMembers, icon: Users },
-              { label: 'Total Songs', value: stats.totalSongs, icon: Music },
-              { label: 'Upcoming Festivals', value: stats.upcomingFestivals, icon: Calendar },
-              { label: 'Pending Prayers', value: stats.pendingPrayers, icon: HeartHandshake },
-              { label: 'Announcements', value: stats.totalAnnouncements, icon: Bell },
+              { label: 'Total Members', value: stats?.totalMembers ?? 0, icon: Users },
+              { label: 'Active Members', value: stats?.activeMembers ?? 0, icon: Users },
+              { label: 'Total Songs', value: stats?.totalSongs ?? 0, icon: Music },
+              { label: 'Upcoming Festivals', value: stats?.upcomingFestivals ?? 0, icon: Calendar },
+              { label: 'Pending Prayers', value: stats?.pendingPrayers ?? 0, icon: HeartHandshake },
+              { label: 'Announcements', value: stats?.totalAnnouncements ?? 0, icon: Bell },
             ].map((card) => (
               <div key={card.label} className="bg-white p-5 rounded-xl border border-[#D4AF37]/30">
                 <card.icon className="w-5 h-5 text-[#B8860B] mb-2" />
