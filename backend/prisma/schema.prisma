@@ -1093,3 +1093,35 @@ model PushDeliveryReceipt {
   @@index([churchId, userId])
   @@map("push_delivery_receipts")
 }
+
+model DailyVerse {
+  id        Int      @id @default(autoincrement())
+  verseDate String   @unique @map("verse_date") @db.VarChar(10)
+  bookIndex Int      @map("book_index")
+  bookName  String   @map("book_name") @db.VarChar(100)
+  chapter   Int
+  verse     Int
+  reference String   @db.VarChar(120)
+  verseText String   @map("verse_text") @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("daily_verses")
+}
+
+model DailyVerseDelivery {
+  id            Int       @id @default(autoincrement())
+  verseDate     String    @map("verse_date") @db.VarChar(10)
+  churchId      Int       @map("church_id")
+  userId        Int       @map("user_id")
+  memberId      Int       @map("member_id")
+  reference     String    @db.VarChar(120)
+  status        String    @default("PENDING") @db.VarChar(30)
+  attemptCount  Int       @default(0) @map("attempt_count")
+  failureReason String?   @map("failure_reason") @db.VarChar(255)
+  deliveredAt   DateTime? @map("delivered_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@unique([verseDate, churchId, userId])
+  @@index([churchId, verseDate])
+  @@map("daily_verse_deliveries")
+}
