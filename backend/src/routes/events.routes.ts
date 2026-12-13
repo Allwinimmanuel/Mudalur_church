@@ -870,9 +870,38 @@ router.get(
   }
 );
 
+// Auto-delete expired events & festivals (past yesterday in IST)
+async function cleanupExpiredEventsAndFestivals() {
+  try {
+    const istDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const startOfToday = new Date(`${istDateStr}T00:00:00.000Z`);
+    await Promise.all([
+      prisma.festival.deleteMany({
+        where: {
+          OR: [
+            { endDate: { lt: startOfToday } },
+            { endDate: null, startDate: { lt: startOfToday } },
+          ],
+        },
+      }),
+      prisma.event.deleteMany({
+        where: {
+          OR: [
+            { endDate: { lt: startOfToday } },
+            { endDate: null, startDate: { lt: startOfToday } },
+          ],
+        },
+      }),
+    ]);
+  } catch (err) {
+    console.error('cleanupExpiredEventsAndFestivals error:', err);
+  }
+}
+
 // Public: published festivals only
 router.get('/festivals', async (_req: Request, res: Response) => {
   try {
+    await cleanupExpiredEventsAndFestivals();
     const festivals = await prisma.festival.findMany({
       where: { isPublished: true },
       orderBy: { startDate: 'asc' },
