@@ -28,6 +28,8 @@ import documentsRoutes from './routes/documents.routes';
 import notificationsRoutes from './routes/notifications.routes';
 import analyticsRoutes from './routes/analytics.routes';
 import invitationsRoutes from './routes/invitations.routes';
+import dailyVerseRoutes from './routes/dailyVerse.routes';
+import { startDailyVerseScheduler } from './jobs/dailyVerseScheduler';
 import { enforceTenantScope } from './middleware/churchAuth';
 import { LOGO_UPLOAD_ROOT, LOGO_UPLOAD_JSON_LIMIT_BYTES } from './lib/logoStorage';
 
@@ -171,8 +173,6 @@ app.use(
 );
 
 import { startGreetingScheduler } from './jobs/greetingScheduler';
-import { startDailyVerseScheduler } from './jobs/dailyVerseScheduler';
-import dailyVerseRoutes from './routes/dailyVerse.routes';
 import bcrypt from 'bcryptjs';
 
 app.listen(PORT, () => {
