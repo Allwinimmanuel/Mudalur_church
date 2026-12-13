@@ -302,6 +302,14 @@ export default function AdminDashboard() {
     return () => { cancelled = true; };
   }, [router, activeTab]);
 
+  useEffect(() => {
+    if (activeTab === 'EVENTS') {
+      api.get('/events/admin/all').then((res) => setAdminEvents(Array.isArray(res.data) ? res.data : [])).catch(() => { });
+    } else if (activeTab === 'FESTIVALS') {
+      api.get('/festivals/admin/all').then((res) => setAdminFestivals(Array.isArray(res.data) ? res.data : [])).catch(() => { });
+    }
+  }, [activeTab]);
+
   const handlePublishAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     await api.post('/announcements', newAnnouncement);
