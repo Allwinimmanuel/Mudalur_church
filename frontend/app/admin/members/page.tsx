@@ -208,9 +208,15 @@ export default function AdminMembersPage() {
 
   useEffect(() => {
     if (!inviteMsg) return;
-    const t = setTimeout(() => setInviteMsg(''), 4000);
+    const t = setTimeout(() => setInviteMsg(''), 5000);
     return () => clearTimeout(t);
   }, [inviteMsg]);
+
+  useEffect(() => {
+    if (!manualResult) return;
+    const t = setTimeout(() => setManualResult(null), 5000);
+    return () => clearTimeout(t);
+  }, [manualResult]);
 
   useEffect(() => {
     if (!message) return;
