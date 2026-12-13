@@ -109,13 +109,6 @@ export default function AdminLoginPage() {
               )}
             </button>
           </form>
-
-          <div className="mt-6 pt-5 border-t border-gray-100 text-center text-xs text-[#0B1F3A]/70">
-            Not an admin?{' '}
-            <Link href="/login" className="font-semibold text-[#0B1F3A] hover:text-[#B8860B] underline">
-              Member Login
-            </Link>
-          </div>
         </div>
       </div>
     </div>
