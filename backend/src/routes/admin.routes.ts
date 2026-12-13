@@ -27,7 +27,7 @@ router.get(
         prisma.member.count({ where: { gender: 'MALE', ...churchFilter } }),
         prisma.member.count({ where: { gender: 'FEMALE', ...churchFilter } }),
         prisma.birthday.count({ where: { birthMonth: month, birthDay: day } }),
-        prisma.festival.count({ where: { isPublished: true, ...churchFilter } }),
+        prisma.festival.count({ where: { isPublished: true } }),
         prisma.song.count(),
         prisma.announcement.count({ where: churchFilter }),
         prisma.prayerRequest.count({
