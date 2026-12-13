@@ -1663,9 +1663,15 @@ export default function AdminDashboard() {
                             <button
                               type="button"
                               onClick={async () => {
-                                await api.patch(`/festivals/${f.id}/publish`, { isPublished: !f.isPublished });
-                                const res = await api.get('/festivals/admin/all');
-                                setAdminFestivals(res.data);
+                                try {
+                                  await api.patch(`/festivals/${f.id}/publish`, { isPublished: !f.isPublished });
+                                  const res = await api.get('/festivals/admin/all');
+                                  setAdminFestivals(Array.isArray(res.data) ? res.data : []);
+                                  api.get('/dashboard/stats').then((r) => setStats(r.data)).catch(() => { });
+                                } catch (err: unknown) {
+                                  const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Failed to update festival status.';
+                                  alert(msg);
+                                }
                               }}
                               className="text-xs bg-[#0B1F3A] text-white px-2 py-1 rounded"
                             >
@@ -1675,9 +1681,15 @@ export default function AdminDashboard() {
                               type="button"
                               onClick={async () => {
                                 if (!confirm(`Delete "${f.name}"?`)) return;
-                                await api.delete(`/festivals/${f.id}`);
-                                const res = await api.get('/festivals/admin/all');
-                                setAdminFestivals(res.data);
+                                try {
+                                  await api.delete(`/festivals/${f.id}`);
+                                  const res = await api.get('/festivals/admin/all');
+                                  setAdminFestivals(Array.isArray(res.data) ? res.data : []);
+                                  api.get('/dashboard/stats').then((r) => setStats(r.data)).catch(() => { });
+                                } catch (err: unknown) {
+                                  const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Failed to delete festival.';
+                                  alert(msg);
+                                }
                               }}
                               className="text-xs bg-red-600 text-white px-2 py-1 rounded"
                             >
