@@ -124,6 +124,7 @@ app.get('/api/health', (_req, res) => {
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api', mediaRoutes);
+app.use('/api', dailyVerseRoutes);
 app.use('/api/members', membersRoutes);
 app.use('/api/songs', songsRoutes);
 app.use('/api', eventsRoutes);
@@ -170,6 +171,8 @@ app.use(
 );
 
 import { startGreetingScheduler } from './jobs/greetingScheduler';
+import { startDailyVerseScheduler } from './jobs/dailyVerseScheduler';
+import dailyVerseRoutes from './routes/dailyVerse.routes';
 import bcrypt from 'bcryptjs';
 
 export function shouldStartGreetingScheduler(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -180,6 +183,9 @@ app.listen(PORT, () => {
   console.log(`CSI Mudalur Church API running on port ${PORT}`);
   if (shouldStartGreetingScheduler()) {
     startGreetingScheduler();
+  }
+  if (process.env.NODE_ENV !== 'test') {
+    startDailyVerseScheduler();
   }
   if (process.env.NODE_ENV !== 'test') {
     // SUPER_ADMIN_PASSWORD only bootstraps the first Super Admin when none exists.

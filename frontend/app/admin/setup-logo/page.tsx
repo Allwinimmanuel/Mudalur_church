@@ -122,9 +122,31 @@ export default function SetupChurchLogoPage() {
     }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setSelectedDataUrl(reader.result);
-      }
+      if (typeof reader.result !== 'string') return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 160;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          setSelectedDataUrl(reader.result as string);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        let quality = 0.8;
+        let compressed = canvas.toDataURL('image/jpeg', quality);
+        while (compressed.length > 15 * 1024 && quality > 0.2) {
+          quality = Math.max(0.2, quality - 0.15);
+          compressed = canvas.toDataURL('image/jpeg', quality);
+        }
+        setSelectedDataUrl(compressed);
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };

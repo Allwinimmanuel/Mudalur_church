@@ -45,7 +45,7 @@ export default function AdminDashboard() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [stats, setStats] = useState<Stats | null>(null);
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'MEMBERS' | 'BULK IMPORT' | 'PASTORAL VISITS' | 'CELEBRATIONS' | 'EVENTS' | 'SONGS' | 'FESTIVALS' | 'YOUTUBE LIVE' | 'PRAYER POINTS' | 'ANNOUNCEMENTS' | 'GALLERY' | 'ATTENDANCE' | 'DONATIONS'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'MEMBERS' | 'BULK IMPORT' | 'PASTORAL VISITS' | 'CELEBRATIONS' | 'EVENTS' | 'SONGS' | 'FESTIVALS' | 'YOUTUBE LIVE' | 'PRAYER POINTS' | 'ANNOUNCEMENTS' | 'GALLERY' | 'ATTENDANCE' | 'DONATIONS' | 'DAILY VERSE'>('OVERVIEW');
 
   useEffect(() => {
     const tabParam = searchParams.get('tab')?.toLowerCase();
@@ -67,6 +67,7 @@ export default function AdminDashboard() {
       gallery: 'GALLERY',
       attendance: 'ATTENDANCE',
       donations: 'DONATIONS',
+      'daily-verse': 'DAILY VERSE',
     };
     if (tabParam && tabMap[tabParam]) {
       setActiveTab(tabMap[tabParam]);
@@ -221,6 +222,20 @@ export default function AdminDashboard() {
   const [donationsList, setDonationsList] = useState<Array<{ id: number; receiptNumber: string; donorName: string; amount: number; purpose: string; paymentMethod: string; donationDate: string }>>([]);
   const [newDonation, setNewDonation] = useState({ donorName: '', amount: '', purpose: 'Tithe / Offering', paymentMethod: 'UPI', donationDate: '' });
 
+  const [dailyVerseData, setDailyVerseData] = useState<{
+    today?: { verseDate: string; reference: string; verseText: string };
+    scheduledTime?: string;
+    notificationPreview?: { title: string; body: string };
+    stats?: { total: number; delivered: number; failed: number; pending: number };
+    history?: Array<{ id: number; verseDate: string; reference: string; verseText: string }>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (activeTab === 'DAILY VERSE') {
+      api.get('/daily-verse/admin').then((res) => setDailyVerseData(res.data)).catch(() => {});
+    }
+  }, [activeTab]);
+
   useEffect(() => {
     if (activeTab === 'GALLERY') {
       api.get('/gallery').then((res) => {
@@ -334,7 +349,7 @@ export default function AdminDashboard() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'SONGS', 'FESTIVALS', 'YOUTUBE LIVE', 'PRAYER POINTS', 'ANNOUNCEMENTS', 'GALLERY', 'ATTENDANCE', 'DONATIONS'] as const).map((tab) => (
+          {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'SONGS', 'FESTIVALS', 'YOUTUBE LIVE', 'PRAYER POINTS', 'ANNOUNCEMENTS', 'GALLERY', 'ATTENDANCE', 'DONATIONS', 'DAILY VERSE'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -2474,6 +2489,71 @@ export default function AdminDashboard() {
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        )}
+        {activeTab === 'DAILY VERSE' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-serif font-bold text-lg text-slate-900">Today&apos;s Tamil Bible Verse</h2>
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+                    {dailyVerseData?.scheduledTime || '05:00 AM IST'}
+                  </span>
+                </div>
+                {dailyVerseData?.today ? (
+                  <>
+                    <div className="text-xs font-semibold text-slate-500">{dailyVerseData.today.verseDate}</div>
+                    <p className="text-sm text-slate-900 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-200">
+                      &ldquo;{dailyVerseData.today.verseText}&rdquo;
+                    </p>
+                    <div className="text-sm font-bold text-[#0B1F3A]">— {dailyVerseData.today.reference}</div>
+                    {dailyVerseData.notificationPreview && (
+                      <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs space-y-1">
+                        <div className="font-bold text-blue-900">Notification Preview: {dailyVerseData.notificationPreview.title}</div>
+                        <div className="text-blue-800">{dailyVerseData.notificationPreview.body}</div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-sm text-slate-500">Loading today&apos;s verse...</p>
+                )}
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <h2 className="font-serif font-bold text-lg text-slate-900">Church Delivery Statistics</h2>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-xl font-bold text-slate-900">{dailyVerseData?.stats?.total ?? 0}</div>
+                    <div className="text-xs text-slate-500">Total</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <div className="text-xl font-bold text-emerald-700">{dailyVerseData?.stats?.delivered ?? 0}</div>
+                    <div className="text-xs text-emerald-700">Delivered</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
+                    <div className="text-xl font-bold text-rose-700">{dailyVerseData?.stats?.failed ?? 0}</div>
+                    <div className="text-xs text-rose-700">Failed</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                    <div className="text-xl font-bold text-amber-700">{dailyVerseData?.stats?.pending ?? 0}</div>
+                    <div className="text-xs text-amber-700">Pending</div>
+                  </div>
+                </div>
+                <div className="space-y-2 max-h-[240px] overflow-y-auto pt-2">
+                  <div className="text-xs font-bold text-slate-700">Recent Daily Verse History</div>
+                  {(dailyVerseData?.history || []).map((h) => (
+                    <div key={h.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs">
+                      <div className="flex justify-between font-semibold text-slate-900">
+                        <span>{h.reference}</span>
+                        <span className="text-slate-500">{h.verseDate}</span>
+                      </div>
+                      <p className="text-slate-600 mt-1 line-clamp-2">{h.verseText}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         )}
