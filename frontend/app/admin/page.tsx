@@ -321,6 +321,8 @@ export default function AdminDashboard() {
     e.preventDefault();
     await api.post('/festivals', newFestival);
     setNewFestival({ name: '', startDate: '', venue: 'Main Sanctuary' });
+    api.get('/festivals/admin/all').then((res) => setAdminFestivals(Array.isArray(res.data) ? res.data : [])).catch(() => { });
+    api.get('/dashboard/stats').then((r) => setStats(r.data)).catch(() => { });
     alert('Festival saved!');
   };
 
