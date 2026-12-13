@@ -282,17 +282,25 @@ export default function AdminDashboard() {
       router.push('/login');
       return;
     }
-    api.get('/dashboard/stats')
-      .then((r) => setStats(r.data))
-      .catch((err) => {
-        const status = err?.response?.status;
-        if (status === 401 || status === 403) {
-          router.push('/login');
-        }
-      });
+    let cancelled = false;
+    const loadStats = (attempt = 0) => {
+      api.get('/dashboard/stats')
+        .then((r) => {
+          if (!cancelled) setStats(r.data);
+        })
+        .catch((err) => {
+          const status = err?.response?.status;
+          if (status === 401 || status === 403) {
+            router.push('/login');
+          } else if (!cancelled && attempt < 2) {
+            setTimeout(() => loadStats(attempt + 1), 2000);
+          }
+        });
+    };
+    loadStats();
     api.get('/announcements', { params: { churchCode: JSON.parse(localStorage.getItem('csim_user') || '{}')?.churchCode } }).then((r) => setAdminAnnouncements(Array.isArray(r.data) ? r.data : r.data?.announcements || [])).catch(() => { });
-
-  }, [router]);
+    return () => { cancelled = true; };
+  }, [router, activeTab]);
 
   const handlePublishAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
