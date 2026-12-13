@@ -1071,6 +1071,30 @@ router.put(
   }
 );
 
+router.delete(
+  '/festivals/:id',
+  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      if (Number.isNaN(id)) {
+        res.status(400).json({ error: 'Invalid festival ID' });
+        return;
+      }
+      const existing = await prisma.festival.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Festival not found' });
+        return;
+      }
+      await prisma.festival.delete({ where: { id } });
+      res.json({ success: true });
+    } catch (err) {
+      console.error('delete festival error:', err);
+      res.status(500).json({ error: 'Failed to delete festival' });
+    }
+  }
+);
+
 // Worship Schedules
 router.get('/worship-schedules', async (_req: Request, res: Response) => {
   try {
