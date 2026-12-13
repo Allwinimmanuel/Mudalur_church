@@ -43,10 +43,23 @@ export default function EventsScreen() {
     }
 
     try {
-      const res = await apiFetch<{ events?: EventItem[] } | EventItem[]>(
-        `/api/tenant/events?churchId=${churchId}`
-      );
-      const list = Array.isArray(res) ? res : res.events || [];
+      const [evRes, festRes] = await Promise.allSettled([
+        apiFetch<{ events?: EventItem[] } | EventItem[]>(`/api/tenant/events?churchId=${churchId}`),
+        apiFetch<{ festivals?: EventItem[] } | EventItem[]>(`/api/festivals?churchId=${churchId}`),
+      ]);
+      const evList =
+        evRes.status === 'fulfilled'
+          ? Array.isArray(evRes.value)
+            ? evRes.value
+            : evRes.value.events || []
+          : [];
+      const festList =
+        festRes.status === 'fulfilled'
+          ? Array.isArray(festRes.value)
+            ? festRes.value
+            : festRes.value.festivals || []
+          : [];
+      const list = [...evList, ...festList];
       if (!isCancelled?.()) {
         setEvents(list);
         setError('');
