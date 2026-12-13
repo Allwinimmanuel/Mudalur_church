@@ -20,18 +20,7 @@ router.get(
       const churchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const churchFilter = churchId != null ? { churchId } : {};
 
-      const [
-        totalMembers,
-        activeMembers,
-        totalFamilies,
-        maleMembers,
-        femaleMembers,
-        todayBirthdays,
-        upcomingFestivals,
-        totalSongs,
-        totalAnnouncements,
-        pendingPrayers,
-      ] = await Promise.all([
+      const results = await Promise.allSettled([
         prisma.member.count({ where: churchFilter }),
         prisma.member.count({ where: { status: 'ACTIVE', ...churchFilter } }),
         prisma.family.count({ where: churchFilter }),
@@ -48,6 +37,18 @@ router.get(
           },
         }),
       ]);
+
+      const val = (i: number) => (results[i].status === 'fulfilled' ? results[i].value : 0);
+      const totalMembers = val(0);
+      const activeMembers = val(1);
+      const totalFamilies = val(2);
+      const maleMembers = val(3);
+      const femaleMembers = val(4);
+      const todayBirthdays = val(5);
+      const upcomingFestivals = val(6);
+      const totalSongs = val(7);
+      const totalAnnouncements = val(8);
+      const pendingPrayers = val(9);
 
       res.json({
         totalMembers,
