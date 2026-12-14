@@ -566,12 +566,13 @@ router.patch(
 // Admin: list & search members with combined filters
 router.get(
   '/',
-  requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR', 'CHURCH_ELDER'),
+  requireAuth, enforceTenantScope,
   async (req: Request, res: Response) => {
     try {
       const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const { search, status, village, gender, familyId, ageGroup } = req.query as Record<string, string>;
       const where: Record<string, unknown> = {};
+      if (req.user?.role === 'CHURCH_MEMBER') where.status = 'ACTIVE';
       if (authChurchId !== undefined) where.churchId = authChurchId;
       if (status) where.status = status;
       if (village) where.village = village;
@@ -1465,42 +1466,6 @@ router.get('/me/celebrations', requireAuth, enforceTenantScope, async (req: Requ
     res.status(500).json({ error: 'Failed to load celebration status.' });
   }
 });
-
-// Admin: list pending member celebration submissions for active church
-router.get(
-  '/celebrations/submissions',
-  requireAuth,
-  enforceTenantScope,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
-  async (req: Request, res: Response) => {
-    try {
-      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
-      const logs = await prisma.activityLog.findMany({
-        where: { action: 'MEMBER_CELEBRATION_SUBMISSION' },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-      });
-      const memberIds = Array.from(new Set(logs.map((l) => Number(l.entityId)).filter((n) => Number.isInteger(n) && n > 0)));
-      const members = await prisma.member.findMany({
-        where: { id: { in: memberIds }, ...(authChurchId !== undefined ? { churchId: authChurchId } : {}) },
-        select: { id: true, fullName: true, memberCode: true, profilePhoto: true, churchId: true },
-      });
-      const memberMap = new Map(members.map((m) => [m.id, m]));
-      const items = logs
-        .filter((l) => memberMap.has(Number(l.entityId)))
-        .map((l) => ({
-          id: l.id,
-          createdAt: l.createdAt,
-          member: memberMap.get(Number(l.entityId)),
-          details: JSON.parse(l.details || '{}'),
-        }));
-      res.json({ submissions: items });
-    } catch (err) {
-      console.error('list celebration submissions error:', err);
-      res.status(500).json({ error: 'Failed to load celebration submissions.' });
-    }
-  }
-);
 
 // Admin: approve, reject, or request correction for a member celebration submission
 router.post(
