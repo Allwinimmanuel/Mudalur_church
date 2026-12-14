@@ -200,7 +200,10 @@ export default function AdminBirthdaysPage() {
               headers: { 'Content-Type': 'application/json', ...getHeaders() },
               body: JSON.stringify({ dob: dobInput, ...(photoData ? { profilePhoto: photoData } : {}) }),
             });
-            if (!res.ok) throw new Error('Failed to save birthday');
+            if (!res.ok) {
+              const errBody = await res.json().catch(() => ({}));
+              throw new Error(errBody.error || errBody.message || `Failed to save birthday (${res.status})`);
+            }
             setSaveMsg('Birthday & photo saved!');
             setDobInput('');
             setPhotoData('');
@@ -215,7 +218,18 @@ export default function AdminBirthdaysPage() {
       >
         <div className="font-semibold text-sm text-gray-900">Add / Update Member DOB &amp; Photo</div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-          <select value={selMemberId} onChange={(e) => setSelMemberId(e.target.value)} required className="border rounded px-3 py-1.5 text-sm text-gray-900">
+          <select
+            value={selMemberId}
+            onChange={(e) => {
+              const id = e.target.value;
+              setSelMemberId(id);
+              const found = members.find((m) => String(m.id) === id);
+              const existingDob = (found as { dateOfBirth?: string | null; dob?: string | null } | undefined)?.dateOfBirth || (found as { dob?: string | null } | undefined)?.dob;
+              setDobInput(existingDob ? String(existingDob).slice(0, 10) : '');
+            }}
+            required
+            className="border rounded px-3 py-1.5 text-sm text-black"
+          >
             <option value="">Select Member...</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>{m.fullName}</option>
@@ -225,12 +239,19 @@ export default function AdminBirthdaysPage() {
           <input
             type="file"
             accept="image/*"
-            onChange={(e) => {
+            onChange={async (e) => {
               const f = e.target.files?.[0];
               if (!f) return;
-              const r = new FileReader();
-              r.onload = () => { if (typeof r.result === 'string') setPhotoData(r.result); };
-              r.readAsDataURL(f);
+              const fd = new FormData();
+              fd.append('photo', f);
+              const upRes = await fetch(`${API_URL}/api/announcements/photo`, {
+                method: 'POST',
+                headers: getHeaders(),
+                body: fd,
+              });
+              const upData = await upRes.json().catch(() => ({}));
+              if (upRes.ok && upData.url) setPhotoData(upData.url);
+              else setError(upData.error || 'Failed to upload photo');
             }}
             className="border rounded px-2 py-1 text-xs text-gray-900"
           />
