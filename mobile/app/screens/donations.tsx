@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, TextInput, StyleSheet, TouchableOpacity, Alert, Linking } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, ScrollView, TextInput, StyleSheet, TouchableOpacity, Alert, Linking, Image } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
 import { useChurch } from '../../src/context/ChurchContext';
@@ -12,11 +12,45 @@ const CATEGORIES = [
   'Special Offering',
 ];
 
+interface DonationRecord {
+  id: number;
+  amount: number | string;
+  category?: string;
+  status?: string;
+  createdAt?: string;
+}
+
 export default function DonationsScreen() {
   const { activeChurch } = useChurch();
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [amount, setAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [upiId, setUpiId] = useState('');
+  const [upiQrUrl, setUpiQrUrl] = useState('');
+  const [history, setHistory] = useState<DonationRecord[]>([]);
+
+  const loadConfigAndHistory = useCallback(async () => {
+    try {
+      const [settingsRes, histRes] = await Promise.allSettled([
+        apiFetch<{ upiId?: string; upiQrUrl?: string }>('/api/settings'),
+        apiFetch<{ donations?: DonationRecord[] } | DonationRecord[]>('/api/donations'),
+      ]);
+      if (settingsRes.status === 'fulfilled') {
+        setUpiId(settingsRes.value?.upiId || '');
+        setUpiQrUrl(settingsRes.value?.upiQrUrl || '');
+      }
+      if (histRes.status === 'fulfilled') {
+        const list = Array.isArray(histRes.value) ? histRes.value : histRes.value.donations || [];
+        setHistory(list.slice(0, 15));
+      }
+    } catch {
+      // ignore
+    }
+  }, [activeChurch?.id]);
+
+  useEffect(() => {
+    void loadConfigAndHistory();
+  }, [loadConfigAndHistory]);
 
   const handleDonate = async () => {
     const num = Number(amount);
@@ -35,14 +69,20 @@ export default function DonationsScreen() {
           paymentMethod: 'UPI',
         }),
       });
-      if (res.upiUrl) {
-        await Linking.openURL(res.upiUrl);
+      const intentUrl =
+        res.upiUrl ||
+        (upiId
+          ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(activeChurch?.name || 'Church')}&am=${num}&cu=INR`
+          : '');
+      if (intentUrl) {
+        await Linking.openURL(intentUrl);
       }
       Alert.alert(
         'Donation Recorded (Pending Verification)',
-        'Your offering has been recorded as PENDING until verified by the Church Finance Admin.'
+        'Your offering is recorded as PENDING until verified by the Church Finance Admin.'
       );
       setAmount('');
+      await loadConfigAndHistory();
     } catch (e: unknown) {
       Alert.alert('Donation Error', e instanceof Error ? e.message : 'Unable to initiate donation.');
     } finally {
@@ -55,8 +95,17 @@ export default function DonationsScreen() {
       <AppCard style={styles.card}>
         <Text style={styles.title}>Offerings &amp; Donations (காணிக்கை)</Text>
         <Text style={styles.subtitle}>
-          Select a category and amount. Payment status remains Pending until verified by Finance Admin.
+          {activeChurch?.name || 'Church'} — Payment status remains PENDING until verified by Finance Admin.
         </Text>
+
+        {upiId ? (
+          <View style={styles.upiBox}>
+            <Text style={styles.upiLabel}>Church UPI ID: <Text style={styles.upiVal}>{upiId}</Text></Text>
+            {upiQrUrl ? <Image source={{ uri: upiQrUrl }} style={styles.qr} resizeMode="contain" /> : null}
+          </View>
+        ) : (
+          <Text style={styles.subtitle}>Church UPI ID is not configured yet by the Admin.</Text>
+        )}
 
         <View style={styles.catGrid}>
           {CATEGORIES.map((c) => (
@@ -80,21 +129,43 @@ export default function DonationsScreen() {
         />
 
         <AppButton
-          title={submitting ? 'Processing...' : 'Proceed to UPI Offering'}
+          title={submitting ? 'Processing...' : 'Pay via Google Pay / UPI'}
           onPress={handleDonate}
           disabled={submitting}
         />
       </AppCard>
+
+      {history.length > 0 && (
+        <AppCard style={styles.card}>
+          <Text style={styles.title}>My Donation History</Text>
+          {history.map((d) => (
+            <View key={d.id} style={styles.histRow}>
+              <View>
+                <Text style={styles.histCat}>{d.category || 'Offering'}</Text>
+                <Text style={styles.histDate}>{d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-IN') : ''}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.histAmt}>₹{d.amount}</Text>
+                <Text style={styles.histStatus}>{d.status || 'PENDING'}</Text>
+              </View>
+            </View>
+          ))}
+        </AppCard>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: 16 },
+  content: { padding: 16, gap: 14 },
   card: { gap: 12 },
   title: { fontSize: 17, fontWeight: '700', color: COLORS.navy },
   subtitle: { fontSize: 13, color: '#64748B', lineHeight: 19 },
+  upiBox: { backgroundColor: '#F8FAFC', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, alignItems: 'center', gap: 8 },
+  upiLabel: { fontSize: 13, color: COLORS.navy },
+  upiVal: { fontWeight: '700' },
+  qr: { width: 160, height: 160 },
   catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   catChip: {
     paddingHorizontal: 12,
@@ -117,4 +188,9 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     backgroundColor: COLORS.white,
   },
+  histRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  histCat: { fontSize: 14, fontWeight: '600', color: COLORS.navy },
+  histDate: { fontSize: 11, color: '#64748B' },
+  histAmt: { fontSize: 14, fontWeight: '700', color: COLORS.navy },
+  histStatus: { fontSize: 11, fontWeight: '700', color: COLORS.gold },
 });

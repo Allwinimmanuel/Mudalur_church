@@ -256,13 +256,25 @@ export default function AdminFinancePage() {
               onChange={(e) => setUpiId(e.target.value)}
               className="border rounded-lg px-3 py-2 text-sm text-gray-900"
             />
-            <input
-              type="text"
-              placeholder="UPI QR Image URL (optional https://...)"
-              value={upiQrUrl}
-              onChange={(e) => setUpiQrUrl(e.target.value)}
-              className="border rounded-lg px-3 py-2 text-sm text-gray-900"
-            />
+            <div className="space-y-1">
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === 'string') setUpiQrUrl(reader.result);
+                  };
+                  reader.readAsDataURL(file);
+                }}
+                className="border rounded-lg px-3 py-1.5 text-xs text-gray-900 w-full bg-slate-50"
+              />
+              {upiQrUrl ? (
+                <img src={upiQrUrl} alt="UPI QR Preview" className="h-20 w-20 object-contain border rounded mt-1" />
+              ) : null}
+            </div>
             <button
               type="button"
               disabled={upiSaving || !upiId.trim()}
