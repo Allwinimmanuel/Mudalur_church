@@ -149,18 +149,28 @@ export default function AdminAnniversariesPage() {
           </select>
           <input type="text" placeholder="Spouse Name" value={spouseInput} onChange={(e) => setSpouseInput(e.target.value)} className="border rounded px-3 py-1.5 text-sm text-gray-900 placeholder:text-gray-500" />
           <input type="date" value={annivInput} onChange={(e) => setAnnivInput(e.target.value)} required className="border rounded px-3 py-1.5 text-sm text-gray-900" />
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              const r = new FileReader();
-              r.onload = () => { if (typeof r.result === 'string') setPhotoData(r.result); };
-              r.readAsDataURL(f);
-            }}
-            className="border rounded px-2 py-1 text-xs text-gray-900"
-          />
+          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-slate-400 bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-black cursor-pointer">
+            <span>📷 {photoData ? 'Couple Photo Selected ✓' : 'Upload Couple Photo'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                const fd = new FormData();
+                fd.append('photo', f);
+                const upRes = await fetch(`${API_URL}/api/announcements/photo`, {
+                  method: 'POST',
+                  headers: getHeaders(),
+                  body: fd,
+                });
+                const upData = await upRes.json().catch(() => ({}));
+                if (upRes.ok && upData.url) setPhotoData(upData.url);
+                else setError(upData.error || 'Failed to upload couple photo');
+              }}
+              className="hidden"
+            />
+          </label>
           <button type="submit" disabled={saving} className="bg-slate-900 text-white rounded px-3 py-1.5 text-sm font-medium">
             {saving ? 'Saving...' : 'Save Anniversary'}
           </button>
