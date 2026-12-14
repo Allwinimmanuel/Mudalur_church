@@ -240,10 +240,16 @@ export async function runDailyVerseDelivery(verseDate: string): Promise<{ proces
   );
   const existingRefMap = new Map(existingDeliveries.map((d) => [`${d.churchId}:${d.userId}`, d.reference]));
 
+  const memberUsers = await prisma.user.findMany({
+    where: { role: { name: 'CHURCH_MEMBER' } },
+    select: { id: true },
+  });
+  const memberUserIds = memberUsers.map((u) => u.id);
+
   const eligibleMembers: Array<{ churchId: number; userId: number }> = [];
   for (const church of churches) {
     const memberships = await prisma.memberChurch.findMany({
-      where: { churchId: church.id, approvalStatus: 'APPROVED', isActive: true },
+      where: { churchId: church.id, approvalStatus: 'APPROVED', isActive: true, userId: { in: memberUserIds } },
       select: { userId: true },
     });
     for (const m of memberships) {
@@ -260,7 +266,7 @@ export async function runDailyVerseDelivery(verseDate: string): Promise<{ proces
 
   for (const church of churches) {
     const memberships = await prisma.memberChurch.findMany({
-      where: { churchId: church.id, approvalStatus: 'APPROVED', isActive: true },
+      where: { churchId: church.id, approvalStatus: 'APPROVED', isActive: true, userId: { in: memberUserIds } },
       select: { userId: true },
     });
 

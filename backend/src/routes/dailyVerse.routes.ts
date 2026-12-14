@@ -39,13 +39,18 @@ router.get(
       }
       const dateKey = getActiveVersePeriodDate();
       const today = await selectOrGetDailyVerse(dateKey);
+      const memberUsers = await prisma.user.findMany({
+        where: { role: { name: 'CHURCH_MEMBER' } },
+        select: { id: true },
+      });
+      const memberUserIds = memberUsers.map((u) => u.id);
       const [deliveries, eligibleMembers, history] = await Promise.all([
         prisma.dailyVerseDelivery.findMany({
-          where: { churchId: authChurchId, verseDate: dateKey },
+          where: { churchId: authChurchId, verseDate: dateKey, userId: { in: memberUserIds } },
           select: { status: true },
         }),
         prisma.memberChurch.count({
-          where: { churchId: authChurchId, approvalStatus: 'APPROVED', isActive: true },
+          where: { churchId: authChurchId, approvalStatus: 'APPROVED', isActive: true, userId: { in: memberUserIds } },
         }),
         prisma.dailyVerse.findMany({
           orderBy: { verseDate: 'desc' },
