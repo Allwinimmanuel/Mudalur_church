@@ -198,7 +198,7 @@ export default function AdminBirthdaysPage() {
             const res = await fetch(`${API_URL}/api/members/${selMemberId}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json', ...getHeaders() },
-              body: JSON.stringify({ dob: dobInput, ...(photoData ? { profilePhoto: photoData } : {}) }),
+              body: JSON.stringify({ dateOfBirth: dobInput, dob: dobInput, ...(photoData ? { profilePhoto: photoData } : {}) }),
             });
             if (!res.ok) {
               const errBody = await res.json().catch(() => ({}));
