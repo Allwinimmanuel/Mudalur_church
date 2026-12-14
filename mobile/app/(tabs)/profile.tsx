@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput, Alert, Image, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { apiFetch } from '../../src/api/client';
+import { apiFetch, getStoredToken } from '../../src/api/client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://mudalur-church.onrender.com';
 
 async function uploadCelebrationPhoto(localUri: string): Promise<string> {
-  const token = await AsyncStorage.getItem('csim_token');
+  const token = await getStoredToken();
   const form = new FormData();
   form.append('photo', { uri: localUri, name: `photo-${Date.now()}.jpg`, type: 'image/jpeg' } as any);
   return new Promise((resolve, reject) => {
@@ -211,7 +211,7 @@ export default function ProfileScreen() {
             alignItems: 'center',
           }}
           onPress={async () => {
-            const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.7 });
+            const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.7 });
             if (!res.canceled && res.assets[0]?.uri) {
               try {
                 const uploadedUrl = await uploadCelebrationPhoto(res.assets[0].uri);
@@ -271,7 +271,7 @@ export default function ProfileScreen() {
                 alignItems: 'center',
               }}
               onPress={async () => {
-                const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.7 });
+                const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.7 });
                 if (!res.canceled && res.assets[0]?.uri) {
                   try {
                     const uploadedUrl = await uploadCelebrationPhoto(res.assets[0].uri);
