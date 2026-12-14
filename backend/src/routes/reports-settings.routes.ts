@@ -112,20 +112,20 @@ router.put('/settings', requireAuth, enforceTenantScope, requireRole(...ADMIN_RO
       return;
     }
     const { name, denomination, city, district, state, address, pastorName, pastorPhone, logoUrl, upiId, upiQrUrl } = req.body;
-    const updated = await prisma.church.update({
-      where: { id: authChurchId },
-      data: {
-        ...(name !== undefined ? { name: String(name).trim() } : {}),
-        ...(denomination !== undefined ? { denomination: denomination ? String(denomination).trim() : null } : {}),
-        ...(city !== undefined ? { city: String(city).trim() } : {}),
-        ...(district !== undefined ? { district: String(district).trim() } : {}),
-        ...(state !== undefined ? { state: String(state).trim() } : {}),
-        ...(address !== undefined ? { address: address ? String(address).trim() : null } : {}),
-        ...(pastorName !== undefined ? { pastorName: pastorName ? String(pastorName).trim() : null } : {}),
-        ...(pastorPhone !== undefined ? { pastorPhone: pastorPhone ? String(pastorPhone).trim() : null } : {}),
-        ...(logoUrl !== undefined ? { logoUrl: logoUrl ? String(logoUrl).trim() : null } : {}),
-      },
-    });
+    const churchData = {
+      ...(name !== undefined ? { name: String(name).trim() } : {}),
+      ...(denomination !== undefined ? { denomination: denomination ? String(denomination).trim() : null } : {}),
+      ...(city !== undefined ? { city: String(city).trim() } : {}),
+      ...(district !== undefined ? { district: String(district).trim() } : {}),
+      ...(state !== undefined ? { state: String(state).trim() } : {}),
+      ...(address !== undefined ? { address: address ? String(address).trim() : null } : {}),
+      ...(pastorName !== undefined ? { pastorName: pastorName ? String(pastorName).trim() : null } : {}),
+      ...(pastorPhone !== undefined ? { pastorPhone: pastorPhone ? String(pastorPhone).trim() : null } : {}),
+      ...(logoUrl !== undefined ? { logoUrl: logoUrl ? String(logoUrl).trim() : null } : {}),
+    };
+    const updated = Object.keys(churchData).length > 0
+      ? await prisma.church.update({ where: { id: authChurchId }, data: churchData })
+      : await prisma.church.findUnique({ where: { id: authChurchId } });
     if (upiId !== undefined || upiQrUrl !== undefined) {
       const existing = await prisma.activityLog.findFirst({
         where: { action: 'CHURCH_UPI_CONFIG', entity: 'CHURCH', entityId: String(authChurchId) },

@@ -288,7 +288,10 @@ export default function AdminFinancePage() {
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('csim_token') || localStorage.getItem('token') || ''}`, ...(localStorage.getItem('admin_active_church_id') ? { 'X-Church-Id': localStorage.getItem('admin_active_church_id')! } : {}) },
                     body: JSON.stringify({ upiId: upiId.trim(), upiQrUrl: upiQrUrl.trim() }),
                   });
-                  if (!res.ok) throw new Error('Failed to save UPI settings');
+                  if (!res.ok) {
+                    const errBody = await res.json().catch(() => ({}));
+                    throw new Error(errBody.error || errBody.message || `Failed to save UPI settings (${res.status})`);
+                  }
                   setNotice('Church UPI configuration saved.');
                 } catch (err: unknown) {
                   setError(err instanceof Error ? err.message : 'Failed to save UPI settings');
