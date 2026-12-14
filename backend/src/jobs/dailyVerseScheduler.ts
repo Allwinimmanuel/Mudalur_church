@@ -60,6 +60,87 @@ export function getIstNowParts(now: Date = new Date()): { dateKey: string; hour:
   };
 }
 
+export function getActiveVersePeriodDate(now: Date = new Date()): string {
+  const { dateKey, hour } = getIstNowParts(now);
+  if (hour >= 5) return dateKey;
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const prev = new Date(Date.UTC(y, m - 1, d - 1));
+  return prev.toISOString().slice(0, 10);
+}
+
+export interface VersePoolEntry {
+  bookIndex: number;
+  bookName: string;
+  chapter: number;
+  verse: number;
+  reference: string;
+  verseText: string;
+}
+
+let cachedPool: VersePoolEntry[] | null = null;
+
+export function getTamilVersePool(): VersePoolEntry[] {
+  if (cachedPool) return cachedPool;
+  const books = loadTamilBibleBooks();
+  const pool: VersePoolEntry[] = [];
+  for (let b = 0; b < books.length; b++) {
+    const bookName = TAMIL_BOOK_NAMES[b] || `Book ${b + 1}`;
+    const chaps = books[b]?.Chapter || [];
+    for (let c = 0; c < chaps.length; c++) {
+      const verses = chaps[c]?.Verse || [];
+      for (let v = 0; v < verses.length; v++) {
+        const verseText = String(verses[v]?.Verse || '').trim();
+        if (!verseText) continue;
+        pool.push({
+          bookIndex: b,
+          bookName,
+          chapter: c + 1,
+          verse: v + 1,
+          reference: `${bookName} ${c + 1}:${v + 1}`,
+          verseText,
+        });
+      }
+    }
+  }
+  cachedPool = pool;
+  return pool;
+}
+
+export function assignUniqueVersesForDate<T extends { userId: number; churchId: number }>(
+  verseDate: string,
+  members: T[],
+  alreadyUsedRefs: Set<string> = new Set(),
+  pool: VersePoolEntry[] = getTamilVersePool()
+): Map<string, VersePoolEntry> {
+  if (pool.length === 0) {
+    throw new Error('Tamil Bible dataset not found.');
+  }
+  if (alreadyUsedRefs.size + members.length > pool.length) {
+    throw new Error(
+      `Insufficient unique Bible verses (${pool.length - alreadyUsedRefs.size} available for ${members.length} members).`
+    );
+  }
+  const used = new Set(alreadyUsedRefs);
+  const assignments = new Map<string, VersePoolEntry>();
+  const dateSeed = Number(verseDate.replace(/-/g, '')) || 1;
+
+  for (const m of members) {
+    const key = `${m.churchId}:${m.userId}`;
+    let idx = (dateSeed * 131 + m.userId * 31 + m.churchId * 97) % pool.length;
+    let steps = 0;
+    while (used.has(pool[idx].reference) && steps < pool.length) {
+      idx = (idx + 1) % pool.length;
+      steps++;
+    }
+    if (used.has(pool[idx].reference)) {
+      throw new Error(`Unable to assign unique verse for ${key} on ${verseDate}.`);
+    }
+    used.add(pool[idx].reference);
+    assignments.set(key, pool[idx]);
+  }
+  return assignments;
+}
+
 export async function selectOrGetDailyVerse(verseDate: string) {
   const existing = await prisma.dailyVerse.findUnique({ where: { verseDate } });
   if (existing) return existing;
@@ -149,6 +230,34 @@ export async function runDailyVerseDelivery(verseDate: string): Promise<{ proces
   let delivered = 0;
   let failed = 0;
 
+  const existingDeliveries = await prisma.dailyVerseDelivery.findMany({
+    where: { verseDate },
+    select: { churchId: true, userId: true, reference: true, status: true },
+  });
+  const usedRefs = new Set(existingDeliveries.map((d) => d.reference));
+  const deliveredSet = new Set(
+    existingDeliveries.filter((d) => d.status === 'DELIVERED').map((d) => `${d.churchId}:${d.userId}`)
+  );
+  const existingRefMap = new Map(existingDeliveries.map((d) => [`${d.churchId}:${d.userId}`, d.reference]));
+
+  const eligibleMembers: Array<{ churchId: number; userId: number }> = [];
+  for (const church of churches) {
+    const memberships = await prisma.memberChurch.findMany({
+      where: { churchId: church.id, approvalStatus: 'APPROVED', isActive: true },
+      select: { userId: true },
+    });
+    for (const m of memberships) {
+      if (!m.userId) continue;
+      const key = `${church.id}:${m.userId}`;
+      if (!deliveredSet.has(key) && !existingRefMap.has(key)) {
+        eligibleMembers.push({ churchId: church.id, userId: m.userId });
+      }
+    }
+  }
+
+  const newAssignments = assignUniqueVersesForDate(verseDate, eligibleMembers, usedRefs);
+  const poolByRef = new Map(getTamilVersePool().map((v) => [v.reference, v]));
+
   for (const church of churches) {
     const memberships = await prisma.memberChurch.findMany({
       where: { churchId: church.id, approvalStatus: 'APPROVED', isActive: true },
@@ -164,7 +273,13 @@ export async function runDailyVerseDelivery(verseDate: string): Promise<{ proces
         continue;
       }
 
-      const memberVerse = selectVerseForMember(verseDate, m.userId, church.id) || daily;
+      const key = `${church.id}:${m.userId}`;
+      const assignedRef = existingDelivery?.reference || existingRefMap.get(key);
+      const memberVerse =
+        (assignedRef ? poolByRef.get(assignedRef) : undefined) ||
+        newAssignments.get(key) ||
+        selectVerseForMember(verseDate, m.userId, church.id) ||
+        daily;
       const record =
         existingDelivery ||
         (await prisma.dailyVerseDelivery.create({
@@ -179,8 +294,8 @@ export async function runDailyVerseDelivery(verseDate: string): Promise<{ proces
         }));
 
       processed++;
-      const title = 'இன்றைய வேதாகம வசனம் 📖';
-      const body = `"${memberVerse.verseText}" – ${memberVerse.reference}`;
+      const title = 'இன்றைய வசனம்';
+      const body = `${memberVerse.reference} — "${memberVerse.verseText.slice(0, 120)}"`;
 
       try {
         await prisma.notification.create({

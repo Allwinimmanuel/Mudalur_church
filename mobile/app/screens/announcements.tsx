@@ -9,12 +9,22 @@ interface Announcement {
   id: number;
   title: string;
   content?: string;
+  category?: string;
   createdAt?: string;
 }
+
+const CATEGORIES = [
+  { key: 'ALL', label: 'All' },
+  { key: 'GENERAL', label: 'General' },
+  { key: 'MARRIAGE', label: 'திருமணம்' },
+  { key: 'DEATH', label: 'நித்திரை' },
+  { key: 'SPECIAL', label: 'Special' },
+];
 
 export default function AnnouncementsScreen() {
   const { activeChurch } = useChurch();
   const [items, setItems] = useState<Announcement[]>([]);
+  const [catFilter, setCatFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -88,22 +98,56 @@ export default function AnnouncementsScreen() {
     );
   }
 
+  const filtered = catFilter === 'ALL'
+    ? items
+    : items.filter((i) => (i.category || 'GENERAL').toUpperCase() === catFilter);
+
   return (
     <FlatList
       style={styles.container}
       contentContainerStyle={styles.list}
-      data={items}
+      data={filtered}
       keyExtractor={(i) => String(i.id)}
+      ListHeaderComponent={
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+          {CATEGORIES.map((c) => (
+            <TouchableOpacity
+              key={c.key}
+              onPress={() => setCatFilter(c.key)}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: catFilter === c.key ? COLORS.gold : COLORS.border,
+                backgroundColor: catFilter === c.key ? '#FDF8E7' : COLORS.white,
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.navy }}>{c.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      }
       ListEmptyComponent={<EmptyState icon="megaphone-outline" title="No Announcements" subtitle="Published church notices will appear here." />}
-      renderItem={({ item }) => (
-        <AppCard style={{ marginBottom: 12 }}>
-          <Text style={styles.title}>{item.title}</Text>
-          {item.createdAt && (
-            <Text style={styles.date}>{new Date(item.createdAt).toLocaleDateString('en-IN')}</Text>
-          )}
-          {item.content ? <Text style={styles.body}>{item.content}</Text> : null}
-        </AppCard>
-      )}
+      renderItem={({ item }) => {
+        const cat = (item.category || '').toUpperCase();
+        const heading =
+          cat === 'MARRIAGE'
+            ? '💍 கர்த்தரால் திருமணத்தில் இணைக்கப்பட்டவர்கள்'
+            : cat === 'DEATH'
+            ? '🕊️ கர்த்தருக்குள் நித்திரையடைந்தவர்கள்'
+            : null;
+        return (
+          <AppCard style={{ marginBottom: 12 }}>
+            {heading ? <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.gold, marginBottom: 4 }}>{heading}</Text> : null}
+            <Text style={styles.title}>{item.title}</Text>
+            {item.createdAt && (
+              <Text style={styles.date}>{new Date(item.createdAt).toLocaleDateString('en-IN')}</Text>
+            )}
+            {item.content ? <Text style={styles.body}>{item.content}</Text> : null}
+          </AppCard>
+        );
+      }}
     />
   );
 }

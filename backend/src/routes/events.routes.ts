@@ -9,8 +9,8 @@ const router = Router();
 
 const DEFAULT_LIVE_CONFIG = {
   channelName: 'Mudalur St Michaels church',
-  channelUrl: 'https://www.youtube.com/channel/UClLSO8J6hQHY8X5_OMZDfEA',
-  channelId: 'UClLSO8J6hQHY8X5_OMZDfEA',
+  channelUrl: '',
+  channelId: '',
   channelHandle: '@தாய்மிகாவேல்ஆலயம்முதலூர்',
   videoId: '',
   isLive: false,

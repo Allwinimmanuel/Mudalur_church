@@ -30,7 +30,22 @@ export default function AdminAnnouncementsPage() {
   const [message, setMessage] = useState('');
   const [search, setSearch] = useState('');
 
-  const [form, setForm] = useState({ title: '', content: '' });
+  const [form, setForm] = useState({
+    title: '',
+    content: '',
+    category: 'GENERAL',
+    groomName: '',
+    brideName: '',
+    weddingDateTime: '',
+    location: '',
+    reception: '',
+    memberName: '',
+    age: '',
+    passingDate: '',
+    funeralDateTime: '',
+    funeralLocation: '',
+    condolence: '',
+  });
   const [editing, setEditing] = useState<Announcement | null>(null);
   const [editForm, setEditForm] = useState({ title: '', content: '', isActive: true });
 
@@ -58,18 +73,74 @@ export default function AdminAnnouncementsPage() {
     setError('');
     setMessage('');
     try {
+      let computedContent = form.content;
+      if (form.category === 'MARRIAGE') {
+        computedContent = [
+          'கர்த்தரால் திருமணத்தில் இணைக்கப்பட்டவர்கள்',
+          form.groomName && form.brideName ? `${form.groomName} & ${form.brideName}` : '',
+          form.weddingDateTime ? `Date & Time: ${form.weddingDateTime}` : '',
+          form.location ? `Church/Location: ${form.location}` : '',
+          form.reception ? `Reception: ${form.reception}` : '',
+          form.content,
+        ].filter(Boolean).join('\n');
+      } else if (form.category === 'DEATH') {
+        computedContent = [
+          'கர்த்தருக்குள் நித்திரையடைந்தவர்கள்',
+          form.memberName ? `Name: ${form.memberName}${form.age ? ` (Age ${form.age})` : ''}` : '',
+          form.passingDate ? `Date of Passing: ${form.passingDate}` : '',
+          form.funeralDateTime ? `Funeral: ${form.funeralDateTime}` : '',
+          form.funeralLocation ? `Location: ${form.funeralLocation}` : '',
+          form.condolence || form.content,
+        ].filter(Boolean).join('\n');
+      }
       const res = await fetch(`${API_URL}/api/announcements`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getHeaders() },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          title: form.title,
+          content: computedContent,
+          category: form.category,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || data.message || 'Failed to create announcement');
-      setMessage(`Created announcement: ${form.title}`);
-      setForm({ title: '', content: '' });
+      setMessage(`Saved draft announcement: ${form.title}`);
+      setForm({
+        title: '',
+        content: '',
+        category: 'GENERAL',
+        groomName: '',
+        brideName: '',
+        weddingDateTime: '',
+        location: '',
+        reception: '',
+        memberName: '',
+        age: '',
+        passingDate: '',
+        funeralDateTime: '',
+        funeralLocation: '',
+        condolence: '',
+      });
       loadAnnouncements();
     } catch (e: any) {
       setError(e.message);
+    }
+  };
+
+  const handlePublish = async (id: number) => {
+    setError('');
+    setMessage('');
+    try {
+      const res = await fetch(`${API_URL}/api/announcements/${id}/publish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || 'Failed to publish announcement');
+      setMessage(`Published announcement (${data.notified ?? 0} member(s) notified).`);
+      loadAnnouncements();
+    } catch (e: any) {
+      setError(e.message || 'Failed to publish announcement');
     }
   };
 

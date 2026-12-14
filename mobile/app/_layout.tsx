@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { ChurchProvider } from '../src/context/ChurchContext';
+import { LanguageProvider } from '../src/context/LanguageContext';
 import { COLORS } from '../src/theme/colors';
 
 function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -71,7 +72,8 @@ function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <ChurchProvider>
+      <LanguageProvider>
+        <ChurchProvider>
         <StatusBar style="light" />
         <AuthGate>
           <Stack
@@ -94,9 +96,14 @@ export default function RootLayout() {
             <Stack.Screen name="screens/about" options={{ title: 'About Our Church' }} />
             <Stack.Screen name="screens/gallery" options={{ title: 'Church Gallery' }} />
             <Stack.Screen name="screens/contact" options={{ title: 'Contact & Location' }} />
+            <Stack.Screen name="screens/wishes" options={{ title: 'Wishes / வாழ்த்துக்கள்' }} />
+            <Stack.Screen name="screens/sermons" options={{ title: 'Sermons & Live' }} />
+            <Stack.Screen name="screens/directory" options={{ title: 'Member Directory' }} />
+            <Stack.Screen name="screens/donations" options={{ title: 'Offerings / காணிக்கை' }} />
           </Stack>
         </AuthGate>
       </ChurchProvider>
+      </LanguageProvider>
     </AuthProvider>
   );
 }

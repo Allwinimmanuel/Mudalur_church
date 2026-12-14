@@ -53,7 +53,7 @@ export default function LiveChurchServicePage() {
     api.get('/live-config').then((r) => setConfig(r.data)).catch(() => {});
   }, []);
 
-  const channelUrl = config?.channelUrl || 'https://www.youtube.com/channel/UClLSO8J6hQHY8X5_OMZDfEA';
+  const channelUrl = config?.channelUrl || '';
   const channelName = config?.channelName || 'Mudalur St Michaels church';
   const safeEmbed = config?.isLive && config?.embedUrl?.startsWith('https://www.youtube.com/embed/') ? config.embedUrl : '';
 
