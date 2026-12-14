@@ -231,6 +231,7 @@ model Anniversary {
   annivMonth      Int      @map("anniv_month")
   annivDay        Int      @map("anniv_day")
   spouseName      String?  @map("spouse_name") @db.VarChar(150)
+  couplePhoto     String?  @map("couple_photo") @db.Text
   isVisible       Boolean  @default(true) @map("is_visible")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")

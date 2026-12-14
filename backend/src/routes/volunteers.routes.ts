@@ -207,4 +207,86 @@ router.get('/my-assignments', requireAuth, enforceTenantScope, async (req: Reque
   }
 });
 
+// Member self-service: view joined ministry groups
+router.get('/my-memberships', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const member = await prisma.member.findFirst({ where: { userId: req.user!.userId } });
+    if (!member || !churchId) {
+      res.json({ memberships: [] });
+      return;
+    }
+    const memberships = await prisma.volunteerMembership.findMany({
+      where: { churchId, memberId: member.id, isActive: true },
+      include: { department: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json({ memberships });
+  } catch {
+    res.status(500).json({ error: 'Failed to load my ministry groups' });
+  }
+});
+
+// Member self-service: join a ministry group
+router.post('/join', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const departmentId = Number(req.body.departmentId);
+    if (!churchId || !Number.isInteger(departmentId) || departmentId <= 0) {
+      res.status(400).json({ error: 'Valid departmentId and church are required' });
+      return;
+    }
+    const member = await prisma.member.findFirst({ where: { userId: req.user!.userId } });
+    if (!member) {
+      res.status(404).json({ error: 'Member profile not found' });
+      return;
+    }
+    const dept = await prisma.volunteerDepartment.findFirst({ where: { id: departmentId, churchId } });
+    if (!dept) {
+      res.status(404).json({ error: 'Ministry group not found in this church' });
+      return;
+    }
+    const existing = await prisma.volunteerMembership.findFirst({
+      where: { churchId, memberId: member.id, departmentId },
+    });
+    const membership = existing
+      ? await prisma.volunteerMembership.update({
+          where: { id: existing.id },
+          data: { isActive: true },
+        })
+      : await prisma.volunteerMembership.create({
+          data: {
+            churchId,
+            memberId: member.id,
+            departmentId,
+            role: 'Volunteer',
+            isActive: true,
+          },
+        });
+    res.status(201).json({ membership });
+  } catch (err) {
+    console.error('join ministry error:', err);
+    res.status(500).json({ error: 'Failed to join ministry group' });
+  }
+});
+
+// Member self-service: leave a ministry group
+router.delete('/leave/:departmentId', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const departmentId = Number(req.params.departmentId);
+    const member = await prisma.member.findFirst({ where: { userId: req.user!.userId } });
+    if (!member || !churchId || !Number.isInteger(departmentId)) {
+      res.status(400).json({ error: 'Invalid request' });
+      return;
+    }
+    await prisma.volunteerMembership.deleteMany({
+      where: { churchId, memberId: member.id, departmentId },
+    });
+    res.json({ left: true });
+  } catch {
+    res.status(500).json({ error: 'Failed to leave ministry group' });
+  }
+});
+
 export default router;

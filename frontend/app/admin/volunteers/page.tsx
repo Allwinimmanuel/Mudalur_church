@@ -1,20 +1,49 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-
 import { API_ORIGIN } from '@/lib/apiConfig';
 
 const API_URL = API_ORIGIN;
+
+interface Department {
+  id: number;
+  name: string;
+  description?: string | null;
+  isActive: boolean;
+}
+
+interface DepartmentMeta {
+  schedule: string;
+  leaders: string;
+  reports: Array<{ title: string; date: string; summary: string; photoUrl?: string }>;
+}
+
+interface MembershipRow {
+  id: number;
+  departmentId: number;
+  memberId: number;
+  role?: string | null;
+  member?: { id: number; fullName: string; phone?: string | null };
+  department?: { id: number; name: string };
+}
 
 interface MemberRow {
   id: number;
   fullName: string;
   phone?: string | null;
   status: string;
-  ministry?: { name: string } | null;
 }
 
-const DEFAULT_DEPARTMENTS = ['Choir', 'Sunday School', 'Youth Ministry', 'Ushers', 'Prayer Team', 'Media Team', 'Worship Team'];
+const DEFAULT_MINISTRIES = [
+  "Youth Men's Fellowship (வாலிபர் ஆண்கள் ஐக்கிய சங்கம்)",
+  "Youth Women's Fellowship (வாலிபர் பெண்கள் ஐக்கிய சங்கம்)",
+  "Men's Fellowship (ஆண்கள் ஐக்கிய சங்கம்)",
+  "Women's Fellowship (பெண்கள் ஐக்கிய சங்கம்)",
+  'Sunday School (சண்டே கிளாஸ்)',
+  'Choir',
+  'Melonmarainadu Ministry',
+  'VBS',
+];
 
 function getHeaders(): Record<string, string> {
   const token = typeof window !== 'undefined' ? (localStorage.getItem('csim_token') || localStorage.getItem('token')) : null;
@@ -25,89 +54,592 @@ function getHeaders(): Record<string, string> {
   return h;
 }
 
+function parseMeta(description?: string | null): DepartmentMeta {
+  if (!description) return { schedule: '', leaders: '', reports: [] };
+  try {
+    const parsed = JSON.parse(description);
+    if (parsed && typeof parsed === 'object') {
+      return {
+        schedule: String(parsed.schedule || ''),
+        leaders: String(parsed.leaders || ''),
+        reports: Array.isArray(parsed.reports) ? parsed.reports : [],
+      };
+    }
+  } catch {
+    // Plain text fallback
+  }
+  return { schedule: description, leaders: '', reports: [] };
+}
+
+async function compressImageFile(file: File, maxDim = 800, quality = 0.65): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width >= height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas unavailable'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('Compression failed'))),
+        'image/jpeg',
+        quality
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Failed to load image'));
+    };
+    img.src = objectUrl;
+  });
+}
+
 export default function AdminVolunteersPage() {
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [memberships, setMemberships] = useState<MembershipRow[]>([]);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
 
-  const load = useCallback(async () => {
+  const [selectedDept, setSelectedDept] = useState<Department | null>(null);
+  const [scheduleInput, setScheduleInput] = useState('');
+  const [leadersInput, setLeadersInput] = useState('');
+
+  const [newDeptName, setNewDeptName] = useState('');
+  const [assignMemberId, setAssignMemberId] = useState('');
+  const [assignRole, setAssignRole] = useState('Volunteer');
+
+  const [reportTitle, setReportTitle] = useState('');
+  const [reportDate, setReportDate] = useState('');
+  const [reportSummary, setReportSummary] = useState('');
+  const [reportPhotoUrl, setReportPhotoUrl] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const [groupMsgTitle, setGroupMsgTitle] = useState('');
+  const [groupMsgBody, setGroupMsgBody] = useState('');
+  const [sendingGroupMsg, setSendingGroupMsg] = useState(false);
+
+  const loadAll = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`${API_URL}/api/members?limit=200`, { headers: getHeaders() });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || data.message || 'Failed to load volunteers');
-      setMembers(Array.isArray(data) ? data : data.members || data.items || []);
+      const [deptRes, memShipRes, memRes] = await Promise.all([
+        fetch(`${API_URL}/api/volunteers/departments`, { headers: getHeaders() }),
+        fetch(`${API_URL}/api/volunteers/memberships`, { headers: getHeaders() }),
+        fetch(`${API_URL}/api/members?limit=200`, { headers: getHeaders() }),
+      ]);
+      const deptData = await deptRes.json();
+      const memShipData = await memShipRes.json();
+      const memData = await memRes.json();
+
+      if (deptRes.ok) setDepartments(deptData.departments || []);
+      if (memShipRes.ok) setMemberships(memShipData.memberships || []);
+      if (memRes.ok) setMembers(Array.isArray(memData) ? memData : memData.members || memData.items || []);
     } catch (e: any) {
-      setError(e.message || 'Failed to load volunteers');
+      setError(e.message || 'Failed to load ministry data');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    loadAll();
+  }, [loadAll]);
 
-  const volunteers = members.filter((m) => Boolean(m.ministry?.name));
-  const activeVolunteers = volunteers.filter((m) => m.status === 'ACTIVE');
-  const inactiveVolunteers = volunteers.filter((m) => m.status !== 'ACTIVE');
+  const openDeptEditor = (d: Department) => {
+    setSelectedDept(d);
+    const meta = parseMeta(d.description);
+    setScheduleInput(meta.schedule);
+    setLeadersInput(meta.leaders);
+    setReportTitle('');
+    setReportDate('');
+    setReportSummary('');
+    setReportPhotoUrl('');
+  };
 
-  const filtered = volunteers.filter((v) => {
-    if (search.trim() && !v.fullName.toLowerCase().includes(search.trim().toLowerCase())) return false;
-    if (deptFilter && v.ministry?.name !== deptFilter) return false;
+  const handleInitDefaults = async () => {
+    setError('');
+    setMessage('');
+    let created = 0;
+    const existingNames = new Set(departments.map((d) => d.name.toLowerCase()));
+    for (const name of DEFAULT_MINISTRIES) {
+      if (existingNames.has(name.toLowerCase())) continue;
+      const res = await fetch(`${API_URL}/api/volunteers/departments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+        body: JSON.stringify({
+          name,
+          description: JSON.stringify({ schedule: 'Weekly schedule TBD', leaders: 'Leader TBD', reports: [] }),
+        }),
+      });
+      if (res.ok) created++;
+    }
+    setMessage(created > 0 ? `Initialized ${created} ministry group(s).` : 'All 7 default ministry groups already exist.');
+    loadAll();
+  };
+
+  const handleCreateDept = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newDeptName.trim()) return;
+    setError('');
+    setMessage('');
+    const res = await fetch(`${API_URL}/api/volunteers/departments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getHeaders() },
+      body: JSON.stringify({
+        name: newDeptName.trim(),
+        description: JSON.stringify({ schedule: '', leaders: '', reports: [] }),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Failed to create ministry group');
+      return;
+    }
+    setMessage(`Created ministry group: ${newDeptName.trim()}`);
+    setNewDeptName('');
+    loadAll();
+  };
+
+  const handleSaveDeptDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedDept) return;
+    setError('');
+    setMessage('');
+    const currentMeta = parseMeta(selectedDept.description);
+    const updatedMeta: DepartmentMeta = {
+      schedule: scheduleInput.trim(),
+      leaders: leadersInput.trim(),
+      reports: currentMeta.reports,
+    };
+    const res = await fetch(`${API_URL}/api/volunteers/departments/${selectedDept.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...getHeaders() },
+      body: JSON.stringify({ description: JSON.stringify(updatedMeta) }),
+    });
+    if (!res.ok) {
+      setError('Failed to save schedule & leaders');
+      return;
+    }
+    setMessage(`Saved schedule & leaders for ${selectedDept.name}`);
+    loadAll();
+  };
+
+  const handleReportPhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    setError('');
+    try {
+      const blob = await compressImageFile(file, 800, 0.65);
+      const fd = new FormData();
+      fd.append('photo', blob, `ministry-${Date.now()}.jpg`);
+      const res = await fetch(`${API_URL}/api/announcements/photo`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Photo upload failed');
+      setReportPhotoUrl(data.url);
+    } catch (err: any) {
+      setError(err.message || 'Photo upload failed');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleAddReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedDept || !reportTitle.trim()) return;
+    setError('');
+    setMessage('');
+    const currentMeta = parseMeta(selectedDept.description);
+    const updatedMeta: DepartmentMeta = {
+      schedule: scheduleInput.trim() || currentMeta.schedule,
+      leaders: leadersInput.trim() || currentMeta.leaders,
+      reports: [
+        {
+          title: reportTitle.trim(),
+          date: reportDate.trim() || new Date().toISOString().slice(0, 10),
+          summary: reportSummary.trim(),
+          photoUrl: reportPhotoUrl || undefined,
+        },
+        ...currentMeta.reports,
+      ],
+    };
+    const res = await fetch(`${API_URL}/api/volunteers/departments/${selectedDept.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...getHeaders() },
+      body: JSON.stringify({ description: JSON.stringify(updatedMeta) }),
+    });
+    if (!res.ok) {
+      setError('Failed to add past event report');
+      return;
+    }
+    setMessage(`Added past event report to ${selectedDept.name}`);
+    setReportTitle('');
+    setReportDate('');
+    setReportSummary('');
+    setReportPhotoUrl('');
+    setSelectedDept({ ...selectedDept, description: JSON.stringify(updatedMeta) });
+    loadAll();
+  };
+
+  const handleAssignVolunteer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedDept || !assignMemberId) return;
+    setError('');
+    setMessage('');
+    const res = await fetch(`${API_URL}/api/volunteers/memberships`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getHeaders() },
+      body: JSON.stringify({
+        departmentId: selectedDept.id,
+        memberId: Number(assignMemberId),
+        role: assignRole.trim() || 'Volunteer',
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Failed to assign volunteer');
+      return;
+    }
+    setMessage('Volunteer assigned to ministry group.');
+    setAssignMemberId('');
+    loadAll();
+  };
+
+  const handleRemoveVolunteer = async (membershipId: number) => {
+    const res = await fetch(`${API_URL}/api/volunteers/memberships/${membershipId}`, {
+      method: 'DELETE',
+      headers: getHeaders(),
+    });
+    if (res.ok) {
+      setMessage('Removed volunteer from group.');
+      loadAll();
+    }
+  };
+
+  const handleSendGroupMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedDept || !groupMsgTitle.trim() || !groupMsgBody.trim()) return;
+    setSendingGroupMsg(true);
+    setError('');
+    setMessage('');
+    try {
+      const createRes = await fetch(`${API_URL}/api/announcements`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+        body: JSON.stringify({
+          title: groupMsgTitle.trim(),
+          content: groupMsgBody.trim(),
+          category: 'GENERAL',
+          targetAudience: `GROUP:${selectedDept.id}`,
+        }),
+      });
+      const created = await createRes.json();
+      if (!createRes.ok) throw new Error(created.error || 'Failed to create group message');
+
+      const pubRes = await fetch(`${API_URL}/api/announcements/${created.id}/publish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+      });
+      const pubData = await pubRes.json();
+      if (!pubRes.ok) throw new Error(pubData.error || 'Failed to send group notification');
+
+      setMessage(`Sent message to ${selectedDept.name} (${pubData.notified ?? 0} member(s) notified).`);
+      setGroupMsgTitle('');
+      setGroupMsgBody('');
+    } catch (err: any) {
+      setError(err.message || 'Failed to send group message');
+    } finally {
+      setSendingGroupMsg(false);
+    }
+  };
+
+  const filteredMemberships = memberships.filter((m) => {
+    if (deptFilter && String(m.departmentId) !== deptFilter) return false;
+    if (search.trim() && !m.member?.fullName?.toLowerCase().includes(search.trim().toLowerCase())) return false;
     return true;
   });
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-[#0B1F3A]">Church Volunteer Management</h1>
-        <p className="text-sm text-slate-600">Manage church departments, volunteer profiles, and assignments</p>
+    <div className="p-6 max-w-6xl mx-auto space-y-6 text-black">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-black">Ministry Works (ஊழியங்கள்)</h1>
+          <p className="text-sm text-black">Manage Choir, Sunday School, Melonmarainadu Ministry, Youth, Men&apos;s &amp; Women&apos;s Fellowship, VBS, schedules, leaders, volunteers &amp; past event reports.</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleInitDefaults}
+          className="px-4 py-2 bg-[#0B1F3A] text-white rounded-lg text-sm font-semibold"
+        >
+          Initialize 7 Default Ministries
+        </button>
       </header>
 
-      {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded text-sm">{error}</div>}
+      {message && <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded text-sm font-medium">{message}</div>}
+      {error && <div className="p-3 bg-rose-50 border border-rose-300 text-rose-900 rounded text-sm font-medium">{error}</div>}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Total Volunteers</div><div className="text-2xl font-bold">{volunteers.length}</div></div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Active</div><div className="text-2xl font-bold text-emerald-700">{activeVolunteers.length}</div></div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Inactive</div><div className="text-2xl font-bold text-amber-600">{inactiveVolunteers.length}</div></div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Departments</div><div className="text-2xl font-bold text-indigo-700">{DEFAULT_DEPARTMENTS.length}</div></div>
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+        <div className="bg-white p-4 rounded-xl border border-slate-300">
+          <div className="text-xs font-semibold text-black">Ministry Groups</div>
+          <div className="text-2xl font-bold text-black">{departments.length}</div>
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-300">
+          <div className="text-xs font-semibold text-black">Assigned Volunteers</div>
+          <div className="text-2xl font-bold text-emerald-700">{memberships.length}</div>
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-300 col-span-2 md:col-span-1">
+          <form onSubmit={handleCreateDept} className="flex gap-2">
+            <input
+              placeholder="New ministry group name..."
+              value={newDeptName}
+              onChange={(e) => setNewDeptName(e.target.value)}
+              className="border border-slate-300 rounded px-2.5 py-1.5 text-sm text-black placeholder:text-slate-600 flex-1"
+            />
+            <button type="submit" className="px-3 py-1.5 bg-[#0B1F3A] text-white rounded text-xs font-semibold">Add</button>
+          </form>
+        </div>
       </div>
 
-      <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap gap-2">
-        <input placeholder="Search volunteer name..." value={search} onChange={(e) => setSearch(e.target.value)} className="border rounded px-3 py-1.5 text-sm flex-1 min-w-[200px]" />
-        <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="border rounded px-3 py-1.5 text-sm">
-          <option value="">All Departments</option>
-          {DEFAULT_DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+      {/* Ministry Groups Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {departments.map((d) => {
+          const meta = parseMeta(d.description);
+          const count = memberships.filter((m) => m.departmentId === d.id).length;
+          return (
+            <div key={d.id} className="bg-white p-4 rounded-xl border border-slate-300 space-y-2 flex flex-col justify-between">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-base text-black">{d.name}</h3>
+                  <span className="text-xs px-2 py-0.5 rounded bg-slate-100 text-black font-semibold">{count} volunteers</span>
+                </div>
+                <p className="text-xs text-black"><strong>Schedule:</strong> {meta.schedule || 'Not set'}</p>
+                <p className="text-xs text-black"><strong>Leaders:</strong> {meta.leaders || 'Not set'}</p>
+                <p className="text-xs text-black"><strong>Past Event Reports:</strong> {meta.reports.length}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openDeptEditor(d)}
+                className="w-full mt-2 px-3 py-1.5 bg-slate-900 text-white rounded text-xs font-semibold"
+              >
+                Manage Schedule, Leaders, Volunteers &amp; Reports
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Selected Ministry Group Editor */}
+      {selectedDept && (
+        <div className="bg-white p-5 rounded-xl border-2 border-[#0B1F3A] space-y-5 text-black">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-black">Manage: {selectedDept.name}</h2>
+            <button type="button" onClick={() => setSelectedDept(null)} className="px-3 py-1 border border-slate-400 rounded text-xs text-black font-semibold">Close</button>
+          </div>
+
+          <form onSubmit={handleSaveDeptDetails} className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-black mb-1">Schedule (e.g. Every Sunday 9:00 AM)</label>
+              <input
+                value={scheduleInput}
+                onChange={(e) => setScheduleInput(e.target.value)}
+                placeholder="Enter schedule..."
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-black mb-1">Leaders</label>
+              <input
+                value={leadersInput}
+                onChange={(e) => setLeadersInput(e.target.value)}
+                placeholder="Enter leader names..."
+                className="w-full border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <button type="submit" className="px-4 py-2 bg-[#0B1F3A] text-white rounded text-sm font-semibold">Save Schedule &amp; Leaders</button>
+            </div>
+          </form>
+
+          <hr className="border-slate-200" />
+
+          {/* Volunteer Sign-up / Assignment */}
+          <form onSubmit={handleAssignVolunteer} className="space-y-2">
+            <h3 className="font-bold text-sm text-black">Assign / Sign-up Volunteer</h3>
+            <div className="flex flex-wrap gap-2">
+              <select
+                required
+                value={assignMemberId}
+                onChange={(e) => setAssignMemberId(e.target.value)}
+                className="border border-slate-300 rounded px-3 py-2 text-sm text-black bg-white flex-1 min-w-[200px]"
+              >
+                <option value="">Select Church Member *</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>{m.fullName} {m.phone ? `(${m.phone})` : ''}</option>
+                ))}
+              </select>
+              <input
+                value={assignRole}
+                onChange={(e) => setAssignRole(e.target.value)}
+                placeholder="Role (e.g. Leader, Member)"
+                className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600"
+              />
+              <button type="submit" className="px-4 py-2 bg-emerald-700 text-white rounded text-sm font-semibold">Assign Volunteer</button>
+            </div>
+          </form>
+
+          <hr className="border-slate-200" />
+
+          {/* Send Message / Notification only to this Group */}
+          <form onSubmit={handleSendGroupMessage} className="space-y-2 p-3 rounded-lg bg-sky-50 border border-sky-200">
+            <h3 className="font-bold text-sm text-black">Send Message / Meeting Notice to {selectedDept.name} Only</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              <input
+                required
+                placeholder="Message Title (e.g. Sunday Class Timing) *"
+                value={groupMsgTitle}
+                onChange={(e) => setGroupMsgTitle(e.target.value)}
+                className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
+              />
+              <input
+                required
+                placeholder="Message Details *"
+                value={groupMsgBody}
+                onChange={(e) => setGroupMsgBody(e.target.value)}
+                className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={sendingGroupMsg}
+              className="px-4 py-2 bg-sky-700 text-white rounded text-sm font-semibold disabled:opacity-60"
+            >
+              {sendingGroupMsg ? 'Sending...' : 'Send Notification to This Group Only'}
+            </button>
+          </form>
+
+          <hr className="border-slate-200" />
+
+          {/* Past Event Reports & Photos */}
+          <form onSubmit={handleAddReport} className="space-y-3">
+            <h3 className="font-bold text-sm text-black">Add Past Event Report &amp; Photo</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              <input
+                required
+                placeholder="Event Title *"
+                value={reportTitle}
+                onChange={(e) => setReportTitle(e.target.value)}
+                className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600"
+              />
+              <input
+                type="date"
+                value={reportDate}
+                onChange={(e) => setReportDate(e.target.value)}
+                className="border border-slate-300 rounded px-3 py-2 text-sm text-black"
+              />
+              <textarea
+                placeholder="Event Report / Summary..."
+                value={reportSummary}
+                onChange={(e) => setReportSummary(e.target.value)}
+                rows={2}
+                className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 md:col-span-2"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <input type="file" accept="image/*" onChange={handleReportPhotoSelect} disabled={uploadingPhoto} className="text-sm text-black" />
+              {uploadingPhoto && <span className="text-xs text-black">Compressing &amp; uploading...</span>}
+              {reportPhotoUrl && <img src={reportPhotoUrl} alt="Report" className="h-16 w-16 object-cover rounded border border-slate-300" />}
+              <button type="submit" disabled={uploadingPhoto} className="px-4 py-2 bg-indigo-700 text-white rounded text-sm font-semibold">Add Report</button>
+            </div>
+          </form>
+
+          {parseMeta(selectedDept.description).reports.length > 0 && (
+            <div className="space-y-2">
+              <h4 className="font-bold text-xs text-black uppercase">Past Event Reports</h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {parseMeta(selectedDept.description).reports.map((r, idx) => (
+                  <div key={idx} className="p-3 rounded border border-slate-300 bg-slate-50 flex gap-3">
+                    {r.photoUrl && <img src={r.photoUrl} alt={r.title} className="h-16 w-16 object-cover rounded border border-slate-300 shrink-0" />}
+                    <div className="text-xs text-black space-y-1">
+                      <div className="font-bold">{r.title} ({r.date})</div>
+                      <div>{r.summary}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Volunteer Assignments Table */}
+      <div className="bg-white p-3 rounded-xl border border-slate-300 flex flex-wrap gap-2">
+        <input
+          placeholder="Search volunteer name..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="border border-slate-300 rounded px-3 py-1.5 text-sm flex-1 min-w-[200px] text-black placeholder:text-slate-600"
+        />
+        <select
+          value={deptFilter}
+          onChange={(e) => setDeptFilter(e.target.value)}
+          className="border border-slate-300 rounded px-3 py-1.5 text-sm text-black bg-white"
+        >
+          <option value="">All Ministry Groups</option>
+          {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
-        <button type="button" onClick={() => { setSearch(''); setDeptFilter(''); }} className="px-3 py-1.5 border rounded text-sm">Clear</button>
+        <button type="button" onClick={() => { setSearch(''); setDeptFilter(''); }} className="px-3 py-1.5 border border-slate-400 rounded text-sm text-black">Clear</button>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-300 overflow-hidden">
         {loading ? (
-          <div className="p-6 text-sm text-slate-500">Loading volunteers...</div>
-        ) : filtered.length === 0 ? (
-          <div className="p-6 text-sm text-slate-500">No volunteers assigned to departments yet.</div>
+          <div className="p-6 text-sm text-black">Loading ministry volunteers...</div>
+        ) : filteredMemberships.length === 0 ? (
+          <div className="p-6 text-sm text-black">No volunteers assigned to ministry groups yet.</div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-slate-100 text-slate-700">
+          <table className="w-full text-sm text-black">
+            <thead className="bg-slate-100 text-black">
               <tr>
-                <th className="text-left px-4 py-2.5">Volunteer</th>
-                <th className="text-left px-4 py-2.5">Department</th>
-                <th className="text-left px-4 py-2.5">Phone</th>
-                <th className="text-left px-4 py-2.5">Status</th>
+                <th className="text-left px-4 py-2.5 font-semibold">Volunteer</th>
+                <th className="text-left px-4 py-2.5 font-semibold">Ministry Group</th>
+                <th className="text-left px-4 py-2.5 font-semibold">Role</th>
+                <th className="text-left px-4 py-2.5 font-semibold">Phone</th>
+                <th className="text-right px-4 py-2.5 font-semibold">Action</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((v) => (
-                <tr key={v.id} className="border-t border-slate-100">
-                  <td className="px-4 py-2.5 font-medium">{v.fullName}</td>
-                  <td className="px-4 py-2.5">{v.ministry?.name || '—'}</td>
-                  <td className="px-4 py-2.5">{v.phone || '—'}</td>
-                  <td className="px-4 py-2.5">{v.status}</td>
+              {filteredMemberships.map((m) => (
+                <tr key={m.id} className="border-t border-slate-200">
+                  <td className="px-4 py-2.5 font-medium">{m.member?.fullName || `Member #${m.memberId}`}</td>
+                  <td className="px-4 py-2.5">{m.department?.name || `Group #${m.departmentId}`}</td>
+                  <td className="px-4 py-2.5">{m.role || 'Volunteer'}</td>
+                  <td className="px-4 py-2.5">{m.member?.phone || '—'}</td>
+                  <td className="px-4 py-2.5 text-right">
+                    <button onClick={() => handleRemoveVolunteer(m.id)} className="px-2 py-1 text-xs border border-rose-300 rounded text-rose-700">Remove</button>
+                  </td>
                 </tr>
               ))}
             </tbody>

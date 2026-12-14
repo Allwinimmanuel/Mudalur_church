@@ -1,5 +1,24 @@
-import React, { useEffect } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput, Alert, Image } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { apiFetch } from '../../src/api/client';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://mudalur-church.onrender.com';
+
+async function uploadCelebrationPhoto(localUri: string): Promise<string> {
+  const token = await AsyncStorage.getItem('csim_token');
+  const form = new FormData();
+  form.append('photo', { uri: localUri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob);
+  const res = await fetch(`${API_URL}/api/members/me/celebrations/photo`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const data = (await res.json()) as { url?: string; error?: string };
+  if (!res.ok || !data.url) throw new Error(data.error || 'Photo upload failed');
+  return data.url;
+}
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../src/theme/colors';
@@ -11,6 +30,25 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user, logout } = useAuth();
   const { allMemberships, activeChurch, switchChurch, refreshMemberships } = useChurch();
+  const [dobInput, setDobInput] = useState('');
+  const [isMarried, setIsMarried] = useState(false);
+  const [spouseInput, setSpouseInput] = useState('');
+  const [annivInput, setAnnivInput] = useState('');
+  const [profilePhotoUri, setProfilePhotoUri] = useState('');
+  const [couplePhotoUri, setCouplePhotoUri] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionStatus, setSubmissionStatus] = useState<{ status?: string; reason?: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    apiFetch<{ submission?: { action: string; details?: string } | null }>('/api/members/me/celebrations')
+      .then((res) => {
+        if (!res.submission) return;
+        const parsed = JSON.parse(res.submission.details || '{}') as { status?: string; reason?: string | null };
+        setSubmissionStatus({ status: parsed.status || 'PENDING_APPROVAL', reason: parsed.reason || null });
+      })
+      .catch(() => {});
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
@@ -119,6 +157,114 @@ export default function ProfileScreen() {
         <Ionicons name="chevron-forward" size={18} color={COLORS.navy} />
       </TouchableOpacity>
 
+      <View style={styles.selfCard}>
+        <Text style={styles.selfTitle}>Birthday &amp; Anniversary Self-Service</Text>
+        {submissionStatus?.status ? (
+          <View style={{ backgroundColor: '#FEF9E7', padding: 8, borderRadius: 8 }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.navy }}>
+              Status: {submissionStatus.status}
+            </Text>
+            {submissionStatus.reason ? (
+              <Text style={{ fontSize: 12, color: '#B91C1C', marginTop: 2 }}>
+                Feedback: {submissionStatus.reason}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        <TouchableOpacity
+          style={styles.selfToggle}
+          onPress={async () => {
+            const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.7 });
+            if (!res.canceled && res.assets[0]?.uri) {
+              try {
+                const uploadedUrl = await uploadCelebrationPhoto(res.assets[0].uri);
+                setProfilePhotoUri(uploadedUrl);
+              } catch (err: unknown) {
+                Alert.alert('Upload Failed', err instanceof Error ? err.message : 'Unable to upload photo.');
+              }
+            }
+          }}
+        >
+          <Text style={styles.selfToggleText}>📷 {profilePhotoUri ? 'Change Profile Photo' : 'Upload Profile Photo'}</Text>
+        </TouchableOpacity>
+        {profilePhotoUri ? <Image source={{ uri: profilePhotoUri }} style={{ width: 64, height: 64, borderRadius: 32 }} /> : null}
+        <TextInput
+          style={styles.selfInput}
+          placeholder="Date of Birth (YYYY-MM-DD)"
+          placeholderTextColor={COLORS.textMuted}
+          value={dobInput}
+          onChangeText={setDobInput}
+        />
+        <TouchableOpacity
+          style={styles.selfToggle}
+          onPress={() => setIsMarried((v) => !v)}
+        >
+          <Text style={styles.selfToggleText}>
+            {isMarried ? '☑ Married (திருமணமானவர்)' : '☐ Not Married'}
+          </Text>
+        </TouchableOpacity>
+        {isMarried && (
+          <>
+            <TextInput
+              style={styles.selfInput}
+              placeholder="Spouse Name"
+              placeholderTextColor={COLORS.textMuted}
+              value={spouseInput}
+              onChangeText={setSpouseInput}
+            />
+            <TextInput
+              style={styles.selfInput}
+              placeholder="Wedding Date (YYYY-MM-DD)"
+              placeholderTextColor={COLORS.textMuted}
+              value={annivInput}
+              onChangeText={setAnnivInput}
+            />
+            <TouchableOpacity
+              style={styles.selfToggle}
+              onPress={async () => {
+                const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.7 });
+                if (!res.canceled && res.assets[0]?.uri) {
+                  try {
+                    const uploadedUrl = await uploadCelebrationPhoto(res.assets[0].uri);
+                    setCouplePhotoUri(uploadedUrl);
+                  } catch (err: unknown) {
+                    Alert.alert('Upload Failed', err instanceof Error ? err.message : 'Unable to upload photo.');
+                  }
+                }
+              }}
+            >
+              <Text style={styles.selfToggleText}>📷 {couplePhotoUri ? 'Change Couple Photo' : 'Upload Couple Photo'}</Text>
+            </TouchableOpacity>
+            {couplePhotoUri ? <Image source={{ uri: couplePhotoUri }} style={{ width: 80, height: 60, borderRadius: 8 }} /> : null}
+          </>
+        )}
+        <AppButton
+          title={submitting ? 'Submitting...' : 'Submit for Admin Approval'}
+          disabled={submitting}
+          onPress={async () => {
+            setSubmitting(true);
+            try {
+              await apiFetch('/api/members/me/celebrations', {
+                method: 'PUT',
+                body: JSON.stringify({
+                  profilePhoto: profilePhotoUri || undefined,
+                  dob: dobInput.trim() || undefined,
+                  isMarried,
+                  spouseName: isMarried ? spouseInput.trim() || undefined : undefined,
+                  weddingAnniversary: isMarried ? annivInput.trim() || undefined : undefined,
+                  couplePhoto: isMarried ? couplePhotoUri || undefined : undefined,
+                }),
+              });
+              Alert.alert('Submitted', 'Your celebration details have been submitted for Admin approval.');
+            } catch (e: unknown) {
+              Alert.alert('Error', e instanceof Error ? e.message : 'Failed to submit details.');
+            } finally {
+              setSubmitting(false);
+            }
+          }}
+        />
+      </View>
+
       <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
         <Text style={styles.logoutText}>Logout</Text>
       </TouchableOpacity>
@@ -141,6 +287,11 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: COLORS.bg },
   guestTitle: { fontSize: 22, fontWeight: '700', color: COLORS.navy, marginTop: 12 },
   guestSub: { fontSize: 14, color: COLORS.textMuted, textAlign: 'center', marginTop: 8, marginBottom: 20 },
+  selfCard: { backgroundColor: COLORS.white, borderRadius: 14, padding: 14, marginBottom: 14, borderWidth: 1, borderColor: COLORS.border, gap: 10 },
+  selfTitle: { fontSize: 15, fontWeight: '700', color: COLORS.navy },
+  selfInput: { borderWidth: 1, borderColor: COLORS.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14, color: COLORS.text, backgroundColor: COLORS.bg },
+  selfToggle: { paddingVertical: 4 },
+  selfToggleText: { fontSize: 14, fontWeight: '600', color: COLORS.navy },
   memberCard: {
     backgroundColor: COLORS.navy,
     borderRadius: 20,

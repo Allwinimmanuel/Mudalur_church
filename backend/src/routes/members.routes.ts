@@ -1103,11 +1103,13 @@ router.put('/:id', requireAuth, enforceTenantScope, async (req: Request, res: Re
     }
 
     const body = req.body;
+    const dobRaw = body.dob || body.dateOfBirth;
     const updateData = isAdmin
       ? {
           fullName: body.fullName,
           gender: body.gender,
-          dateOfBirth: body.dateOfBirth ? new Date(body.dateOfBirth) : undefined,
+          dateOfBirth: dobRaw ? new Date(dobRaw) : undefined,
+          profilePhoto: body.profilePhoto !== undefined ? body.profilePhoto : undefined,
           phone: body.phone,
           email: body.email,
           address: body.address,
@@ -1127,6 +1129,41 @@ router.put('/:id', requireAuth, enforceTenantScope, async (req: Request, res: Re
       where: { id },
       data: updateData,
     });
+
+    if (isAdmin && dobRaw) {
+      const d = new Date(dobRaw);
+      if (!Number.isNaN(d.getTime())) {
+        await prisma.birthday.upsert({
+          where: { memberId: id },
+          update: { birthDate: d, birthMonth: d.getUTCMonth() + 1, birthDay: d.getUTCDate() },
+          create: { memberId: id, birthDate: d, birthMonth: d.getUTCMonth() + 1, birthDay: d.getUTCDate() },
+        });
+      }
+    }
+
+    if (isAdmin && body.weddingAnniversary) {
+      const a = new Date(body.weddingAnniversary);
+      if (!Number.isNaN(a.getTime())) {
+        await prisma.anniversary.upsert({
+          where: { memberId: id },
+          update: {
+            anniversaryDate: a,
+            annivMonth: a.getUTCMonth() + 1,
+            annivDay: a.getUTCDate(),
+            ...(body.spouseName !== undefined ? { spouseName: body.spouseName } : {}),
+            ...(body.couplePhoto !== undefined ? { couplePhoto: body.couplePhoto } : {}),
+          },
+          create: {
+            memberId: id,
+            anniversaryDate: a,
+            annivMonth: a.getUTCMonth() + 1,
+            annivDay: a.getUTCDate(),
+            spouseName: body.spouseName || null,
+            couplePhoto: body.couplePhoto || null,
+          },
+        });
+      }
+    }
 
     res.json(updated);
   } catch (err) {
@@ -1310,6 +1347,232 @@ router.post(
     } catch (err) {
       console.error('send-greeting error:', err);
       res.status(500).json({ error: 'Failed to send festival greeting.' });
+    }
+  }
+);
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const celebrationsUploadDir = path.resolve(process.cwd(), 'uploads/celebrations');
+const celebrationUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      fs.mkdirSync(celebrationsUploadDir, { recursive: true });
+      cb(null, celebrationsUploadDir);
+    },
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '.jpg') || '.jpg';
+      cb(null, `cel-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only image files are allowed.'));
+  },
+});
+
+// Member self-service: upload celebration photo (profile or couple)
+router.post(
+  '/me/celebrations/photo',
+  requireAuth,
+  enforceTenantScope,
+  celebrationUpload.single('photo'),
+  (req: Request, res: Response) => {
+    if (!req.file) {
+      res.status(400).json({ error: 'No image file uploaded.' });
+      return;
+    }
+    res.status(201).json({ url: `/uploads/celebrations/${req.file.filename}` });
+  }
+);
+
+// Member self-service: submit profile photo, DOB, and wedding anniversary details for Admin approval
+router.put('/me/celebrations', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.userId;
+    const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+    if (!userId) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const member = await prisma.member.findFirst({
+      where: { userId, ...(authChurchId ? { churchId: authChurchId } : {}) },
+    });
+    if (!member) {
+      res.status(404).json({ error: 'Member profile not found.' });
+      return;
+    }
+    const { profilePhoto, dob, isMarried, spouseName, weddingAnniversary, couplePhoto } = req.body as {
+      profilePhoto?: string;
+      dob?: string;
+      isMarried?: boolean;
+      spouseName?: string;
+      weddingAnniversary?: string;
+      couplePhoto?: string;
+    };
+
+    if (profilePhoto && typeof profilePhoto === 'string') {
+      await prisma.member.update({
+        where: { id: member.id },
+        data: { profilePhoto: profilePhoto.trim() },
+      });
+    }
+
+    await logActivity({
+      userId,
+      action: 'MEMBER_CELEBRATION_SUBMISSION',
+      entity: 'Member',
+      entityId: String(member.id),
+      details: JSON.stringify({
+        status: 'PENDING_APPROVAL',
+        dob: dob || null,
+        isMarried: Boolean(isMarried),
+        spouseName: spouseName?.trim() || null,
+        weddingAnniversary: weddingAnniversary || null,
+        hasCouplePhoto: Boolean(couplePhoto),
+      }),
+      ipAddress: req.ip,
+    });
+
+    res.json({
+      submitted: true,
+      status: 'PENDING_APPROVAL',
+      message: 'Your profile and celebration details have been submitted for Admin approval.',
+    });
+  } catch (err) {
+    console.error('me/celebrations error:', err);
+    res.status(500).json({ error: 'Failed to submit celebration details.' });
+  }
+});
+
+// Member: view latest celebration submission status
+router.get('/me/celebrations', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const latest = await prisma.activityLog.findFirst({
+      where: { userId, action: { in: ['MEMBER_CELEBRATION_SUBMISSION', 'MEMBER_CELEBRATION_REVIEW'] } },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json({ submission: latest ? { id: latest.id, action: latest.action, details: latest.details, createdAt: latest.createdAt } : null });
+  } catch (err) {
+    console.error('get me/celebrations error:', err);
+    res.status(500).json({ error: 'Failed to load celebration status.' });
+  }
+});
+
+// Admin: list pending member celebration submissions for active church
+router.get(
+  '/celebrations/submissions',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const logs = await prisma.activityLog.findMany({
+        where: { action: 'MEMBER_CELEBRATION_SUBMISSION' },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+      const memberIds = Array.from(new Set(logs.map((l) => Number(l.entityId)).filter((n) => Number.isInteger(n) && n > 0)));
+      const members = await prisma.member.findMany({
+        where: { id: { in: memberIds }, ...(authChurchId !== undefined ? { churchId: authChurchId } : {}) },
+        select: { id: true, fullName: true, memberCode: true, profilePhoto: true, churchId: true },
+      });
+      const memberMap = new Map(members.map((m) => [m.id, m]));
+      const items = logs
+        .filter((l) => memberMap.has(Number(l.entityId)))
+        .map((l) => ({
+          id: l.id,
+          createdAt: l.createdAt,
+          member: memberMap.get(Number(l.entityId)),
+          details: JSON.parse(l.details || '{}'),
+        }));
+      res.json({ submissions: items });
+    } catch (err) {
+      console.error('list celebration submissions error:', err);
+      res.status(500).json({ error: 'Failed to load celebration submissions.' });
+    }
+  }
+);
+
+// Admin: approve, reject, or request correction for a member celebration submission
+router.post(
+  '/celebrations/submissions/:logId/review',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const logId = Number(req.params.logId);
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const { decision, reason } = req.body as { decision?: 'APPROVE' | 'REJECT' | 'CORRECTION_REQUESTED'; reason?: string };
+      if (!Number.isInteger(logId) || logId <= 0 || !decision || !['APPROVE', 'REJECT', 'CORRECTION_REQUESTED'].includes(decision)) {
+        res.status(400).json({ error: 'Valid logId and decision are required.' });
+        return;
+      }
+      if ((decision === 'REJECT' || decision === 'CORRECTION_REQUESTED') && !reason?.trim()) {
+        res.status(400).json({ error: 'A reason is required when rejecting or requesting corrections.' });
+        return;
+      }
+      const submission = await prisma.activityLog.findUnique({ where: { id: logId } });
+      if (!submission || submission.action !== 'MEMBER_CELEBRATION_SUBMISSION') {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+      const memberId = Number(submission.entityId);
+      const member = await prisma.member.findUnique({ where: { id: memberId } });
+      if (!member || (authChurchId !== undefined && member.churchId !== authChurchId)) {
+        res.status(403).json({ error: 'Access denied for this church.' });
+        return;
+      }
+      const payload = JSON.parse(submission.details || '{}') as {
+        dob?: string | null;
+        isMarried?: boolean;
+        spouseName?: string | null;
+        weddingAnniversary?: string | null;
+      };
+      if (decision === 'APPROVE') {
+        if (payload.dob) {
+          const d = new Date(payload.dob);
+          if (!Number.isNaN(d.getTime())) {
+            await prisma.member.update({ where: { id: member.id }, data: { dateOfBirth: d } });
+            await prisma.birthday.upsert({
+              where: { memberId: member.id },
+              update: { birthDate: d, birthMonth: d.getUTCMonth() + 1, birthDay: d.getUTCDate() },
+              create: { memberId: member.id, birthDate: d, birthMonth: d.getUTCMonth() + 1, birthDay: d.getUTCDate() },
+            });
+          }
+        }
+        if (payload.isMarried && payload.weddingAnniversary) {
+          const a = new Date(payload.weddingAnniversary);
+          if (!Number.isNaN(a.getTime())) {
+            await prisma.anniversary.upsert({
+              where: { memberId: member.id },
+              update: { anniversaryDate: a, annivMonth: a.getUTCMonth() + 1, annivDay: a.getUTCDate(), spouseName: payload.spouseName || null },
+              create: { memberId: member.id, anniversaryDate: a, annivMonth: a.getUTCMonth() + 1, annivDay: a.getUTCDate(), spouseName: payload.spouseName || null },
+            });
+          }
+        }
+      }
+      await logActivity({
+        userId: submission.userId ?? req.user?.userId,
+        action: 'MEMBER_CELEBRATION_REVIEW',
+        entity: 'Member',
+        entityId: String(member.id),
+        details: JSON.stringify({ submissionId: logId, status: decision === 'APPROVE' ? 'APPROVED' : decision, reason: reason?.trim() || null, reviewedBy: req.user?.userId }),
+        ipAddress: req.ip,
+      });
+      res.json({ reviewed: true, status: decision === 'APPROVE' ? 'APPROVED' : decision });
+    } catch (err) {
+      console.error('review celebration submission error:', err);
+      res.status(500).json({ error: 'Failed to review celebration submission.' });
     }
   }
 );

@@ -1,4 +1,7 @@
 import { Router, Request, Response } from 'express';
+import fs from 'fs';
+import path from 'path';
+import multer from 'multer';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { PrayerStatus } from '@prisma/client';
@@ -321,6 +324,48 @@ router.get('/announcements', async (req: Request, res: Response) => {
     res.status(500).json({ error: 'Failed to fetch announcements' });
   }
 });
+
+const ANNOUNCEMENT_UPLOADS_DIR = path.resolve(process.cwd(), 'uploads', 'announcements');
+if (!fs.existsSync(ANNOUNCEMENT_UPLOADS_DIR)) {
+  fs.mkdirSync(ANNOUNCEMENT_UPLOADS_DIR, { recursive: true });
+}
+
+const announcementPhotoUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, ANNOUNCEMENT_UPLOADS_DIR),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+      const safeExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext) ? ext : '.jpg';
+      cb(null, `ann-${Date.now()}-${Math.round(Math.random() * 1e6)}${safeExt}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only image files are allowed'));
+  },
+});
+
+router.post(
+  '/announcements/photo',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  announcementPhotoUpload.single('photo'),
+  (req: Request, res: Response) => {
+    if (!req.file) {
+      res.status(400).json({ error: 'No image file uploaded.' });
+      return;
+    }
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const relativePath = `/uploads/announcements/${req.file.filename}`;
+    res.status(201).json({
+      url: `${baseUrl}${relativePath}`,
+      path: relativePath,
+      size: req.file.size,
+    });
+  }
+);
 
 router.post(
   '/announcements',

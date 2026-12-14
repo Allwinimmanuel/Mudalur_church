@@ -29,6 +29,13 @@ export default function AdminBirthdaysPage() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [monthFilter, setMonthFilter] = useState('');
+  const [selMemberId, setSelMemberId] = useState('');
+  const [dobInput, setDobInput] = useState('');
+  const [photoData, setPhotoData] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState('');
+  const [submissions, setSubmissions] = useState<Array<{ id: number; createdAt: string; member?: { id: number; fullName: string; memberCode?: string; profilePhoto?: string | null }; details?: { dob?: string; isMarried?: boolean; spouseName?: string; weddingAnniversary?: string; status?: string } }>>([]);
+  const [reviewReason, setReviewReason] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,6 +63,10 @@ export default function AdminBirthdaysPage() {
 
   useEffect(() => {
     load();
+    fetch(`${API_URL}/api/members/celebrations/submissions`, { headers: getHeaders() })
+      .then((r) => r.json())
+      .then((d) => setSubmissions(d.submissions || []))
+      .catch(() => {});
   }, [load]);
 
   const parseDob = (dob: string) => {
@@ -103,15 +114,142 @@ export default function AdminBirthdaysPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Missing DOB</div><div className="text-2xl font-bold text-amber-600">{withoutDob.length}</div></div>
       </div>
 
-      <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap gap-2">
-        <input placeholder="Search name or phone..." value={search} onChange={(e) => setSearch(e.target.value)} className="border rounded px-3 py-1.5 text-sm flex-1 min-w-[200px]" />
-        <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="border rounded px-3 py-1.5 text-sm">
+      <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-3 text-gray-900">
+        <div className="font-semibold text-sm text-gray-900">Pending Member Celebration Submissions ({submissions.length})</div>
+        {submissions.length === 0 ? (
+          <div className="text-xs text-gray-600">No pending member submissions.</div>
+        ) : (
+          <div className="space-y-2">
+            {submissions.map((s) => (
+              <div key={s.id} className="border rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <div className="font-semibold">{s.member?.fullName} ({s.member?.memberCode})</div>
+                  <div>DOB: {s.details?.dob || '—'} | Married: {s.details?.isMarried ? `Yes (${s.details?.spouseName || ''}, ${s.details?.weddingAnniversary || ''})` : 'No'}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Reason (for reject/correction)"
+                    value={reviewReason[s.id] || ''}
+                    onChange={(e) => setReviewReason((p) => ({ ...p, [s.id]: e.target.value }))}
+                    className="border rounded px-2 py-1 text-xs text-gray-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch(`${API_URL}/api/members/celebrations/submissions/${s.id}/review`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+                        body: JSON.stringify({ decision: 'APPROVE' }),
+                      });
+                      setSubmissions((prev) => prev.filter((x) => x.id !== s.id));
+                      load();
+                    }}
+                    className="bg-emerald-600 text-white px-2.5 py-1 rounded"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const reason = (reviewReason[s.id] || '').trim();
+                      if (!reason) { alert('Please enter a reason.'); return; }
+                      await fetch(`${API_URL}/api/members/celebrations/submissions/${s.id}/review`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+                        body: JSON.stringify({ decision: 'CORRECTION_REQUESTED', reason }),
+                      });
+                      setSubmissions((prev) => prev.filter((x) => x.id !== s.id));
+                    }}
+                    className="bg-amber-600 text-white px-2.5 py-1 rounded"
+                  >
+                    Request Correction
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const reason = (reviewReason[s.id] || '').trim();
+                      if (!reason) { alert('Please enter a reason.'); return; }
+                      await fetch(`${API_URL}/api/members/celebrations/submissions/${s.id}/review`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+                        body: JSON.stringify({ decision: 'REJECT', reason }),
+                      });
+                      setSubmissions((prev) => prev.filter((x) => x.id !== s.id));
+                    }}
+                    className="bg-red-600 text-white px-2.5 py-1 rounded"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!selMemberId || !dobInput) return;
+          setSaving(true);
+          setSaveMsg('');
+          try {
+            const res = await fetch(`${API_URL}/api/members/${selMemberId}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', ...getHeaders() },
+              body: JSON.stringify({ dob: dobInput, ...(photoData ? { profilePhoto: photoData } : {}) }),
+            });
+            if (!res.ok) throw new Error('Failed to save birthday');
+            setSaveMsg('Birthday & photo saved!');
+            setDobInput('');
+            setPhotoData('');
+            load();
+          } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Failed to save birthday');
+          } finally {
+            setSaving(false);
+          }
+        }}
+        className="bg-white p-4 rounded-xl border border-slate-200 space-y-3 text-gray-900"
+      >
+        <div className="font-semibold text-sm text-gray-900">Add / Update Member DOB &amp; Photo</div>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+          <select value={selMemberId} onChange={(e) => setSelMemberId(e.target.value)} required className="border rounded px-3 py-1.5 text-sm text-gray-900">
+            <option value="">Select Member...</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>{m.fullName}</option>
+            ))}
+          </select>
+          <input type="date" value={dobInput} onChange={(e) => setDobInput(e.target.value)} required className="border rounded px-3 py-1.5 text-sm text-gray-900" />
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              const r = new FileReader();
+              r.onload = () => { if (typeof r.result === 'string') setPhotoData(r.result); };
+              r.readAsDataURL(f);
+            }}
+            className="border rounded px-2 py-1 text-xs text-gray-900"
+          />
+          <button type="submit" disabled={saving} className="bg-slate-900 text-white rounded px-3 py-1.5 text-sm font-medium">
+            {saving ? 'Saving...' : 'Save Birthday'}
+          </button>
+        </div>
+        {saveMsg ? <div className="text-xs text-emerald-700 font-medium">{saveMsg}</div> : null}
+      </form>
+
+      <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap gap-2 text-gray-900">
+        <input placeholder="Search name or phone..." value={search} onChange={(e) => setSearch(e.target.value)} className="border rounded px-3 py-1.5 text-sm text-gray-900 placeholder:text-gray-500 flex-1 min-w-[200px]" />
+        <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="border rounded px-3 py-1.5 text-sm text-gray-900">
           <option value="">All Months</option>
           {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
             <option key={m} value={m}>Month {m}</option>
           ))}
         </select>
-        <button type="button" onClick={() => { setSearch(''); setMonthFilter(''); }} className="px-3 py-1.5 border rounded text-sm">Clear</button>
+        <button type="button" onClick={() => { setSearch(''); setMonthFilter(''); }} className="px-3 py-1.5 border rounded text-sm text-gray-900">Clear</button>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">

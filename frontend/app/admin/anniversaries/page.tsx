@@ -30,6 +30,12 @@ export default function AdminAnniversariesPage() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [monthFilter, setMonthFilter] = useState('');
+  const [selMemberId, setSelMemberId] = useState('');
+  const [annivInput, setAnnivInput] = useState('');
+  const [spouseInput, setSpouseInput] = useState('');
+  const [photoData, setPhotoData] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -103,15 +109,74 @@ export default function AdminAnniversariesPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Missing Date</div><div className="text-2xl font-bold text-amber-600">{withoutAnniv.length}</div></div>
       </div>
 
-      <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap gap-2">
-        <input placeholder="Search couple or spouse name..." value={search} onChange={(e) => setSearch(e.target.value)} className="border rounded px-3 py-1.5 text-sm flex-1 min-w-[200px]" />
-        <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="border rounded px-3 py-1.5 text-sm">
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!selMemberId || !annivInput) return;
+          setSaving(true);
+          setSaveMsg('');
+          try {
+            const res = await fetch(`${API_URL}/api/members/${selMemberId}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', ...getHeaders() },
+              body: JSON.stringify({
+                weddingAnniversary: annivInput,
+                ...(spouseInput.trim() ? { spouseName: spouseInput.trim() } : {}),
+                ...(photoData ? { couplePhoto: photoData } : {}),
+              }),
+            });
+            if (!res.ok) throw new Error('Failed to save anniversary');
+            setSaveMsg('Wedding anniversary & couple photo saved!');
+            setAnnivInput('');
+            setSpouseInput('');
+            setPhotoData('');
+            load();
+          } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Failed to save anniversary');
+          } finally {
+            setSaving(false);
+          }
+        }}
+        className="bg-white p-4 rounded-xl border border-slate-200 space-y-3 text-gray-900"
+      >
+        <div className="font-semibold text-sm text-gray-900">Add / Update Wedding Anniversary &amp; Couple Photo</div>
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
+          <select value={selMemberId} onChange={(e) => setSelMemberId(e.target.value)} required className="border rounded px-3 py-1.5 text-sm text-gray-900">
+            <option value="">Select Member...</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>{m.fullName}</option>
+            ))}
+          </select>
+          <input type="text" placeholder="Spouse Name" value={spouseInput} onChange={(e) => setSpouseInput(e.target.value)} className="border rounded px-3 py-1.5 text-sm text-gray-900 placeholder:text-gray-500" />
+          <input type="date" value={annivInput} onChange={(e) => setAnnivInput(e.target.value)} required className="border rounded px-3 py-1.5 text-sm text-gray-900" />
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              const r = new FileReader();
+              r.onload = () => { if (typeof r.result === 'string') setPhotoData(r.result); };
+              r.readAsDataURL(f);
+            }}
+            className="border rounded px-2 py-1 text-xs text-gray-900"
+          />
+          <button type="submit" disabled={saving} className="bg-slate-900 text-white rounded px-3 py-1.5 text-sm font-medium">
+            {saving ? 'Saving...' : 'Save Anniversary'}
+          </button>
+        </div>
+        {saveMsg ? <div className="text-xs text-emerald-700 font-medium">{saveMsg}</div> : null}
+      </form>
+
+      <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap gap-2 text-gray-900">
+        <input placeholder="Search couple or spouse name..." value={search} onChange={(e) => setSearch(e.target.value)} className="border rounded px-3 py-1.5 text-sm text-gray-900 placeholder:text-gray-500 flex-1 min-w-[200px]" />
+        <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="border rounded px-3 py-1.5 text-sm text-gray-900">
           <option value="">All Months</option>
           {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
             <option key={m} value={m}>Month {m}</option>
           ))}
         </select>
-        <button type="button" onClick={() => { setSearch(''); setMonthFilter(''); }} className="px-3 py-1.5 border rounded text-sm">Clear</button>
+        <button type="button" onClick={() => { setSearch(''); setMonthFilter(''); }} className="px-3 py-1.5 border rounded text-sm text-gray-900">Clear</button>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">

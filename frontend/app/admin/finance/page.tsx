@@ -305,8 +305,11 @@ export default function AdminFinancePage() {
 
         {/* Forms */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <form onSubmit={handleAddOffering} className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
-            <h2 className="font-semibold text-lg">Record Offering</h2>
+          <form onSubmit={handleAddOffering} className="bg-white p-5 rounded-xl border border-slate-300 space-y-3 text-black">
+            <div>
+              <h2 className="font-bold text-lg text-black">Record Offering (காணிக்கை பதிவு)</h2>
+              <p className="text-xs text-slate-700">Use this to manually record cash or offline church offerings.</p>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <input type="number" step="0.01" required placeholder="Amount" value={offAmount} onChange={(e) => setOffAmount(e.target.value)} className="border rounded-lg px-3 py-2 text-sm" />
               <input type="text" required placeholder="Category" value={offCategory} onChange={(e) => setOffCategory(e.target.value)} className="border rounded-lg px-3 py-2 text-sm" />
@@ -321,8 +324,11 @@ export default function AdminFinancePage() {
             <button type="submit" className="px-4 py-2 rounded-lg bg-[#0B1F3A] text-white text-sm font-medium">Add Offering</button>
           </form>
 
-          <form onSubmit={handleSaveExpense} className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
-            <h2 className="font-semibold text-lg">{editingExpenseId ? 'Edit Expense' : 'Record Expense'}</h2>
+          <form onSubmit={handleSaveExpense} className="bg-white p-5 rounded-xl border border-slate-300 space-y-3 text-black">
+            <div>
+              <h2 className="font-bold text-lg text-black">{editingExpenseId ? 'Edit Expense' : 'Record Expense (செலவு பதிவு)'}</h2>
+              <p className="text-xs text-slate-700">Use this to record church expenses (e.g. Electricity, Maintenance, Ministry).</p>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <input type="text" required placeholder="Category" value={expCategory} onChange={(e) => setExpCategory(e.target.value)} className="border rounded-lg px-3 py-2 text-sm" />
               <input type="number" step="0.01" required placeholder="Amount" value={expAmount} onChange={(e) => setExpAmount(e.target.value)} className="border rounded-lg px-3 py-2 text-sm" />
