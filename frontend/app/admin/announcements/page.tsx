@@ -350,15 +350,18 @@ export default function AdminAnnouncementsPage() {
                 className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white md:col-span-2"
               />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-black">Couple Photo (Auto-compressed before upload)</label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoSelect}
-                disabled={uploadingPhoto}
-                className="text-sm text-black"
-              />
+              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-400 bg-white hover:bg-slate-100 text-xs font-semibold text-black cursor-pointer">
+                <span>📷 {form.photoUrl ? 'Change Couple Photo ✓' : 'Upload Couple Photo'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoSelect}
+                  disabled={uploadingPhoto}
+                  className="hidden"
+                />
+              </label>
               {uploadingPhoto && <p className="text-xs text-black font-medium">Compressing & uploading photo...</p>}
               {compressedInfo && <p className="text-xs text-emerald-800 font-semibold">{compressedInfo}</p>}
               {form.photoUrl && (
@@ -410,15 +413,18 @@ export default function AdminAnnouncementsPage() {
                 className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white md:col-span-2"
               />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-black">Person Photo (Auto-compressed before upload)</label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoSelect}
-                disabled={uploadingPhoto}
-                className="text-sm text-black"
-              />
+              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-400 bg-white hover:bg-slate-100 text-xs font-semibold text-black cursor-pointer">
+                <span>📷 {form.photoUrl ? 'Change Person Photo ✓' : 'Upload Person Photo'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoSelect}
+                  disabled={uploadingPhoto}
+                  className="hidden"
+                />
+              </label>
               {uploadingPhoto && <p className="text-xs text-black font-medium">Compressing & uploading photo...</p>}
               {compressedInfo && <p className="text-xs text-emerald-800 font-semibold">{compressedInfo}</p>}
               {form.photoUrl && (

@@ -236,25 +236,28 @@ export default function AdminBirthdaysPage() {
             ))}
           </select>
           <input type="date" value={dobInput} onChange={(e) => setDobInput(e.target.value)} required className="border rounded px-3 py-1.5 text-sm text-gray-900" />
-          <input
-            type="file"
-            accept="image/*"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              const fd = new FormData();
-              fd.append('photo', f);
-              const upRes = await fetch(`${API_URL}/api/announcements/photo`, {
-                method: 'POST',
-                headers: getHeaders(),
-                body: fd,
-              });
-              const upData = await upRes.json().catch(() => ({}));
-              if (upRes.ok && upData.url) setPhotoData(upData.url);
-              else setError(upData.error || 'Failed to upload photo');
-            }}
-            className="border rounded px-2 py-1 text-xs text-gray-900"
-          />
+          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-slate-400 bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-black cursor-pointer">
+            <span>📷 {photoData ? 'Photo Selected ✓' : 'Upload Photo'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                const fd = new FormData();
+                fd.append('photo', f);
+                const upRes = await fetch(`${API_URL}/api/announcements/photo`, {
+                  method: 'POST',
+                  headers: getHeaders(),
+                  body: fd,
+                });
+                const upData = await upRes.json().catch(() => ({}));
+                if (upRes.ok && upData.url) setPhotoData(upData.url);
+                else setError(upData.error || 'Failed to upload photo');
+              }}
+              className="hidden"
+            />
+          </label>
           <button type="submit" disabled={saving} className="bg-slate-900 text-white rounded px-3 py-1.5 text-sm font-medium">
             {saving ? 'Saving...' : 'Save Birthday'}
           </button>
