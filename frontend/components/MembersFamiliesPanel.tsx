@@ -184,9 +184,8 @@ export function MembersFamiliesPanel({ onSwitchAdminTab }: { onSwitchAdminTab?: 
           <button
             key={key}
             onClick={() => setTab(key)}
-            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              tab === key ? 'bg-[#D4AF37] text-[#0B1F3A]' : 'bg-white text-[#0B1F3A]/80 hover:bg-[#D4AF37]/20'
-            }`}
+            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors ${tab === key ? 'bg-[#D4AF37] text-[#0B1F3A]' : 'bg-white text-[#0B1F3A]/80 hover:bg-[#D4AF37]/20'
+              }`}
           >
             {label}
           </button>
@@ -674,6 +673,10 @@ export function MembersFamiliesPanel({ onSwitchAdminTab }: { onSwitchAdminTab?: 
                 email: editMember.email,
                 gender: editMember.gender,
                 dateOfBirth: editMember.dateOfBirth || undefined,
+                weddingAnniversary:
+                  (editMember as { weddingAnniversary?: string | null }).weddingAnniversary || undefined,
+                spouseName:
+                  (editMember as { spouseName?: string | null }).spouseName || undefined,
                 village: editMember.village,
                 status: editMember.status,
               });
