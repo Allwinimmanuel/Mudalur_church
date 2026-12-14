@@ -239,14 +239,26 @@ export default function AdminAnniversariesPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((m) => (
-                <tr key={m.id} className="border-t border-slate-100">
-                  <td className="px-4 py-2.5 font-medium">{m.fullName}</td>
-                  <td className="px-4 py-2.5">{m.spouseName || '—'}</td>
-                  <td className="px-4 py-2.5">{new Date(m.weddingAnniversary!).toLocaleDateString()}</td>
-                  <td className="px-4 py-2.5">{m.status}</td>
-                </tr>
-              ))}
+              {filtered.map((m) => {
+                const coupleImg = getCouplePhoto(m);
+                return (
+                  <tr key={m.id} className="border-t border-slate-100 text-black">
+                    <td className="px-4 py-2.5 font-medium flex items-center gap-2.5">
+                      {coupleImg ? (
+                        <img src={coupleImg} alt={m.fullName} className="w-8 h-8 rounded-full object-cover border border-slate-300" />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-700">
+                          {m.fullName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <span>{m.fullName}</span>
+                    </td>
+                    <td className="px-4 py-2.5">{getSpouseName(m) || '—'}</td>
+                    <td className="px-4 py-2.5">{getAnnivDate(m)!.slice(0, 10)}</td>
+                    <td className="px-4 py-2.5">{m.status}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
