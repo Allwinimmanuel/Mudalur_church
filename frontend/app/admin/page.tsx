@@ -384,11 +384,6 @@ export default function AdminDashboard() {
                   'YOUTUBE LIVE': '/admin/youtube',
                   MEMBERS: '/admin/members',
                   EVENTS: '/admin/events',
-                  SONGS: '/admin/songs',
-                  'PRAYER POINTS': '/admin/prayer',
-                  GALLERY: '/admin/gallery',
-                  ATTENDANCE: '/admin/attendance',
-                  'PASTORAL VISITS': '/admin/pastoral-visits',
                 };
                 if (routeMap[tab]) router.push(routeMap[tab]);
                 else setActiveTab(tab);
