@@ -51,7 +51,7 @@ router.get('/memberships', requireAuth, enforceTenantScope, requireRole(...ADMIN
     const churchId = getChurchId(req);
     const memberships = await prisma.volunteerMembership.findMany({
       where: churchId ? { churchId } : {},
-      include: { department: true },
+      include: { department: true, member: { select: { id: true, fullName: true, phone: true } } },
       orderBy: { createdAt: 'desc' },
     });
     res.json({ memberships });
@@ -93,7 +93,7 @@ router.get('/assignments', requireAuth, enforceTenantScope, requireRole(...ADMIN
     const churchId = getChurchId(req);
     const assignments = await prisma.volunteerAssignment.findMany({
       where: churchId ? { churchId } : {},
-      include: { department: true },
+      include: { department: true, member: { select: { id: true, fullName: true, phone: true } } },
       orderBy: { assignmentDate: 'asc' },
     });
     res.json({ assignments });
@@ -198,7 +198,7 @@ router.get('/my-assignments', requireAuth, enforceTenantScope, async (req: Reque
     }
     const assignments = await prisma.volunteerAssignment.findMany({
       where: { churchId, memberId: member.id },
-      include: { department: true },
+      include: { department: true, member: { select: { id: true, fullName: true, phone: true } } },
       orderBy: { assignmentDate: 'asc' },
     });
     res.json({ assignments });
@@ -218,7 +218,7 @@ router.get('/my-memberships', requireAuth, enforceTenantScope, async (req: Reque
     }
     const memberships = await prisma.volunteerMembership.findMany({
       where: { churchId, memberId: member.id, isActive: true },
-      include: { department: true },
+      include: { department: true, member: { select: { id: true, fullName: true, phone: true } } },
       orderBy: { createdAt: 'desc' },
     });
     res.json({ memberships });
