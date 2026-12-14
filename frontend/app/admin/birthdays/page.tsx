@@ -6,11 +6,42 @@ import { API_ORIGIN } from '@/lib/apiConfig';
 
 const API_URL = API_ORIGIN;
 
+async function compressToSmallJpeg(file: File, maxDim = 320, quality = 0.5): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width >= height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('Canvas unavailable'));
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Compression failed'))), 'image/jpeg', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
+    img.src = url;
+  });
+}
+
 interface MemberRow {
   id: number;
   fullName: string;
   phone?: string | null;
   dob?: string | null;
+  dateOfBirth?: string | null;
+  profilePhoto?: string | null;
   status: string;
 }
 
@@ -69,32 +100,36 @@ export default function AdminBirthdaysPage() {
       .catch(() => {});
   }, [load]);
 
+  const getDob = (m: MemberRow) => (m as MemberRow & { dateOfBirth?: string | null }).dateOfBirth || m.dob || null;
+
   const parseDob = (dob: string) => {
     const iso = dob.slice(0, 10);
     const [, m, d] = iso.split('-').map(Number);
     return { month: m, day: d };
   };
 
-  const now = new Date();
-  const todayMonth = now.getMonth() + 1;
-  const todayDay = now.getDate();
+  const istToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const [, todayMonth, todayDay] = istToday.split('-').map(Number);
 
-  const withDob = members.filter((m) => Boolean(m.dob) && !Number.isNaN(new Date(m.dob!).getTime()));
-  const withoutDob = members.filter((m) => !m.dob);
+  const withDob = members.filter((m) => {
+    const d = getDob(m);
+    return Boolean(d) && !Number.isNaN(new Date(d!).getTime());
+  });
+  const withoutDob = members.filter((m) => !getDob(m));
 
   const todays = withDob.filter((m) => {
-    const { month, day } = parseDob(m.dob!);
+    const { month, day } = parseDob(getDob(m)!);
     return month === todayMonth && day === todayDay;
   });
 
-  const thisMonth = withDob.filter((m) => parseDob(m.dob!).month === todayMonth);
+  const thisMonth = withDob.filter((m) => parseDob(getDob(m)!).month === todayMonth);
 
   const filtered = withDob.filter((m) => {
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       if (!m.fullName.toLowerCase().includes(q) && !(m.phone || '').toLowerCase().includes(q)) return false;
     }
-    if (monthFilter && parseDob(m.dob!).month !== Number(monthFilter)) return false;
+    if (monthFilter && parseDob(getDob(m)!).month !== Number(monthFilter)) return false;
     return true;
   });
 
@@ -244,8 +279,9 @@ export default function AdminBirthdaysPage() {
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
+                const compressed = await compressToSmallJpeg(f, 320, 0.5);
                 const fd = new FormData();
-                fd.append('photo', f);
+                fd.append('photo', compressed, `birthday-${Date.now()}.jpg`);
                 const upRes = await fetch(`${API_URL}/api/announcements/photo`, {
                   method: 'POST',
                   headers: getHeaders(),
@@ -293,10 +329,19 @@ export default function AdminBirthdaysPage() {
             </thead>
             <tbody>
               {filtered.map((m) => (
-                <tr key={m.id} className="border-t border-slate-100">
-                  <td className="px-4 py-2.5 font-medium">{m.fullName}</td>
+                <tr key={m.id} className="border-t border-slate-100 text-black">
+                  <td className="px-4 py-2.5 font-medium flex items-center gap-2.5">
+                    {m.profilePhoto ? (
+                      <img src={m.profilePhoto} alt={m.fullName} className="w-8 h-8 rounded-full object-cover border border-slate-300" />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-700">
+                        {m.fullName.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <span>{m.fullName}</span>
+                  </td>
                   <td className="px-4 py-2.5">{m.phone || '—'}</td>
-                  <td className="px-4 py-2.5">{new Date(m.dob!).toLocaleDateString()}</td>
+                  <td className="px-4 py-2.5">{getDob(m)!.slice(0, 10)}</td>
                   <td className="px-4 py-2.5">{m.status}</td>
                 </tr>
               ))}

@@ -6,6 +6,35 @@ import { API_ORIGIN } from '@/lib/apiConfig';
 
 const API_URL = API_ORIGIN;
 
+async function compressToSmallJpeg(file: File, maxDim = 320, quality = 0.5): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width >= height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('Canvas unavailable'));
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Compression failed'))), 'image/jpeg', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
+    img.src = url;
+  });
+}
+
 interface MemberRow {
   id: number;
   fullName: string;
@@ -70,9 +99,8 @@ export default function AdminAnniversariesPage() {
     return { month: m, day: d };
   };
 
-  const now = new Date();
-  const todayMonth = now.getMonth() + 1;
-  const todayDay = now.getDate();
+  const istToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const [, todayMonth, todayDay] = istToday.split('-').map(Number);
 
   const withAnniv = members.filter((m) => Boolean(m.weddingAnniversary) && !Number.isNaN(new Date(m.weddingAnniversary!).getTime()));
   const withoutAnniv = members.filter((m) => !m.weddingAnniversary);
@@ -157,8 +185,9 @@ export default function AdminAnniversariesPage() {
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
+                const compressed = await compressToSmallJpeg(f, 320, 0.5);
                 const fd = new FormData();
-                fd.append('photo', f);
+                fd.append('photo', compressed, `anniversary-${Date.now()}.jpg`);
                 const upRes = await fetch(`${API_URL}/api/announcements/photo`, {
                   method: 'POST',
                   headers: getHeaders(),

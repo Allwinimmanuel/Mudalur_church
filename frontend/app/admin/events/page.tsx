@@ -109,7 +109,7 @@ export default function AdminEventsPage() {
   });
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
+    <div className="p-6 max-w-6xl mx-auto space-y-6 text-black">
       <header>
         <h1 className="text-2xl font-bold text-[#0B1F3A]">Events Management</h1>
         <p className="text-sm text-slate-600">Total events: {filtered.length}</p>

@@ -697,6 +697,21 @@ export function MembersFamiliesPanel({ onSwitchAdminTab }: { onSwitchAdminTab?: 
                 className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
               />
             </div>
+            <div>
+              <label className="block text-[11px] font-bold text-[#0B1F3A]/70 mb-1 uppercase">Wedding Anniversary (Optional)</label>
+              <input
+                type="date"
+                value={(editMember as { weddingAnniversary?: string | null }).weddingAnniversary ? String((editMember as { weddingAnniversary?: string | null }).weddingAnniversary).split('T')[0] : ''}
+                onChange={(e) => setEditMember({ ...editMember, weddingAnniversary: e.target.value } as typeof editMember)}
+                className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
+              />
+            </div>
+            <input
+              placeholder="Spouse Name (Optional)"
+              value={(editMember as { spouseName?: string | null }).spouseName || ''}
+              onChange={(e) => setEditMember({ ...editMember, spouseName: e.target.value } as typeof editMember)}
+              className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
+            />
             <button type="submit" className="w-full bg-[#0B1F3A] text-white py-2.5 rounded-lg text-sm font-semibold">Save Changes</button>
           </form>
         </div>
@@ -797,6 +812,30 @@ export function MembersFamiliesPanel({ onSwitchAdminTab }: { onSwitchAdminTab?: 
             <input type="email" placeholder="Email (optional)" value={newMember.email} onChange={(e) => setNewMember({ ...newMember, email: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
             <select value={newMember.gender} onChange={(e) => setNewMember({ ...newMember, gender: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></select>
             <input type="date" value={newMember.dateOfBirth} onChange={(e) => setNewMember({ ...newMember, dateOfBirth: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#0B1F3A]">
+              <input
+                type="checkbox"
+                checked={Boolean((newMember as { isMarried?: boolean }).isMarried)}
+                onChange={(e) => setNewMember({ ...newMember, isMarried: e.target.checked } as typeof newMember)}
+              />
+              Married? (திருமணமானவரா?)
+            </label>
+            {Boolean((newMember as { isMarried?: boolean }).isMarried) && (
+              <div className="space-y-2">
+                <input
+                  placeholder="Spouse Name"
+                  value={(newMember as { spouseName?: string }).spouseName || ''}
+                  onChange={(e) => setNewMember({ ...newMember, spouseName: e.target.value } as typeof newMember)}
+                  className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
+                />
+                <input
+                  type="date"
+                  value={(newMember as { weddingAnniversary?: string }).weddingAnniversary || ''}
+                  onChange={(e) => setNewMember({ ...newMember, weddingAnniversary: e.target.value } as typeof newMember)}
+                  className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
+                />
+              </div>
+            )}
             <button type="submit" className="w-full bg-[#0B1F3A] text-white py-2.5 rounded-lg text-sm font-semibold">Save Member</button>
           </form>
         </div>

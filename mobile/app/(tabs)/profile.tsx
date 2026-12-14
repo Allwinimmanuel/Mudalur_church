@@ -223,10 +223,20 @@ export default function ProfileScreen() {
           }}
         >
           <Text style={{ color: COLORS.navy, fontWeight: '700', fontSize: 14 }}>
-            📷 {profilePhotoUri ? 'Change Profile Photo' : 'Upload Profile Photo'}
+            {profilePhotoUri ? '✅ Profile Photo Uploaded ✓ (Tap to Change)' : '📷 Upload Profile Photo'}
           </Text>
         </TouchableOpacity>
-        {profilePhotoUri ? <Image source={{ uri: profilePhotoUri }} style={{ width: 64, height: 64, borderRadius: 32 }} /> : null}
+        {profilePhotoUri ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Image source={{ uri: profilePhotoUri }} style={{ width: 64, height: 64, borderRadius: 32 }} />
+            <TouchableOpacity
+              onPress={() => setProfilePhotoUri('')}
+              style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#dc2626' }}
+            >
+              <Text style={{ color: '#dc2626', fontSize: 12, fontWeight: '600' }}>Remove</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
         <TouchableOpacity
           style={[styles.selfInput, { justifyContent: 'center' }]}
           onPress={() => openDatePicker('dob', dobInput)}
@@ -283,10 +293,20 @@ export default function ProfileScreen() {
               }}
             >
               <Text style={{ color: COLORS.navy, fontWeight: '700', fontSize: 14 }}>
-                📷 {couplePhotoUri ? 'Change Couple Photo' : 'Upload Couple Photo'}
+                {couplePhotoUri ? '✅ Couple Photo Uploaded ✓ (Tap to Change)' : '📷 Upload Couple Photo'}
               </Text>
             </TouchableOpacity>
-            {couplePhotoUri ? <Image source={{ uri: couplePhotoUri }} style={{ width: 80, height: 60, borderRadius: 8 }} /> : null}
+            {couplePhotoUri ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Image source={{ uri: couplePhotoUri }} style={{ width: 80, height: 60, borderRadius: 8 }} />
+                <TouchableOpacity
+                  onPress={() => setCouplePhotoUri('')}
+                  style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#dc2626' }}
+                >
+                  <Text style={{ color: '#dc2626', fontSize: 12, fontWeight: '600' }}>Remove</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
           </>
         )}
         <AppButton
