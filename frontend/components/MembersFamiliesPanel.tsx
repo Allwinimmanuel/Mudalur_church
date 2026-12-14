@@ -701,14 +701,24 @@ export function MembersFamiliesPanel({ onSwitchAdminTab }: { onSwitchAdminTab?: 
               <label className="block text-[11px] font-bold text-[#0B1F3A]/70 mb-1 uppercase">Wedding Anniversary (Optional)</label>
               <input
                 type="date"
-                value={(editMember as { weddingAnniversary?: string | null }).weddingAnniversary ? String((editMember as { weddingAnniversary?: string | null }).weddingAnniversary).split('T')[0] : ''}
+                value={
+                  ((editMember as { anniversary?: { anniversaryDate?: string | null } | null; weddingAnniversary?: string | null }).weddingAnniversary ??
+                    (editMember as { anniversary?: { anniversaryDate?: string | null } | null }).anniversary?.anniversaryDate ??
+                    '')
+                    .toString()
+                    .split('T')[0]
+                }
                 onChange={(e) => setEditMember({ ...editMember, weddingAnniversary: e.target.value } as typeof editMember)}
                 className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
               />
             </div>
             <input
               placeholder="Spouse Name (Optional)"
-              value={(editMember as { spouseName?: string | null }).spouseName || ''}
+              value={
+                (editMember as { anniversary?: { spouseName?: string | null } | null; spouseName?: string | null }).spouseName ??
+                (editMember as { anniversary?: { spouseName?: string | null } | null }).anniversary?.spouseName ??
+                ''
+              }
               onChange={(e) => setEditMember({ ...editMember, spouseName: e.target.value } as typeof editMember)}
               className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
             />
