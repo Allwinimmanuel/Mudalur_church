@@ -78,10 +78,11 @@ export default function AdminFinancePage() {
     setError('');
     try {
       const headers = authHeaders();
-      const [sumRes, offRes, expRes] = await Promise.all([
+      const [sumRes, offRes, expRes, setRes] = await Promise.all([
         fetch(`${API_BASE}/api/finance/summary`, { headers }),
         fetch(`${API_BASE}/api/finance/offerings`, { headers }),
         fetch(`${API_BASE}/api/finance/expenses${search ? `?search=${encodeURIComponent(search)}` : ''}`, { headers }),
+        fetch(`${API_BASE}/api/settings`, { headers }),
       ]);
       if (!sumRes.ok || !offRes.ok || !expRes.ok) {
         throw new Error('Failed to load finance data. Please ensure you are logged in as Church Admin.');
@@ -89,6 +90,11 @@ export default function AdminFinancePage() {
       setSummary(await sumRes.json());
       setOfferings(await offRes.json());
       setExpenses(await expRes.json());
+      if (setRes.ok) {
+        const s = await setRes.json();
+        setUpiId(s.upiId || '');
+        setUpiQrUrl(s.upiQrUrl || '');
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Failed to load finance data');
     } finally {
@@ -303,6 +309,35 @@ export default function AdminFinancePage() {
             >
               {upiSaving ? 'Saving...' : 'Save UPI Config'}
             </button>
+            {(upiId || upiQrUrl) && (
+              <button
+                type="button"
+                disabled={upiSaving}
+                onClick={async () => {
+                  setUpiSaving(true);
+                  setError('');
+                  setNotice('');
+                  try {
+                    const res = await fetch(`${API_BASE}/api/settings`, {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('csim_token') || localStorage.getItem('token') || ''}`, ...(localStorage.getItem('admin_active_church_id') ? { 'X-Church-Id': localStorage.getItem('admin_active_church_id')! } : {}) },
+                      body: JSON.stringify({ upiId: '', upiQrUrl: '' }),
+                    });
+                    if (!res.ok) throw new Error('Failed to remove UPI settings');
+                    setUpiId('');
+                    setUpiQrUrl('');
+                    setNotice('Church UPI configuration removed.');
+                  } catch (err: unknown) {
+                    setError(err instanceof Error ? err.message : 'Failed to remove UPI settings');
+                  } finally {
+                    setUpiSaving(false);
+                  }
+                }}
+                className="border border-rose-300 text-rose-700 px-3 py-2 rounded-lg text-sm font-medium"
+              >
+                Remove
+              </button>
+            )}
           </div>
         </div>
 

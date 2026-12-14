@@ -80,7 +80,7 @@ export default function AdminYoutubePage() {
   };
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
+    <div className="p-6 max-w-5xl mx-auto space-y-6 text-black">
       <header className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold text-[#0B1F3A]">Church Live &amp; YouTube Management</h1>
