@@ -60,22 +60,27 @@ export default function DonationsScreen() {
     }
     setSubmitting(true);
     try {
-      const res = await apiFetch<{ upiUrl?: string; status?: string }>('/api/donations', {
-        method: 'POST',
-        body: JSON.stringify({
-          category,
-          amount: num,
-          churchId: activeChurch?.id,
-          paymentMethod: 'UPI',
-        }),
-      });
-      const intentUrl =
-        res.upiUrl ||
-        (upiId
-          ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(activeChurch?.name || 'Church')}&am=${num}&cu=INR`
-          : '');
+      const intentUrl = upiId
+        ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(activeChurch?.name || 'Church')}&am=${num}&cu=INR&tn=${encodeURIComponent(category)}`
+        : '';
+
       if (intentUrl) {
         await Linking.openURL(intentUrl);
+      }
+
+      try {
+        await apiFetch<{ upiUrl?: string; status?: string }>('/api/donations', {
+          method: 'POST',
+          body: JSON.stringify({
+            category,
+            purpose: category,
+            amount: num,
+            churchId: activeChurch?.id,
+            paymentMethod: 'UPI',
+          }),
+        });
+      } catch {
+        // Do not block UPI payment launch if background record fails
       }
       Alert.alert(
         'Donation Recorded (Pending Verification)',
