@@ -42,6 +42,9 @@ export default function AdminFinancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [upiId, setUpiId] = useState('');
+  const [upiQrUrl, setUpiQrUrl] = useState('');
+  const [upiSaving, setUpiSaving] = useState(false);
 
   // Offering form
   const [offAmount, setOffAmount] = useState('');
@@ -238,6 +241,53 @@ export default function AdminFinancePage() {
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
             <div className="text-xs text-slate-500 uppercase">Net Balance</div>
             <div className="text-2xl font-bold mt-1 text-emerald-700">₹{summary?.netBalance ?? 0}</div>
+          </div>
+        </div>
+
+        {/* Church UPI & QR Configuration */}
+        <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-3 text-gray-900">
+          <h2 className="font-semibold text-lg text-gray-900">Church UPI &amp; QR Configuration (காணிக்கை UPI)</h2>
+          <p className="text-xs text-gray-700">Set your church&apos;s verified UPI ID and optional QR image URL so members can pay directly from the mobile app.</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <input
+              type="text"
+              placeholder="Church UPI ID (e.g. church@sbi)"
+              value={upiId}
+              onChange={(e) => setUpiId(e.target.value)}
+              className="border rounded-lg px-3 py-2 text-sm text-gray-900"
+            />
+            <input
+              type="text"
+              placeholder="UPI QR Image URL (optional https://...)"
+              value={upiQrUrl}
+              onChange={(e) => setUpiQrUrl(e.target.value)}
+              className="border rounded-lg px-3 py-2 text-sm text-gray-900"
+            />
+            <button
+              type="button"
+              disabled={upiSaving || !upiId.trim()}
+              onClick={async () => {
+                setUpiSaving(true);
+                setError('');
+                setNotice('');
+                try {
+                  const res = await fetch(`${API_BASE}/api/settings`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('csim_token') || localStorage.getItem('token') || ''}`, ...(localStorage.getItem('admin_active_church_id') ? { 'X-Church-Id': localStorage.getItem('admin_active_church_id')! } : {}) },
+                    body: JSON.stringify({ upiId: upiId.trim(), upiQrUrl: upiQrUrl.trim() }),
+                  });
+                  if (!res.ok) throw new Error('Failed to save UPI settings');
+                  setNotice('Church UPI configuration saved.');
+                } catch (err: unknown) {
+                  setError(err instanceof Error ? err.message : 'Failed to save UPI settings');
+                } finally {
+                  setUpiSaving(false);
+                }
+              }}
+              className="bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50"
+            >
+              {upiSaving ? 'Saving...' : 'Save UPI Config'}
+            </button>
           </div>
         </div>
 
