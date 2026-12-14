@@ -247,4 +247,182 @@ router.post('/campaigns/:id/send', requireAuth, enforceTenantScope, requireRole(
   }
 });
 
+import { sendPushToUser } from '../lib/pushService';
+
+const BIRTHDAY_VERSES = [
+  { ta: 'கர்த்தர் உன்னை ஆசீர்வதித்து, உன்னைக் காக்கக்கடவர். — எண்ணாகமம் 6:24', en: 'The Lord bless you and keep you. — Numbers 6:24' },
+  { ta: 'உன் வழிகளிலெல்லாம் அவரை நினைத்துக்கொள், அப்பொழுது அவர் உன் பாதைகளைச் செவ்வைப்படுத்துவார். — நீதிமொழிகள் 3:6', en: 'In all your ways acknowledge Him, and He shall direct your paths. — Proverbs 3:6' },
+];
+
+function getIstMonthDay(now: Date = new Date()): { month: number; day: number } {
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', month: 'numeric', day: 'numeric' });
+  const parts = Object.fromEntries(fmt.formatToParts(now).map((p) => [p.type, p.value]));
+  return { month: Number(parts.month), day: Number(parts.day) };
+}
+
+// Member Wishes Feed: today's visible Birthdays & Anniversaries for active church
+router.get('/wishes/feed', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const { month, day } = getIstMonthDay();
+    const userId = req.user?.userId;
+
+    const [birthdays, anniversaries, logs] = await Promise.all([
+      prisma.birthday.findMany({
+        where: { isVisible: true, birthMonth: month, birthDay: day, member: { churchId, status: 'ACTIVE' } },
+        include: { member: { select: { id: true, userId: true, fullName: true, profilePhoto: true } } },
+      }),
+      prisma.anniversary.findMany({
+        where: { isVisible: true, annivMonth: month, annivDay: day, member: { churchId, status: 'ACTIVE' } },
+        include: { member: { select: { id: true, userId: true, fullName: true, profilePhoto: true } } },
+      }),
+      prisma.greetingLog.findMany({
+        where: { occasionType: { startsWith: 'WISH_' } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+    ]);
+
+    const items = [
+      ...birthdays.map((b, idx) => {
+        const reactKey = `WISH_REACT_BIRTHDAY:${b.id}`;
+        const replyKey = `WISH_REPLY_BIRTHDAY:${b.id}`;
+        const reactions = logs.filter((l) => l.occasionType === reactKey);
+        const replies = logs.filter((l) => l.occasionType === replyKey);
+        const verse = BIRTHDAY_VERSES[(b.id + idx) % BIRTHDAY_VERSES.length];
+        return {
+          id: b.id,
+          type: 'BIRTHDAY' as const,
+          memberId: b.member.id,
+          recipientUserId: b.member.userId,
+          title: b.member.fullName,
+          photoUrl: b.member.profilePhoto,
+          messageTa: `பிறந்தநாள் நல்வாழ்த்துக்கள், ${b.member.fullName}!`,
+          messageEn: `Happy Birthday, ${b.member.fullName}!`,
+          verseTa: verse.ta,
+          verseEn: verse.en,
+          reactionCount: reactions.length,
+          hasReacted: userId ? reactions.some((r) => r.memberId === userId) : false,
+          replies: replies.map((r) => ({ id: r.id, authorName: r.language || 'Member', message: r.message, createdAt: r.createdAt })),
+        };
+      }),
+      ...anniversaries.map((a) => {
+        const reactKey = `WISH_REACT_ANNIVERSARY:${a.id}`;
+        const replyKey = `WISH_REPLY_ANNIVERSARY:${a.id}`;
+        const reactions = logs.filter((l) => l.occasionType === reactKey);
+        const replies = logs.filter((l) => l.occasionType === replyKey);
+        const couple = a.spouseName ? `${a.member.fullName} & ${a.spouseName}` : a.member.fullName;
+        return {
+          id: a.id,
+          type: 'ANNIVERSARY' as const,
+          memberId: a.member.id,
+          recipientUserId: a.member.userId,
+          title: couple,
+          photoUrl: a.member.profilePhoto,
+          messageTa: `திருமண நாள் நல்வாழ்த்துக்கள், ${couple}!`,
+          messageEn: `Happy Wedding Anniversary, ${couple}!`,
+          verseTa: 'தேவன் இணைத்ததை மனுஷன் பிரிக்காதிருக்கக்கடவன். — மத்தேயு 19:6',
+          verseEn: 'What God has joined together, let no one separate. — Matthew 19:6',
+          reactionCount: reactions.length,
+          hasReacted: userId ? reactions.some((r) => r.memberId === userId) : false,
+          replies: replies.map((r) => ({ id: r.id, authorName: r.language || 'Member', message: r.message, createdAt: r.createdAt })),
+        };
+      }),
+    ];
+
+    res.json({ date: `${month}/${day}`, items });
+  } catch (err) {
+    console.error('wishes/feed error:', err);
+    res.status(500).json({ error: 'Failed to load wishes feed.' });
+  }
+});
+
+// Toggle 🙏 reaction on a wish (prevents duplicates, allows removal)
+router.post('/wishes/:type/:id/react', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
+  try {
+    const wishType = String(req.params.type || '').toUpperCase();
+    const wishId = Number(req.params.id);
+    const userId = req.user?.userId;
+    if (!userId || !['BIRTHDAY', 'ANNIVERSARY'].includes(wishType) || Number.isNaN(wishId)) {
+      res.status(400).json({ error: 'Invalid wish reaction request.' });
+      return;
+    }
+    const key = `WISH_REACT_${wishType}:${wishId}`;
+    const existing = await prisma.greetingLog.findFirst({
+      where: { occasionType: key, memberId: userId },
+    });
+    if (existing) {
+      await prisma.greetingLog.delete({ where: { id: existing.id } });
+      res.json({ reacted: false });
+      return;
+    }
+    await prisma.greetingLog.create({
+      data: {
+        memberId: userId,
+        occasionType: key,
+        occasionYear: new Date().getFullYear(),
+        channel: 'IN_APP',
+        language: (req.user?.fullName || 'Member').slice(0, 10),
+        message: '🙏',
+        status: 'SENT',
+      },
+    });
+    res.json({ reacted: true });
+  } catch (err) {
+    console.error('wishes/react error:', err);
+    res.status(500).json({ error: 'Failed to update reaction.' });
+  }
+});
+
+// Post a reply to a wish + notify recipient
+router.post('/wishes/:type/:id/replies', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
+  try {
+    const wishType = String(req.params.type || '').toUpperCase();
+    const wishId = Number(req.params.id);
+    const userId = req.user?.userId;
+    const message = String(req.body?.message || '').trim();
+    if (!userId || !['BIRTHDAY', 'ANNIVERSARY'].includes(wishType) || Number.isNaN(wishId) || !message) {
+      res.status(400).json({ error: 'Reply message is required.' });
+      return;
+    }
+    const churchId = getChurchId(req);
+    const key = `WISH_REPLY_${wishType}:${wishId}`;
+    const reply = await prisma.greetingLog.create({
+      data: {
+        memberId: userId,
+        occasionType: key,
+        occasionYear: new Date().getFullYear(),
+        channel: 'IN_APP',
+        language: (req.user?.fullName || 'Member').slice(0, 10),
+        message: message.slice(0, 500),
+        status: 'SENT',
+      },
+    });
+
+    // Notify wish recipient if they have a linked user account
+    let recipientUserId: number | null = null;
+    if (wishType === 'BIRTHDAY') {
+      const b = await prisma.birthday.findUnique({ where: { id: wishId }, include: { member: { select: { userId: true } } } });
+      recipientUserId = b?.member.userId ?? null;
+    } else {
+      const a = await prisma.anniversary.findUnique({ where: { id: wishId }, include: { member: { select: { userId: true } } } });
+      recipientUserId = a?.member.userId ?? null;
+    }
+
+    if (recipientUserId && recipientUserId !== userId) {
+      const notifTitle = 'New Wish Reply 🙏';
+      const notifBody = `${req.user?.fullName || 'A member'}: "${message.slice(0, 100)}"`;
+      await prisma.notification.create({
+        data: { churchId, userId: recipientUserId, title: notifTitle, message: notifBody, channel: 'IN_APP', status: 'SENT' },
+      });
+      await sendPushToUser(recipientUserId, notifTitle, notifBody, { type: 'WISH_REPLY', wishType, wishId: String(wishId) }).catch(() => {});
+    }
+
+    res.status(201).json({ id: reply.id, authorName: reply.language, message: reply.message, createdAt: reply.createdAt });
+  } catch (err) {
+    console.error('wishes/replies error:', err);
+    res.status(500).json({ error: 'Failed to post reply.' });
+  }
+});
+
 export default router;

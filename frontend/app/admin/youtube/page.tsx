@@ -29,8 +29,8 @@ function getHeaders(): Record<string, string> {
 export default function AdminYoutubePage() {
   const [config, setConfig] = useState<LiveConfig>({
     channelName: 'CSI Mudalur Church',
-    channelUrl: 'https://www.youtube.com/channel/UClLSO8J6hQHY8X5_OMZDfEA',
-    channelId: 'UClLSO8J6hQHY8X5_OMZDfEA',
+    channelUrl: '',
+    channelId: '',
     videoId: '',
     isLive: false,
     scheduledText: 'Sunday Worship: 10:30 AM',

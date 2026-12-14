@@ -7,6 +7,28 @@ import { notifyApprovedChurchMembers } from '../lib/notificationService';
 import { requireAuth, requireRole, resolveJwtSecret } from '../middleware/auth';
 import { enforceTenantScope, resolvePublicChurchIdFromRequest } from '../middleware/churchAuth';
 import { logActivity } from '../utils/audit';
+import { sendPushToUser } from '../lib/pushService';
+
+export function parseTargetAudience(targetAudience: string): {
+  mode: 'ALL' | 'GROUP' | 'INDIVIDUAL';
+  groupId?: number;
+  memberIds?: number[];
+} {
+  const raw = String(targetAudience || 'ALL').trim();
+  if (raw.startsWith('GROUP:')) {
+    const groupId = Number(raw.slice(6));
+    return Number.isInteger(groupId) && groupId > 0 ? { mode: 'GROUP', groupId } : { mode: 'ALL' };
+  }
+  if (raw.startsWith('INDIVIDUAL:')) {
+    const memberIds = raw
+      .slice(11)
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    return memberIds.length > 0 ? { mode: 'INDIVIDUAL', memberIds } : { mode: 'ALL' };
+  }
+  return { mode: 'ALL' };
+}
 
 const router = Router();
 
@@ -321,6 +343,84 @@ router.post(
     } catch (err) {
       console.error('create announcement error:', err);
       res.status(500).json({ error: 'Failed to publish announcement' });
+    }
+  }
+);
+
+// Publish announcement & dispatch targeted in-app + push notifications (idempotent)
+router.post(
+  '/announcements/:id/publish',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      if (!Number.isInteger(id) || id <= 0 || !authChurchId) {
+        res.status(400).json({ error: 'Invalid announcement ID or church context.' });
+        return;
+      }
+      const announcement = await prisma.announcement.findUnique({ where: { id } });
+      if (!announcement || announcement.churchId !== authChurchId) {
+        res.status(404).json({ error: 'Announcement not found in authorized church.' });
+        return;
+      }
+
+      const target = parseTargetAudience(announcement.targetAudience);
+      const approved = await prisma.memberChurch.findMany({
+        where: { churchId: authChurchId, approvalStatus: 'APPROVED', isActive: true },
+        select: { userId: true },
+      });
+      let recipientUserIds = approved.map((m) => m.userId).filter((u): u is number => typeof u === 'number');
+
+      if (target.mode === 'INDIVIDUAL' && target.memberIds) {
+        const allowed = new Set(target.memberIds);
+        recipientUserIds = recipientUserIds.filter((u) => allowed.has(u));
+      } else if (target.mode === 'GROUP' && target.groupId) {
+        const groupMemberships = await prisma.volunteerMembership.findMany({
+          where: { departmentId: target.groupId, churchId: authChurchId, isActive: true },
+          select: { memberId: true },
+        });
+        const memberRows = await prisma.member.findMany({
+          where: { id: { in: groupMemberships.map((g) => g.memberId) } },
+          select: { userId: true },
+        });
+        const groupUsers = new Set(memberRows.map((m) => m.userId).filter((u): u is number => typeof u === 'number'));
+        recipientUserIds = recipientUserIds.filter((u) => groupUsers.has(u));
+      }
+
+      const existingNotifs = await prisma.notification.findMany({
+        where: { announcementId: announcement.id },
+        select: { userId: true },
+      });
+      const alreadyNotified = new Set(existingNotifs.map((n) => n.userId));
+
+      let notified = 0;
+      for (const userId of recipientUserIds) {
+        if (alreadyNotified.has(userId)) continue;
+        await prisma.notification.create({
+          data: {
+            churchId: authChurchId,
+            userId,
+            announcementId: announcement.id,
+            title: announcement.title,
+            message: announcement.content.slice(0, 240),
+            channel: 'IN_APP',
+            status: 'SENT',
+          },
+        });
+        await sendPushToUser(userId, announcement.title, announcement.content.slice(0, 140), {
+          type: 'ANNOUNCEMENT',
+          announcementId: String(announcement.id),
+        }).catch(() => {});
+        notified++;
+      }
+
+      res.json({ published: true, announcementId: announcement.id, targetMode: target.mode, notified });
+    } catch (err) {
+      console.error('publish announcement error:', err);
+      res.status(500).json({ error: 'Failed to publish announcement.' });
     }
   }
 );
