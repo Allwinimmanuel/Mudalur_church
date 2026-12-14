@@ -94,9 +94,10 @@ app.use((req, res, next) => {
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 300,
+  max: 1000,
   standardHeaders: true,
   legacyHeaders: false,
+  message: { error: 'Too many requests, please try again later.' },
 });
 
 // Public church logo files. Helmet's default Cross-Origin-Resource-Policy (same-origin)
@@ -175,15 +176,8 @@ app.use(
 import { startGreetingScheduler } from './jobs/greetingScheduler';
 import bcrypt from 'bcryptjs';
 
-export function shouldStartGreetingScheduler(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.NODE_ENV !== 'test' && env.ENABLE_AUTOMATIC_GREETINGS === 'true';
-}
-
 app.listen(PORT, () => {
   console.log(`CSI Mudalur Church API running on port ${PORT}`);
-  if (shouldStartGreetingScheduler()) {
-    startGreetingScheduler();
-  }
   if (process.env.NODE_ENV !== 'test') {
     startDailyVerseScheduler();
   }
