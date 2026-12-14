@@ -94,6 +94,13 @@ export default function AdminAnniversariesPage() {
     load();
   }, [load]);
 
+  const getAnnivDate = (m: MemberRow & { anniversary?: { anniversaryDate?: string | null; spouseName?: string | null; couplePhoto?: string | null } | null }) =>
+    m.anniversary?.anniversaryDate || m.weddingAnniversary || null;
+  const getSpouseName = (m: MemberRow & { anniversary?: { spouseName?: string | null } | null }) =>
+    m.anniversary?.spouseName || m.spouseName || null;
+  const getCouplePhoto = (m: MemberRow & { anniversary?: { couplePhoto?: string | null } | null; profilePhoto?: string | null }) =>
+    m.anniversary?.couplePhoto || m.profilePhoto || null;
+
   const parseDate = (isoStr: string) => {
     const [, m, d] = isoStr.slice(0, 10).split('-').map(Number);
     return { month: m, day: d };
@@ -102,22 +109,25 @@ export default function AdminAnniversariesPage() {
   const istToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const [, todayMonth, todayDay] = istToday.split('-').map(Number);
 
-  const withAnniv = members.filter((m) => Boolean(m.weddingAnniversary) && !Number.isNaN(new Date(m.weddingAnniversary!).getTime()));
-  const withoutAnniv = members.filter((m) => !m.weddingAnniversary);
+  const withAnniv = members.filter((m) => {
+    const d = getAnnivDate(m);
+    return Boolean(d) && !Number.isNaN(new Date(d!).getTime());
+  });
+  const withoutAnniv = members.filter((m) => !getAnnivDate(m));
 
   const todays = withAnniv.filter((m) => {
-    const { month, day } = parseDate(m.weddingAnniversary!);
+    const { month, day } = parseDate(getAnnivDate(m)!);
     return month === todayMonth && day === todayDay;
   });
 
-  const thisMonth = withAnniv.filter((m) => parseDate(m.weddingAnniversary!).month === todayMonth);
+  const thisMonth = withAnniv.filter((m) => parseDate(getAnnivDate(m)!).month === todayMonth);
 
   const filtered = withAnniv.filter((m) => {
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      if (!m.fullName.toLowerCase().includes(q) && !(m.spouseName || '').toLowerCase().includes(q)) return false;
+      if (!m.fullName.toLowerCase().includes(q) && !(getSpouseName(m) || '').toLowerCase().includes(q)) return false;
     }
-    if (monthFilter && parseDate(m.weddingAnniversary!).month !== Number(monthFilter)) return false;
+    if (monthFilter && parseDate(getAnnivDate(m)!).month !== Number(monthFilter)) return false;
     return true;
   });
 
