@@ -15,7 +15,6 @@ interface Announcement {
 
 const CATEGORIES = [
   { key: 'ALL', label: 'All' },
-  { key: 'GENERAL', label: 'General' },
   { key: 'MARRIAGE', label: 'திருமணம்' },
   { key: 'DEATH', label: 'நித்திரை' },
   { key: 'SPECIAL', label: 'Special' },

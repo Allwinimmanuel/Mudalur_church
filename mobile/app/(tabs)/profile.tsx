@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput, Alert, Image } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, TextInput, Alert, Image, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { apiFetch } from '../../src/api/client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,15 +9,26 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://mudalur-church.onren
 async function uploadCelebrationPhoto(localUri: string): Promise<string> {
   const token = await AsyncStorage.getItem('csim_token');
   const form = new FormData();
-  form.append('photo', { uri: localUri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob);
-  const res = await fetch(`${API_URL}/api/members/me/celebrations/photo`, {
-    method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    body: form,
+  form.append('photo', { uri: localUri, name: `photo-${Date.now()}.jpg`, type: 'image/jpeg' } as any);
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_URL}/api/members/me/celebrations/photo`);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.onload = () => {
+      try {
+        const data = JSON.parse(xhr.responseText || '{}') as { url?: string; error?: string };
+        if (xhr.status >= 200 && xhr.status < 300 && data.url) {
+          resolve(data.url);
+        } else {
+          reject(new Error(data.error || `Photo upload failed (${xhr.status})`));
+        }
+      } catch {
+        reject(new Error('Invalid server response during upload'));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Network error during photo upload'));
+    xhr.send(form);
   });
-  const data = (await res.json()) as { url?: string; error?: string };
-  if (!res.ok || !data.url) throw new Error(data.error || 'Photo upload failed');
-  return data.url;
 }
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -37,6 +48,24 @@ export default function ProfileScreen() {
   const [profilePhotoUri, setProfilePhotoUri] = useState('');
   const [couplePhotoUri, setCouplePhotoUri] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [datePickerTarget, setDatePickerTarget] = useState<'dob' | 'anniv' | null>(null);
+  const [pickerYear, setPickerYear] = useState(1995);
+  const [pickerMonth, setPickerMonth] = useState(1);
+  const [pickerDay, setPickerDay] = useState(1);
+
+  const openDatePicker = (target: 'dob' | 'anniv', currentVal: string) => {
+    const match = currentVal.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) {
+      setPickerYear(Number(match[1]));
+      setPickerMonth(Number(match[2]));
+      setPickerDay(Number(match[3]));
+    } else {
+      setPickerYear(target === 'dob' ? 1995 : 2020);
+      setPickerMonth(1);
+      setPickerDay(1);
+    }
+    setDatePickerTarget(target);
+  };
   const [submissionStatus, setSubmissionStatus] = useState<{ status?: string; reason?: string | null } | null>(null);
 
   useEffect(() => {
@@ -172,7 +201,15 @@ export default function ProfileScreen() {
           </View>
         ) : null}
         <TouchableOpacity
-          style={styles.selfToggle}
+          style={{
+            backgroundColor: '#EEF2FF',
+            borderWidth: 1,
+            borderColor: COLORS.navy,
+            borderRadius: 10,
+            paddingVertical: 10,
+            paddingHorizontal: 14,
+            alignItems: 'center',
+          }}
           onPress={async () => {
             const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.7 });
             if (!res.canceled && res.assets[0]?.uri) {
@@ -185,22 +222,25 @@ export default function ProfileScreen() {
             }
           }}
         >
-          <Text style={styles.selfToggleText}>📷 {profilePhotoUri ? 'Change Profile Photo' : 'Upload Profile Photo'}</Text>
+          <Text style={{ color: COLORS.navy, fontWeight: '700', fontSize: 14 }}>
+            📷 {profilePhotoUri ? 'Change Profile Photo' : 'Upload Profile Photo'}
+          </Text>
         </TouchableOpacity>
         {profilePhotoUri ? <Image source={{ uri: profilePhotoUri }} style={{ width: 64, height: 64, borderRadius: 32 }} /> : null}
-        <TextInput
-          style={styles.selfInput}
-          placeholder="Date of Birth (YYYY-MM-DD)"
-          placeholderTextColor={COLORS.textMuted}
-          value={dobInput}
-          onChangeText={setDobInput}
-        />
+        <TouchableOpacity
+          style={[styles.selfInput, { justifyContent: 'center' }]}
+          onPress={() => openDatePicker('dob', dobInput)}
+        >
+          <Text style={{ color: dobInput ? COLORS.text : COLORS.textMuted, fontSize: 14 }}>
+            📅 {dobInput ? `Date of Birth: ${dobInput}` : 'Select Date of Birth (Calendar)'}
+          </Text>
+        </TouchableOpacity>
         <TouchableOpacity
           style={styles.selfToggle}
           onPress={() => setIsMarried((v) => !v)}
         >
           <Text style={styles.selfToggleText}>
-            {isMarried ? '☑ Married (திருமணமானவர்)' : '☐ Not Married'}
+            {isMarried ? '☑ Married (திருமணமானவர்)' : '☐ Married? (திருமணமானவரா?)'}
           </Text>
         </TouchableOpacity>
         {isMarried && (
@@ -212,15 +252,24 @@ export default function ProfileScreen() {
               value={spouseInput}
               onChangeText={setSpouseInput}
             />
-            <TextInput
-              style={styles.selfInput}
-              placeholder="Wedding Date (YYYY-MM-DD)"
-              placeholderTextColor={COLORS.textMuted}
-              value={annivInput}
-              onChangeText={setAnnivInput}
-            />
             <TouchableOpacity
-              style={styles.selfToggle}
+              style={[styles.selfInput, { justifyContent: 'center' }]}
+              onPress={() => openDatePicker('anniv', annivInput)}
+            >
+              <Text style={{ color: annivInput ? COLORS.text : COLORS.textMuted, fontSize: 14 }}>
+                📅 {annivInput ? `Wedding Date: ${annivInput}` : 'Select Wedding Date (Calendar)'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{
+                backgroundColor: '#EEF2FF',
+                borderWidth: 1,
+                borderColor: COLORS.navy,
+                borderRadius: 10,
+                paddingVertical: 10,
+                paddingHorizontal: 14,
+                alignItems: 'center',
+              }}
               onPress={async () => {
                 const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.7 });
                 if (!res.canceled && res.assets[0]?.uri) {
@@ -233,7 +282,9 @@ export default function ProfileScreen() {
                 }
               }}
             >
-              <Text style={styles.selfToggleText}>📷 {couplePhotoUri ? 'Change Couple Photo' : 'Upload Couple Photo'}</Text>
+              <Text style={{ color: COLORS.navy, fontWeight: '700', fontSize: 14 }}>
+                📷 {couplePhotoUri ? 'Change Couple Photo' : 'Upload Couple Photo'}
+              </Text>
             </TouchableOpacity>
             {couplePhotoUri ? <Image source={{ uri: couplePhotoUri }} style={{ width: 80, height: 60, borderRadius: 8 }} /> : null}
           </>
@@ -268,6 +319,54 @@ export default function ProfileScreen() {
       <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
         <Text style={styles.logoutText}>Logout</Text>
       </TouchableOpacity>
+      <Modal visible={datePickerTarget !== null} transparent animationType="fade">
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 20, gap: 14 }}>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: COLORS.navy }}>
+              {datePickerTarget === 'dob' ? 'Select Date of Birth' : 'Select Wedding Date'}
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
+              <View style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.textMuted }}>Year</Text>
+                <TouchableOpacity onPress={() => setPickerYear((y) => Math.min(2026, y + 1))}><Text style={{ fontSize: 18 }}>▲</Text></TouchableOpacity>
+                <Text style={{ fontSize: 16, fontWeight: '700' }}>{pickerYear}</Text>
+                <TouchableOpacity onPress={() => setPickerYear((y) => Math.max(1920, y - 1))}><Text style={{ fontSize: 18 }}>▼</Text></TouchableOpacity>
+              </View>
+              <View style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.textMuted }}>Month</Text>
+                <TouchableOpacity onPress={() => setPickerMonth((m) => (m === 12 ? 1 : m + 1))}><Text style={{ fontSize: 18 }}>▲</Text></TouchableOpacity>
+                <Text style={{ fontSize: 16, fontWeight: '700' }}>{String(pickerMonth).padStart(2, '0')}</Text>
+                <TouchableOpacity onPress={() => setPickerMonth((m) => (m === 1 ? 12 : m - 1))}><Text style={{ fontSize: 18 }}>▼</Text></TouchableOpacity>
+              </View>
+              <View style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.textMuted }}>Day</Text>
+                <TouchableOpacity onPress={() => setPickerDay((d) => (d === 31 ? 1 : d + 1))}><Text style={{ fontSize: 18 }}>▲</Text></TouchableOpacity>
+                <Text style={{ fontSize: 16, fontWeight: '700' }}>{String(pickerDay).padStart(2, '0')}</Text>
+                <TouchableOpacity onPress={() => setPickerDay((d) => (d === 1 ? 31 : d - 1))}><Text style={{ fontSize: 18 }}>▼</Text></TouchableOpacity>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                style={{ flex: 1, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1', alignItems: 'center' }}
+                onPress={() => setDatePickerTarget(null)}
+              >
+                <Text style={{ fontWeight: '600', color: COLORS.text }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ flex: 1, padding: 12, borderRadius: 10, backgroundColor: COLORS.navy, alignItems: 'center' }}
+                onPress={() => {
+                  const formatted = `${pickerYear}-${String(pickerMonth).padStart(2, '0')}-${String(pickerDay).padStart(2, '0')}`;
+                  if (datePickerTarget === 'dob') setDobInput(formatted);
+                  else setAnnivInput(formatted);
+                  setDatePickerTarget(null);
+                }}
+              >
+                <Text style={{ fontWeight: '700', color: '#fff' }}>Confirm</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
