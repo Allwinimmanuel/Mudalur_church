@@ -75,19 +75,29 @@ router.get('/reports/attendance', requireAuth, enforceTenantScope, requireRole(.
 });
 
 // 3. Church Settings
-router.get('/settings', requireAuth, enforceTenantScope, requireRole(...ADMIN_ROLES), async (req: Request, res: Response) => {
+router.get('/settings', requireAuth, enforceTenantScope, async (req: Request, res: Response) => {
   try {
     const authChurchId = getAuthChurchId(req);
     if (!authChurchId) {
       res.status(400).json({ error: 'Church context required' });
       return;
     }
-    const church = await prisma.church.findUnique({ where: { id: authChurchId } });
+    const [church, upiLog] = await Promise.all([
+      prisma.church.findUnique({ where: { id: authChurchId } }),
+      prisma.activityLog.findFirst({
+        where: { action: 'CHURCH_UPI_CONFIG', entity: 'CHURCH', entityId: String(authChurchId) },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
     if (!church) {
       res.status(404).json({ error: 'Church not found' });
       return;
     }
-    res.json(church);
+    let upiConfig: { upiId?: string; upiQrUrl?: string } = {};
+    try {
+      if (upiLog?.details) upiConfig = JSON.parse(upiLog.details);
+    } catch {}
+    res.json({ ...church, upiId: upiConfig.upiId || '', upiQrUrl: upiConfig.upiQrUrl || '' });
   } catch (err) {
     console.error('get church settings error:', err);
     res.status(500).json({ error: 'Failed to load church settings' });
@@ -101,7 +111,7 @@ router.put('/settings', requireAuth, enforceTenantScope, requireRole(...ADMIN_RO
       res.status(400).json({ error: 'Church context required' });
       return;
     }
-    const { name, denomination, city, district, state, address, pastorName, pastorPhone, logoUrl } = req.body;
+    const { name, denomination, city, district, state, address, pastorName, pastorPhone, logoUrl, upiId, upiQrUrl } = req.body;
     const updated = await prisma.church.update({
       where: { id: authChurchId },
       data: {
@@ -116,6 +126,29 @@ router.put('/settings', requireAuth, enforceTenantScope, requireRole(...ADMIN_RO
         ...(logoUrl !== undefined ? { logoUrl: logoUrl ? String(logoUrl).trim() : null } : {}),
       },
     });
+    if (upiId !== undefined || upiQrUrl !== undefined) {
+      const existing = await prisma.activityLog.findFirst({
+        where: { action: 'CHURCH_UPI_CONFIG', entity: 'CHURCH', entityId: String(authChurchId) },
+        orderBy: { createdAt: 'desc' },
+      });
+      let current: { upiId?: string; upiQrUrl?: string } = {};
+      try {
+        if (existing?.details) current = JSON.parse(existing.details);
+      } catch {}
+      const nextVal = JSON.stringify({
+        upiId: upiId !== undefined ? String(upiId).trim() : current.upiId || '',
+        upiQrUrl: upiQrUrl !== undefined ? String(upiQrUrl).trim() : current.upiQrUrl || '',
+      });
+      await prisma.activityLog.create({
+        data: {
+          userId: req.user?.userId ?? null,
+          action: 'CHURCH_UPI_CONFIG',
+          entity: 'CHURCH',
+          entityId: String(authChurchId),
+          details: nextVal,
+        },
+      });
+    }
     res.json(updated);
   } catch (err) {
     console.error('update church settings error:', err);
