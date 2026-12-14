@@ -377,7 +377,22 @@ export default function AdminDashboard() {
           {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'SONGS', 'FESTIVALS', 'YOUTUBE LIVE', 'PRAYER POINTS', 'ANNOUNCEMENTS', 'GALLERY', 'ATTENDANCE', 'DONATIONS', 'DAILY VERSE'] as const).map((tab) => (
             <button
               key={tab}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => {
+                const routeMap: Record<string, string> = {
+                  ANNOUNCEMENTS: '/admin/announcements',
+                  DONATIONS: '/admin/finance',
+                  'YOUTUBE LIVE': '/admin/youtube',
+                  MEMBERS: '/admin/members',
+                  EVENTS: '/admin/events',
+                  SONGS: '/admin/songs',
+                  'PRAYER POINTS': '/admin/prayer',
+                  GALLERY: '/admin/gallery',
+                  ATTENDANCE: '/admin/attendance',
+                  'PASTORAL VISITS': '/admin/pastoral-visits',
+                };
+                if (routeMap[tab]) router.push(routeMap[tab]);
+                else setActiveTab(tab);
+              }}
               className={`px-4 py-2 rounded-lg text-xs font-bold tracking-wider uppercase ${activeTab === tab
                 ? 'bg-[#0B1F3A] text-[#D4AF37]'
                 : 'bg-white text-[#0B1F3A] border border-[#D4AF37]/30'
