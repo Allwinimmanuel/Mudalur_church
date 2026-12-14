@@ -6,7 +6,7 @@ import { API_ORIGIN } from '@/lib/apiConfig';
 
 const API_URL = API_ORIGIN;
 
-async function compressToSmallJpeg(file: File, maxDim = 320, quality = 0.5): Promise<Blob> {
+async function compressToSmallJpeg(file: File, maxDim = 240, quality = 0.45): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
@@ -28,7 +28,7 @@ async function compressToSmallJpeg(file: File, maxDim = 320, quality = 0.5): Pro
       const ctx = canvas.getContext('2d');
       if (!ctx) return reject(new Error('Canvas unavailable'));
       ctx.drawImage(img, 0, 0, width, height);
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Compression failed'))), 'image/jpeg', quality);
+      resolve(canvas.toDataURL('image/jpeg', quality));
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
     img.src = url;
@@ -279,17 +279,12 @@ export default function AdminBirthdaysPage() {
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
-                const compressed = await compressToSmallJpeg(f, 320, 0.5);
-                const fd = new FormData();
-                fd.append('photo', compressed, `birthday-${Date.now()}.jpg`);
-                const upRes = await fetch(`${API_URL}/api/announcements/photo`, {
-                  method: 'POST',
-                  headers: getHeaders(),
-                  body: fd,
-                });
-                const upData = await upRes.json().catch(() => ({}));
-                if (upRes.ok && upData.url) setPhotoData(upData.url);
-                else setError(upData.error || 'Failed to upload photo');
+                try {
+                  const dataUrl = await compressToSmallJpeg(f, 240, 0.45);
+                  setPhotoData(dataUrl);
+                } catch {
+                  setError('Failed to compress photo');
+                }
               }}
               className="hidden"
             />
