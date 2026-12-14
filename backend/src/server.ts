@@ -135,6 +135,7 @@ app.use('/api', communityRoutes);
 app.use('/api', adminRoutes);
 app.use('/api/finance', financeRoutes);
 app.use('/api/admin', reportsSettingsRoutes);
+app.use('/api', reportsSettingsRoutes);
 app.use('/api/pastoral', pastoralRoutes);
 app.use('/api/greetings', greetingsRoutes);
 app.use('/api', churchesRoutes);
