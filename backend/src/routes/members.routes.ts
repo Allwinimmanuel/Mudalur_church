@@ -589,7 +589,7 @@ router.get(
 
       const members = await prisma.member.findMany({
         where,
-        include: { family: true, ministry: true, user: { select: { lastLoginAt: true } } },
+        include: { family: true, ministry: true, anniversary: true, user: { select: { lastLoginAt: true } } },
         orderBy: { fullName: 'asc' },
       });
 
