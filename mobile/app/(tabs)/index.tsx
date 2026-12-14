@@ -41,6 +41,7 @@ const QUICK_LINKS = [
   { label: 'Sermons', icon: 'videocam-outline' as const, route: '/screens/sermons' as const },
   { label: 'Directory', icon: 'people-outline' as const, route: '/screens/directory' as const },
   { label: 'Donate', icon: 'heart-outline' as const, route: '/screens/donations' as const },
+  { label: 'Ministries', icon: 'people-circle-outline' as const, route: '/screens/volunteers' as const },
 ];
 
 export default function HomeScreen() {
