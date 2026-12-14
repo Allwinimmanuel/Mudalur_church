@@ -139,17 +139,20 @@ router.post(
   }
 );
 
-// Donations (strictly restricted to authorized administrators)
+// Donations (admins see church donations; members see their own donations)
 router.get(
   '/donations',
   requireAuth,
   enforceTenantScope,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const isMember = req.user?.role === 'CHURCH_MEMBER';
       const donations = await prisma.donation.findMany({
-        where: authChurchId !== undefined ? { churchId: authChurchId } : undefined,
+        where: {
+          ...(authChurchId !== undefined ? { churchId: authChurchId } : {}),
+          ...(isMember ? { member: { userId: req.user!.userId } } : {}),
+        },
         include: { member: { select: { id: true, fullName: true, memberCode: true } } },
         orderBy: { donationDate: 'desc' },
       });
@@ -165,11 +168,17 @@ router.post(
   '/donations',
   requireAuth,
   enforceTenantScope,
-  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
       const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
-      const { memberId, donorName, amount, purpose, paymentMethod, donationDate, notes } = req.body;
+      const isMember = req.user?.role === 'CHURCH_MEMBER';
+      let { memberId, donorName, amount, purpose, category, paymentMethod, donationDate, notes } = req.body;
+      purpose = purpose || category || 'General Offering';
+      if (isMember) {
+        const selfMember = await prisma.member.findFirst({ where: { userId: req.user!.userId } });
+        memberId = selfMember?.id ?? null;
+        donorName = selfMember?.fullName || donorName || 'Church Member';
+      }
       if (memberId && authChurchId !== undefined) {
         const targetMember = await prisma.member.findUnique({ where: { id: Number(memberId) } });
         if (!targetMember) {
