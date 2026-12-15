@@ -342,6 +342,59 @@ export default function ProfileScreen() {
             }
           }}
         />
+        {submissionStatus?.status === 'CORRECTION_REQUESTED' ? (
+          <View style={{ gap: 8, marginTop: 8 }}>
+            <AppButton
+              title={submitting ? 'Submitting...' : 'Resubmit Birthday Only'}
+              disabled={submitting}
+              onPress={async () => {
+                setSubmitting(true);
+                try {
+                  await apiFetch('/api/members/me/celebrations', {
+                    method: 'PUT',
+                    body: JSON.stringify({
+                      category: 'BIRTHDAY',
+                      profilePhoto: profilePhotoUri || undefined,
+                      dob: dobInput.trim() || undefined,
+                      isMarried,
+                    }),
+                  });
+                  Alert.alert('Submitted', 'Your Birthday details have been resubmitted for Admin approval.');
+                } catch (e: unknown) {
+                  Alert.alert('Error', e instanceof Error ? e.message : 'Failed to resubmit Birthday.');
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            />
+            {isMarried ? (
+              <AppButton
+                title={submitting ? 'Submitting...' : 'Resubmit Anniversary Only'}
+                disabled={submitting}
+                onPress={async () => {
+                  setSubmitting(true);
+                  try {
+                    await apiFetch('/api/members/me/celebrations', {
+                      method: 'PUT',
+                      body: JSON.stringify({
+                        category: 'ANNIVERSARY',
+                        isMarried: true,
+                        spouseName: spouseInput.trim() || undefined,
+                        weddingAnniversary: annivInput.trim() || undefined,
+                        couplePhoto: couplePhotoUri || undefined,
+                      }),
+                    });
+                    Alert.alert('Submitted', 'Your Anniversary details have been resubmitted for Admin approval.');
+                  } catch (e: unknown) {
+                    Alert.alert('Error', e instanceof Error ? e.message : 'Failed to resubmit Anniversary.');
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+              />
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
