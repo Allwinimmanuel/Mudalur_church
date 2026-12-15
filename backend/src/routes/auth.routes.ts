@@ -27,7 +27,7 @@ function normalizePhone(phone: string): string {
 async function findOrCreateUser(phone: string, fullName?: string, firebaseUid?: string) {
   let user = await prisma.user.findUnique({
     where: { phone },
-    include: { role: true, member: true },
+    include: { role: true, member: { include: { anniversary: true } } },
   });
 
   if (!user) {
@@ -45,13 +45,13 @@ async function findOrCreateUser(phone: string, fullName?: string, firebaseUid?: 
         isVerified: true,
         lastLoginAt: new Date(),
       },
-      include: { role: true, member: true },
+      include: { role: true, member: { include: { anniversary: true } } },
     });
   } else {
     user = await prisma.user.update({
       where: { id: user.id },
       data: { isVerified: true, lastLoginAt: new Date() },
-      include: { role: true, member: true },
+      include: { role: true, member: { include: { anniversary: true } } },
     });
   }
 
@@ -75,13 +75,13 @@ router.post('/admin/login', async (req: Request, res: Response) => {
       where: {
         OR: [{ phone: cleanUser }, { fullName: cleanUser }],
       },
-      include: { role: true, member: true },
+      include: { role: true, member: { include: { anniversary: true } } },
     });
 
     if (!adminUser && cleanUser.toLowerCase() === 'superadmin') {
       adminUser = await prisma.user.findFirst({
         where: { role: { name: 'SUPER_ADMIN' } },
-        include: { role: true, member: true },
+        include: { role: true, member: { include: { anniversary: true } } },
       });
     }
 
@@ -370,7 +370,7 @@ router.post('/email/verify-otp', async (req: Request, res: Response) => {
 
     const member = await prisma.member.findFirst({
       where: { email: normalizedEmail, status: 'ACTIVE' },
-      include: { user: { include: { role: true, member: true } } },
+      include: { user: { include: { role: true, member: { include: { anniversary: true } } } } },
     });
 
     if (!member) {
@@ -395,7 +395,7 @@ router.post('/email/verify-otp', async (req: Request, res: Response) => {
       user = await prisma.user.update({
         where: { id: user.id },
         data: { isVerified: true, lastLoginAt: new Date() },
-        include: { role: true, member: true },
+        include: { role: true, member: { include: { anniversary: true } } },
       });
     }
 
