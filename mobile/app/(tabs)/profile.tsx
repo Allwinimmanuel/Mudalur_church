@@ -111,7 +111,7 @@ export default function ProfileScreen() {
   }
 
   const m = user.member;
-  const weddingVal = m?.weddingAnniversary || m?.weddingDate;
+  const weddingVal = (m as { anniversary?: { anniversaryDate?: string | null } } | undefined)?.anniversary?.anniversaryDate || m?.weddingAnniversary || m?.weddingDate;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
