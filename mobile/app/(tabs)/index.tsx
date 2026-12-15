@@ -55,6 +55,7 @@ export default function HomeScreen() {
   }, [activeChurch?.logoUrl]);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+  const [dailyVerse, setDailyVerse] = useState<{ reference?: string; tamilText?: string; englishText?: string; text?: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadHomeData = useCallback(async () => {
@@ -62,9 +63,10 @@ export default function HomeScreen() {
       const churchQuery = activeChurch?.id ? `?churchId=${activeChurch.id}` : '';
       const eventsPath = activeChurch?.id ? `/api/tenant/events${churchQuery}` : '/api/events';
       const announcementsPath = activeChurch?.id ? `/api/tenant/announcements${churchQuery}` : '/api/announcements';
-      const [evRes, annRes] = await Promise.allSettled([
+      const [evRes, annRes, verseRes] = await Promise.allSettled([
         apiFetch<{ events?: EventItem[] } | EventItem[]>(eventsPath),
         apiFetch<{ announcements?: AnnouncementItem[] } | AnnouncementItem[]>(announcementsPath),
+        apiFetch<{ verse?: { reference?: string; tamilText?: string; englishText?: string; text?: string }; reference?: string; tamilText?: string; englishText?: string; text?: string }>(`/api/daily-verse/today${churchQuery}`),
       ]);
       if (evRes.status === 'fulfilled') {
         const list = Array.isArray(evRes.value) ? evRes.value : evRes.value.events || [];
@@ -73,6 +75,10 @@ export default function HomeScreen() {
       if (annRes.status === 'fulfilled') {
         const list = Array.isArray(annRes.value) ? annRes.value : annRes.value.announcements || [];
         setAnnouncements(list.slice(0, 3));
+      }
+      if (verseRes.status === 'fulfilled') {
+        const v = verseRes.value?.verse || verseRes.value;
+        if (v && (v.tamilText || v.englishText || v.text || v.reference)) setDailyVerse(v);
       }
     } finally {
       setRefreshing(false);
@@ -220,6 +226,25 @@ tintColor = { COLORS.gold }
           ))}
         </View>
       </View>
+
+      {dailyVerse ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>இன்றைய வசனம் / Verse of the Day</Text>
+          <AppCard style={{ marginTop: 8, backgroundColor: '#FEF9E7', borderColor: '#D4AF37' }}>
+            <Text style={{ fontSize: 14, color: '#0B1F3A', lineHeight: 20, fontWeight: '500' }}>
+              {dailyVerse.tamilText || dailyVerse.text || dailyVerse.englishText}
+            </Text>
+            {dailyVerse.englishText && dailyVerse.tamilText ? (
+              <Text style={{ fontSize: 12, color: '#475569', marginTop: 6 }}>{dailyVerse.englishText}</Text>
+            ) : null}
+            {dailyVerse.reference ? (
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#0B1F3A', marginTop: 6 }}>
+                — {dailyVerse.reference}
+              </Text>
+            ) : null}
+          </AppCard>
+        </View>
+      ) : null}
 
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
