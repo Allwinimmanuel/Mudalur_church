@@ -66,6 +66,7 @@ export default function AdminAnniversariesPage() {
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
   const [submissions, setSubmissions] = useState<Array<{ id: number; memberId: number; memberName: string; phone?: string; isMarried?: boolean; spouseName?: string; weddingAnniversary?: string }>>([]);
+  const [reviewReason, setReviewReason] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -170,7 +171,14 @@ export default function AdminAnniversariesPage() {
                     {s.weddingAnniversary ? `Wedding: ${s.weddingAnniversary}` : 'Married'}
                   </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Reason (for reject/correction)"
+                    value={reviewReason[s.id] || ''}
+                    onChange={(e) => setReviewReason((p) => ({ ...p, [s.id]: e.target.value }))}
+                    className="border rounded px-2 py-1 text-xs text-gray-900"
+                  />
                   <button
                     type="button"
                     onClick={async () => {
@@ -189,10 +197,26 @@ export default function AdminAnniversariesPage() {
                   <button
                     type="button"
                     onClick={async () => {
+                      const reason = reviewReason[s.id]?.trim() || 'Please correct your anniversary details';
                       await fetch(`${API_URL}/api/members/celebrations/submissions/${s.id}/review`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', ...getHeaders() },
-                        body: JSON.stringify({ decision: 'REJECT', reason: 'Rejected by Admin' }),
+                        body: JSON.stringify({ decision: 'CORRECTION_REQUESTED', reason }),
+                      });
+                      setSubmissions((prev) => prev.filter((x) => x.id !== s.id));
+                    }}
+                    className="px-2.5 py-1 rounded bg-amber-600 text-white text-xs font-medium hover:bg-amber-700"
+                  >
+                    Request Correction
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const reason = reviewReason[s.id]?.trim() || 'Rejected by Admin';
+                      await fetch(`${API_URL}/api/members/celebrations/submissions/${s.id}/review`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+                        body: JSON.stringify({ decision: 'REJECT', reason }),
                       });
                       setSubmissions((prev) => prev.filter((x) => x.id !== s.id));
                     }}
