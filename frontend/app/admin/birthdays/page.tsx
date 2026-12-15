@@ -158,9 +158,25 @@ export default function AdminBirthdaysPage() {
           <div className="space-y-2">
             {submissions.map((s) => (
               <div key={s.id} className="border rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div>
-                  <div className="font-semibold">{s.member?.fullName} ({s.member?.memberCode})</div>
-                  <div>DOB: {s.details?.dob || '—'} | Married: {s.details?.isMarried ? `Yes (${s.details?.spouseName || ''}, ${s.details?.weddingAnniversary || ''})` : 'No'}</div>
+                <div className="flex items-center gap-3">
+                  {s.member?.profilePhoto ? (
+                    <img src={s.member.profilePhoto} alt={s.member.fullName || 'Member'} className="w-10 h-10 rounded-full object-cover border border-slate-300" />
+                  ) : (
+                    <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">
+                      {(s.member?.fullName || 'M').charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div>
+                    <div className="font-semibold">{s.member?.fullName} ({s.member?.memberCode})</div>
+                    <div>
+                      DOB: {s.details?.dob || '—'} | Married: {s.details?.isMarried ? 'Yes' : 'No'}
+                      {s.member?.profilePhoto ? (
+                        <span className="ml-2 inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">✅ Photo Uploaded</span>
+                      ) : (
+                        <span className="ml-2 inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">No Photo</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
