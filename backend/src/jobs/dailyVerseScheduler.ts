@@ -90,7 +90,7 @@ export function getTamilVersePool(): VersePoolEntry[] {
       const verses = chaps[c]?.Verse || [];
       for (let v = 0; v < verses.length; v++) {
         const verseText = String(verses[v]?.Verse || '').trim();
-        if (!verseText) continue;
+        if (!verseText || /[A-Za-z0-9`~@#%^&*_+=<>{}[\]|\\]/.test(verseText)) continue;
         pool.push({
           bookIndex: b,
           bookName,

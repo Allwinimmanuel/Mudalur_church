@@ -109,19 +109,6 @@ export default function DailyVerseScreen() {
           </TouchableOpacity>
         </View>
       </View>
-
-      <Text style={styles.sectionTitle}>Previous Daily Verses</Text>
-      {history
-        .filter((h) => h.verseDate !== today.verseDate)
-        .map((item) => (
-          <View key={item.id} style={styles.historyCard}>
-            <View style={styles.historyHeader}>
-              <Text style={styles.historyRef}>{item.reference}</Text>
-              <Text style={styles.historyDate}>{item.verseDate}</Text>
-            </View>
-            <Text style={styles.historyText}>{item.verseText}</Text>
-          </View>
-        ))}
     </ScrollView>
   );
 }
