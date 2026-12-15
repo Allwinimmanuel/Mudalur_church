@@ -67,6 +67,7 @@ export default function AdminAnniversariesPage() {
   const [saveMsg, setSaveMsg] = useState('');
   const [submissions, setSubmissions] = useState<Array<{ id: number; memberId: number; memberName: string; phone?: string; isMarried?: boolean; spouseName?: string; weddingAnniversary?: string }>>([]);
   const [reviewReason, setReviewReason] = useState<Record<number, string>>({});
+  const [viewMember, setViewMember] = useState<MemberRow | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -320,6 +321,7 @@ export default function AdminAnniversariesPage() {
                 <th className="text-left px-4 py-2.5">Spouse</th>
                 <th className="text-left px-4 py-2.5">Anniversary Date</th>
                 <th className="text-left px-4 py-2.5">Status</th>
+                <th className="text-right px-4 py-2.5">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -340,6 +342,43 @@ export default function AdminAnniversariesPage() {
                     <td className="px-4 py-2.5">{getSpouseName(m) || '—'}</td>
                     <td className="px-4 py-2.5">{getAnnivDate(m)!.slice(0, 10)}</td>
                     <td className="px-4 py-2.5">{m.status}</td>
+                    <td className="px-4 py-2.5 text-right space-x-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setViewMember(m)}
+                        className="px-2 py-1 rounded bg-slate-100 text-slate-800 text-xs font-medium hover:bg-slate-200"
+                      >
+                        View
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelMemberId(String(m.id));
+                          setSpouseInput(getSpouseName(m) || '');
+                          setAnnivInput(getAnnivDate(m)!.slice(0, 10));
+                          setPhotoData(coupleImg || '');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-2 py-1 rounded bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!window.confirm(`Remove wedding anniversary for ${m.fullName}?`)) return;
+                          await fetch(`${API_URL}/api/members/${m.id}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json', ...getHeaders() },
+                            body: JSON.stringify({ weddingAnniversary: null, spouseName: null }),
+                          });
+                          load();
+                        }}
+                        className="px-2 py-1 rounded bg-red-600 text-white text-xs font-medium hover:bg-red-700"
+                      >
+                        Delete
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
@@ -347,6 +386,30 @@ export default function AdminAnniversariesPage() {
           </table>
         )}
       </div>
+
+      {viewMember ? (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setViewMember(null)}>
+          <div className="bg-white rounded-xl p-5 max-w-sm w-full space-y-3 text-gray-900" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-3">
+              {getCouplePhoto(viewMember) ? (
+                <img src={getCouplePhoto(viewMember)!} alt={viewMember.fullName} className="w-16 h-16 rounded-full object-cover border border-slate-300" />
+              ) : (
+                <div className="w-16 h-16 rounded-full bg-slate-200 flex items-center justify-center text-xl font-bold text-slate-700">
+                  {viewMember.fullName.charAt(0).toUpperCase()}
+                </div>
+              )}
+              <div>
+                <div className="font-bold text-base">{viewMember.fullName}</div>
+                <div className="text-xs text-gray-600">Spouse: {getSpouseName(viewMember) || '—'}</div>
+                <div className="text-xs text-gray-700 mt-1">Anniversary: {getAnnivDate(viewMember)?.slice(0, 10) || '—'}</div>
+              </div>
+            </div>
+            <button type="button" onClick={() => setViewMember(null)} className="w-full py-1.5 rounded bg-slate-900 text-white text-sm font-medium">
+              Close
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
