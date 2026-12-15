@@ -7,6 +7,35 @@ import { API_ORIGIN } from '@/lib/apiConfig';
 
 const API_BASE = API_ORIGIN;
 
+async function compressQrToSmallDataUrl(file: File, maxDim = 240, quality = 0.45): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width >= height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('Canvas unavailable'));
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
+    img.src = url;
+  });
+}
+
 interface FinanceSummary {
   totalOfferings: number;
   totalDonations: number;
@@ -266,14 +295,15 @@ export default function AdminFinancePage() {
               <input
                 type="file"
                 accept="image/*"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
-                  const reader = new FileReader();
-                  reader.onload = () => {
-                    if (typeof reader.result === 'string') setUpiQrUrl(reader.result);
-                  };
-                  reader.readAsDataURL(file);
+                  try {
+                    const dataUrl = await compressQrToSmallDataUrl(file, 240, 0.45);
+                    setUpiQrUrl(dataUrl);
+                  } catch {
+                    setError('Failed to compress QR image');
+                  }
                 }}
                 className="border rounded-lg px-3 py-1.5 text-xs text-gray-900 w-full bg-slate-50"
               />
