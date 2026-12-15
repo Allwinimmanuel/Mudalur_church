@@ -1109,7 +1109,7 @@ router.put('/:id', requireAuth, enforceTenantScope, async (req: Request, res: Re
       ? {
           fullName: body.fullName,
           gender: body.gender,
-          dateOfBirth: dobRaw ? new Date(dobRaw) : undefined,
+          dateOfBirth: body.dateOfBirth === null || body.dob === null ? null : dobRaw ? new Date(dobRaw) : undefined,
           profilePhoto: body.profilePhoto !== undefined ? body.profilePhoto : undefined,
           phone: body.phone,
           email: body.email,
