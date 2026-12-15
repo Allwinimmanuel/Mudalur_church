@@ -589,7 +589,7 @@ router.get(
 
       const members = await prisma.member.findMany({
         where,
-        include: { family: true, ministry: true, anniversary: true, user: { select: { lastLoginAt: true } } },
+        include: { family: true, ministry: true, user: { select: { lastLoginAt: true } } },
         orderBy: { fullName: 'asc' },
       });
 
@@ -1466,6 +1466,82 @@ router.get('/me/celebrations', requireAuth, enforceTenantScope, async (req: Requ
     res.status(500).json({ error: 'Failed to load celebration status.' });
   }
 });
+
+// Admin: list pending member celebration submissions for the current church
+router.get(
+  '/celebrations/submissions',
+  requireAuth,
+  enforceTenantScope,
+  requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
+  async (req: Request, res: Response) => {
+    try {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const churchMembers = await prisma.member.findMany({
+        where: authChurchId ? { churchId: authChurchId } : {},
+        select: { id: true, fullName: true, phone: true, profilePhoto: true },
+      });
+      const memberMap = new Map(churchMembers.map((m) => [String(m.id), m]));
+      const memberIds = churchMembers.map((m) => String(m.id));
+      if (memberIds.length === 0) {
+        res.json({ submissions: [] });
+        return;
+      }
+      const logs = await prisma.activityLog.findMany({
+        where: {
+          action: { in: ['MEMBER_CELEBRATION_SUBMISSION', 'MEMBER_CELEBRATION_REVIEW'] },
+          entity: 'Member',
+          entityId: { in: memberIds },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+      const reviewedSubmissionIds = new Set<number>();
+      for (const l of logs) {
+        if (l.action === 'MEMBER_CELEBRATION_REVIEW' && l.details) {
+          try {
+            const parsed = JSON.parse(l.details) as { submissionLogId?: number };
+            if (parsed.submissionLogId) reviewedSubmissionIds.add(parsed.submissionLogId);
+          } catch {
+            // ignore
+          }
+        }
+      }
+      const latestByMember = new Map<string, typeof logs[number]>();
+      for (const l of logs) {
+        if (l.action === 'MEMBER_CELEBRATION_SUBMISSION' && !reviewedSubmissionIds.has(l.id)) {
+          if (l.entityId && !latestByMember.has(l.entityId)) {
+            latestByMember.set(l.entityId, l);
+          }
+        }
+      }
+      const submissions = Array.from(latestByMember.values()).map((l) => {
+        const m = l.entityId ? memberMap.get(l.entityId) : undefined;
+        let parsed: Record<string, unknown> = {};
+        try {
+          parsed = l.details ? (JSON.parse(l.details) as Record<string, unknown>) : {};
+        } catch {
+          parsed = {};
+        }
+        return {
+          id: l.id,
+          memberId: m?.id || Number(l.entityId),
+          memberName: m?.fullName || 'Member',
+          phone: m?.phone || '',
+          profilePhoto: m?.profilePhoto || null,
+          dob: (parsed.dob as string) || null,
+          isMarried: Boolean(parsed.isMarried),
+          spouseName: (parsed.spouseName as string) || null,
+          weddingAnniversary: (parsed.weddingAnniversary as string) || null,
+          createdAt: l.createdAt,
+        };
+      });
+      res.json({ submissions });
+    } catch (err) {
+      console.error('list celebrations/submissions error:', err);
+      res.status(500).json({ error: 'Failed to load pending celebration submissions.' });
+    }
+  }
+);
 
 // Admin: approve, reject, or request correction for a member celebration submission
 router.post(
