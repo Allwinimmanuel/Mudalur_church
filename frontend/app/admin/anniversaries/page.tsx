@@ -177,7 +177,7 @@ export default function AdminAnniversariesPage() {
                       await fetch(`${API_URL}/api/members/celebrations/submissions/${s.id}/review`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', ...getHeaders() },
-                        body: JSON.stringify({ action: 'APPROVE' }),
+                        body: JSON.stringify({ decision: 'APPROVE' }),
                       });
                       setSubmissions((prev) => prev.filter((x) => x.id !== s.id));
                       load();
@@ -192,7 +192,7 @@ export default function AdminAnniversariesPage() {
                       await fetch(`${API_URL}/api/members/celebrations/submissions/${s.id}/review`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', ...getHeaders() },
-                        body: JSON.stringify({ action: 'REJECT' }),
+                        body: JSON.stringify({ decision: 'REJECT', reason: 'Rejected by Admin' }),
                       });
                       setSubmissions((prev) => prev.filter((x) => x.id !== s.id));
                     }}
