@@ -65,6 +65,7 @@ export default function AdminAnniversariesPage() {
   const [photoData, setPhotoData] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
+  const [submissions, setSubmissions] = useState<Array<{ id: number; memberId: number; memberName: string; phone?: string; isMarried?: boolean; spouseName?: string; weddingAnniversary?: string }>>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -83,6 +84,13 @@ export default function AdminAnniversariesPage() {
         page += 1;
       }
       setMembers(all);
+      fetch(`${API_URL}/api/members/celebrations/submissions`, { headers: getHeaders() })
+        .then((r) => (r.ok ? r.json() : { submissions: [] }))
+        .then((d) => {
+          const list = Array.isArray(d.submissions) ? d.submissions : [];
+          setSubmissions(list.filter((s: { isMarried?: boolean; weddingAnniversary?: string }) => s.isMarried || s.weddingAnniversary));
+        })
+        .catch(() => setSubmissions([]));
     } catch (e: any) {
       setError(e.message || 'Failed to load anniversaries');
     } finally {
@@ -145,6 +153,58 @@ export default function AdminAnniversariesPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">This Month</div><div className="text-2xl font-bold text-emerald-700">{thisMonth.length}</div></div>
         <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">With Anniversary</div><div className="text-2xl font-bold">{withAnniv.length}</div></div>
         <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">Missing Date</div><div className="text-2xl font-bold text-amber-600">{withoutAnniv.length}</div></div>
+      </div>
+
+      <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-2 text-gray-900">
+        <div className="font-semibold text-sm text-gray-900">Pending Member Anniversary Submissions ({submissions.length})</div>
+        {submissions.length === 0 ? (
+          <div className="text-xs text-gray-500">No pending anniversary submissions.</div>
+        ) : (
+          <div className="space-y-2">
+            {submissions.map((s) => (
+              <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="text-xs space-y-0.5">
+                  <div className="font-semibold text-gray-900">{s.memberName} {s.phone ? `(${s.phone})` : ''}</div>
+                  <div className="text-gray-600">
+                    {s.spouseName ? `Spouse: ${s.spouseName} • ` : ''}
+                    {s.weddingAnniversary ? `Wedding: ${s.weddingAnniversary}` : 'Married'}
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch(`${API_URL}/api/members/celebrations/submissions/${s.id}/review`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+                        body: JSON.stringify({ action: 'APPROVE' }),
+                      });
+                      setSubmissions((prev) => prev.filter((x) => x.id !== s.id));
+                      load();
+                    }}
+                    className="px-2.5 py-1 rounded bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch(`${API_URL}/api/members/celebrations/submissions/${s.id}/review`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+                        body: JSON.stringify({ action: 'REJECT' }),
+                      });
+                      setSubmissions((prev) => prev.filter((x) => x.id !== s.id));
+                    }}
+                    className="px-2.5 py-1 rounded bg-red-600 text-white text-xs font-medium hover:bg-red-700"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <form
