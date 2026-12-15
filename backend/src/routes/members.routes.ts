@@ -1478,7 +1478,7 @@ router.get(
       const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const churchMembers = await prisma.member.findMany({
         where: authChurchId ? { churchId: authChurchId } : {},
-        select: { id: true, fullName: true, phone: true, profilePhoto: true },
+        select: { id: true, fullName: true, memberCode: true, phone: true, profilePhoto: true },
       });
       const memberMap = new Map(churchMembers.map((m) => [String(m.id), m]));
       const memberIds = churchMembers.map((m) => String(m.id));
@@ -1532,6 +1532,20 @@ router.get(
           isMarried: Boolean(parsed.isMarried),
           spouseName: (parsed.spouseName as string) || null,
           weddingAnniversary: (parsed.weddingAnniversary as string) || null,
+          member: {
+            id: m?.id || Number(l.entityId),
+            fullName: m?.fullName || 'Member',
+            memberCode: m?.memberCode || '',
+            phone: m?.phone || '',
+            profilePhoto: m?.profilePhoto || null,
+          },
+          details: {
+            dob: (parsed.dob as string) || null,
+            isMarried: Boolean(parsed.isMarried),
+            spouseName: (parsed.spouseName as string) || null,
+            weddingAnniversary: (parsed.weddingAnniversary as string) || null,
+            hasCouplePhoto: Boolean(parsed.hasCouplePhoto),
+          },
           createdAt: l.createdAt,
         };
       });
