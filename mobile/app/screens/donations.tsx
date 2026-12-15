@@ -10,6 +10,7 @@ const CATEGORIES = [
   'Church Building Fund',
   'Mission Fund',
   'Special Offering',
+  'Other',
 ];
 
 interface DonationRecord {
