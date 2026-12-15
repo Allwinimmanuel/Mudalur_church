@@ -153,7 +153,7 @@ model Member {
   userId             Int?                @unique @map("user_id")
   user               User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
   fullName           String              @map("full_name") @db.VarChar(150)
-  profilePhoto       String?             @map("profile_photo") @db.Text
+  profilePhoto       String?             @map("profile_photo") @db.LongText
   gender             Gender?
   dateOfBirth        DateTime?           @map("date_of_birth") @db.Date
   phone              String              @db.VarChar(20)
@@ -231,7 +231,7 @@ model Anniversary {
   annivMonth      Int      @map("anniv_month")
   annivDay        Int      @map("anniv_day")
   spouseName      String?  @map("spouse_name") @db.VarChar(150)
-  couplePhoto     String?  @map("couple_photo") @db.Text
+  couplePhoto     String?  @map("couple_photo") @db.LongText
   isVisible       Boolean  @default(true) @map("is_visible")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
@@ -623,7 +623,7 @@ model ActivityLog {
   action    String   @db.VarChar(150)
   entity    String   @db.VarChar(100)
   entityId  String?  @map("entity_id") @db.VarChar(60)
-  details   String?  @db.Text
+  details   String?  @db.LongText
   ipAddress String?  @map("ip_address") @db.VarChar(60)
   createdAt DateTime @default(now()) @map("created_at")
 
