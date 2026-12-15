@@ -178,6 +178,15 @@ import { startGreetingScheduler } from './jobs/greetingScheduler';
 import bcrypt from 'bcryptjs';
 
 app.listen(PORT, () => {
+  void (async () => {
+    try {
+      await prisma.$executeRawUnsafe('ALTER TABLE `members` MODIFY COLUMN `profile_photo` LONGTEXT NULL');
+      await prisma.$executeRawUnsafe('ALTER TABLE `anniversaries` MODIFY COLUMN `couple_photo` LONGTEXT NULL');
+      await prisma.$executeRawUnsafe('ALTER TABLE `activity_logs` MODIFY COLUMN `details` LONGTEXT NULL');
+    } catch {
+      // ignore if already LONGTEXT or non-MySQL
+    }
+  })();
   console.log(`CSI Mudalur Church API running on port ${PORT}`);
   if (process.env.NODE_ENV !== 'test') {
     startDailyVerseScheduler();
