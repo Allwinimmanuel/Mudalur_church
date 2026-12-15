@@ -1499,8 +1499,9 @@ router.get(
       for (const l of logs) {
         if (l.action === 'MEMBER_CELEBRATION_REVIEW' && l.details) {
           try {
-            const parsed = JSON.parse(l.details) as { submissionLogId?: number };
-            if (parsed.submissionLogId) reviewedSubmissionIds.add(parsed.submissionLogId);
+            const parsed = JSON.parse(l.details) as { submissionId?: number; submissionLogId?: number };
+            const reviewedId = parsed.submissionId || parsed.submissionLogId;
+            if (reviewedId) reviewedSubmissionIds.add(reviewedId);
           } catch {
             // ignore
           }
