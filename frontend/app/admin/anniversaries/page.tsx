@@ -65,7 +65,7 @@ export default function AdminAnniversariesPage() {
   const [photoData, setPhotoData] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
-  const [submissions, setSubmissions] = useState<Array<{ id: number; memberId: number; memberName: string; phone?: string; isMarried?: boolean; spouseName?: string; weddingAnniversary?: string }>>([]);
+  const [submissions, setSubmissions] = useState<Array<{ id: number; memberId: number; memberName: string; phone?: string; isMarried?: boolean; spouseName?: string; weddingAnniversary?: string; couplePhoto?: string | null }>>([]);
   const [reviewReason, setReviewReason] = useState<Record<number, string>>({});
   const [viewMember, setViewMember] = useState<MemberRow | null>(null);
 
@@ -90,7 +90,7 @@ export default function AdminAnniversariesPage() {
         .then((r) => (r.ok ? r.json() : { submissions: [] }))
         .then((d) => {
           const list = Array.isArray(d.submissions) ? d.submissions : [];
-          setSubmissions(list.filter((s: { isMarried?: boolean; weddingAnniversary?: string }) => s.isMarried || s.weddingAnniversary));
+          setSubmissions(list.filter((s: { category?: string; isMarried?: boolean; weddingAnniversary?: string }) => s.category === 'ANNIVERSARY' || (!s.category && (s.isMarried || s.weddingAnniversary))));
         })
         .catch(() => setSubmissions([]));
     } catch (e: any) {
@@ -165,11 +165,25 @@ export default function AdminAnniversariesPage() {
           <div className="space-y-2">
             {submissions.map((s) => (
               <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-200">
-                <div className="text-xs space-y-0.5">
-                  <div className="font-semibold text-gray-900">{s.memberName} {s.phone ? `(${s.phone})` : ''}</div>
-                  <div className="text-gray-600">
-                    {s.spouseName ? `Spouse: ${s.spouseName} • ` : ''}
-                    {s.weddingAnniversary ? `Wedding: ${s.weddingAnniversary}` : 'Married'}
+                <div className="flex items-center gap-3">
+                  {s.couplePhoto ? (
+                    <img src={s.couplePhoto} alt={s.memberName} className="w-10 h-10 rounded-full object-contain bg-slate-100 border border-slate-300" />
+                  ) : (
+                    <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">
+                      {s.memberName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="text-xs space-y-0.5">
+                    <div className="font-semibold text-gray-900">{s.memberName} {s.phone ? `(${s.phone})` : ''}</div>
+                    <div className="text-gray-600">
+                      {s.spouseName ? `Spouse: ${s.spouseName} • ` : ''}
+                      {s.weddingAnniversary ? `Wedding: ${s.weddingAnniversary}` : 'Married'}
+                      {s.couplePhoto ? (
+                        <span className="ml-2 inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">✅ Couple Photo Uploaded</span>
+                      ) : (
+                        <span className="ml-2 inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">No Couple Photo</span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -331,7 +345,7 @@ export default function AdminAnniversariesPage() {
                   <tr key={m.id} className="border-t border-slate-100 text-black">
                     <td className="px-4 py-2.5 font-medium flex items-center gap-2.5">
                       {coupleImg ? (
-                        <img src={coupleImg} alt={m.fullName} className="w-8 h-8 rounded-full object-cover border border-slate-300" />
+                        <img src={coupleImg} alt={m.fullName} className="w-9 h-9 rounded-full object-contain bg-slate-100 border border-slate-300" />
                       ) : (
                         <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-700">
                           {m.fullName.charAt(0).toUpperCase()}
@@ -392,7 +406,7 @@ export default function AdminAnniversariesPage() {
           <div className="bg-white rounded-xl p-5 max-w-sm w-full space-y-3 text-gray-900" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3">
               {getCouplePhoto(viewMember) ? (
-                <img src={getCouplePhoto(viewMember)!} alt={viewMember.fullName} className="w-16 h-16 rounded-full object-cover border border-slate-300" />
+                <img src={getCouplePhoto(viewMember)!} alt={viewMember.fullName} className="w-20 h-20 rounded-full object-contain bg-slate-100 border border-slate-300" />
               ) : (
                 <div className="w-16 h-16 rounded-full bg-slate-200 flex items-center justify-center text-xl font-bold text-slate-700">
                   {viewMember.fullName.charAt(0).toUpperCase()}

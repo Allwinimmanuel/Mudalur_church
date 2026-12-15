@@ -97,7 +97,10 @@ export default function AdminBirthdaysPage() {
     load();
     fetch(`${API_URL}/api/members/celebrations/submissions`, { headers: getHeaders() })
       .then((r) => r.json())
-      .then((d) => setSubmissions(d.submissions || []))
+      .then((d) => {
+        const list = Array.isArray(d.submissions) ? d.submissions : [];
+        setSubmissions(list.filter((s: { category?: string }) => !s.category || s.category === 'BIRTHDAY'));
+      })
       .catch(() => {});
   }, [load]);
 
@@ -160,7 +163,7 @@ export default function AdminBirthdaysPage() {
               <div key={s.id} className="border rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-3">
                   {s.member?.profilePhoto ? (
-                    <img src={s.member.profilePhoto} alt={s.member.fullName || 'Member'} className="w-10 h-10 rounded-full object-cover border border-slate-300" />
+                    <img src={s.member.profilePhoto} alt={s.member.fullName || 'Member'} className="w-10 h-10 rounded-full object-contain bg-slate-100 border border-slate-300" />
                   ) : (
                     <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">
                       {(s.member?.fullName || 'M').charAt(0).toUpperCase()}
@@ -344,9 +347,9 @@ export default function AdminBirthdaysPage() {
               {filtered.map((m) => (
                 <tr key={m.id} className="border-t border-slate-100 text-black">
                   <td className="px-4 py-2.5 font-medium flex items-center gap-2.5">
-                    {m.profilePhoto ? (
-                      <img src={m.profilePhoto} alt={m.fullName} className="w-8 h-8 rounded-full object-cover border border-slate-300" />
-                    ) : (
+                  {m.profilePhoto ? (
+                    <img src={m.profilePhoto} alt={m.fullName} className="w-9 h-9 rounded-full object-contain bg-slate-100 border border-slate-300" />
+                  ) : (
                       <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-700">
                         {m.fullName.charAt(0).toUpperCase()}
                       </div>
@@ -404,7 +407,7 @@ export default function AdminBirthdaysPage() {
           <div className="bg-white rounded-xl p-5 max-w-sm w-full space-y-3 text-gray-900" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3">
               {viewMember.profilePhoto ? (
-                <img src={viewMember.profilePhoto} alt={viewMember.fullName} className="w-16 h-16 rounded-full object-cover border border-slate-300" />
+                <img src={viewMember.profilePhoto} alt={viewMember.fullName} className="w-20 h-20 rounded-full object-contain bg-slate-100 border border-slate-300" />
               ) : (
                 <div className="w-16 h-16 rounded-full bg-slate-200 flex items-center justify-center text-xl font-bold text-slate-700">
                   {viewMember.fullName.charAt(0).toUpperCase()}

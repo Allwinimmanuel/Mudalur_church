@@ -589,7 +589,7 @@ router.get(
 
       const members = await prisma.member.findMany({
         where,
-        include: { family: true, ministry: true, user: { select: { lastLoginAt: true } } },
+        include: { family: true, ministry: true, anniversary: true, user: { select: { lastLoginAt: true } } },
         orderBy: { fullName: 'asc' },
       });
 
@@ -1385,7 +1385,15 @@ router.post(
       res.status(400).json({ error: 'No image file uploaded.' });
       return;
     }
-    res.status(201).json({ url: `/uploads/celebrations/${req.file.filename}` });
+    const buf = fs.readFileSync(req.file.path);
+    const mime = req.file.mimetype || 'image/jpeg';
+    const dataUrl = `data:${mime};base64,${buf.toString('base64')}`;
+    try {
+      fs.unlinkSync(req.file.path);
+    } catch {
+      // ignore temp file cleanup error
+    }
+    res.status(201).json({ url: dataUrl });
   }
 );
 
@@ -1405,7 +1413,8 @@ router.put('/me/celebrations', requireAuth, enforceTenantScope, async (req: Requ
       res.status(404).json({ error: 'Member profile not found.' });
       return;
     }
-    const { profilePhoto, dob, isMarried, spouseName, weddingAnniversary, couplePhoto } = req.body as {
+    const { category, profilePhoto, dob, isMarried, spouseName, weddingAnniversary, couplePhoto } = req.body as {
+      category?: 'BIRTHDAY' | 'ANNIVERSARY';
       profilePhoto?: string;
       dob?: string;
       isMarried?: boolean;
@@ -1421,21 +1430,48 @@ router.put('/me/celebrations', requireAuth, enforceTenantScope, async (req: Requ
       });
     }
 
-    await logActivity({
-      userId,
-      action: 'MEMBER_CELEBRATION_SUBMISSION',
-      entity: 'Member',
-      entityId: String(member.id),
-      details: JSON.stringify({
-        status: 'PENDING_APPROVAL',
-        dob: dob || null,
-        isMarried: Boolean(isMarried),
-        spouseName: spouseName?.trim() || null,
-        weddingAnniversary: weddingAnniversary || null,
-        hasCouplePhoto: Boolean(couplePhoto),
-      }),
-      ipAddress: req.ip,
-    });
+    const submitBirthday = category === 'BIRTHDAY' || (!category && Boolean(dob || profilePhoto));
+    const submitAnniversary = category === 'ANNIVERSARY' || (!category && Boolean(isMarried && (weddingAnniversary || spouseName || couplePhoto)));
+
+    if (submitBirthday) {
+      await logActivity({
+        userId,
+        action: 'MEMBER_CELEBRATION_SUBMISSION',
+        entity: 'Member',
+        entityId: String(member.id),
+        details: JSON.stringify({
+          category: 'BIRTHDAY',
+          status: 'PENDING_APPROVAL',
+          dob: dob || null,
+          isMarried: Boolean(isMarried),
+          spouseName: null,
+          weddingAnniversary: null,
+          hasCouplePhoto: false,
+          couplePhoto: null,
+        }),
+        ipAddress: req.ip,
+      });
+    }
+
+    if (submitAnniversary) {
+      await logActivity({
+        userId,
+        action: 'MEMBER_CELEBRATION_SUBMISSION',
+        entity: 'Member',
+        entityId: String(member.id),
+        details: JSON.stringify({
+          category: 'ANNIVERSARY',
+          status: 'PENDING_APPROVAL',
+          dob: null,
+          isMarried: true,
+          spouseName: spouseName?.trim() || null,
+          weddingAnniversary: weddingAnniversary || null,
+          hasCouplePhoto: Boolean(couplePhoto),
+          couplePhoto: couplePhoto || null,
+        }),
+        ipAddress: req.ip,
+      });
+    }
 
     res.json({
       submitted: true,
@@ -1478,7 +1514,14 @@ router.get(
       const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const churchMembers = await prisma.member.findMany({
         where: authChurchId ? { churchId: authChurchId } : {},
-        select: { id: true, fullName: true, memberCode: true, phone: true, profilePhoto: true },
+        select: {
+          id: true,
+          fullName: true,
+          memberCode: true,
+          phone: true,
+          profilePhoto: true,
+          anniversary: { select: { couplePhoto: true, anniversaryDate: true, spouseName: true } },
+        },
       });
       const memberMap = new Map(churchMembers.map((m) => [String(m.id), m]));
       const memberIds = churchMembers.map((m) => String(m.id));
@@ -1507,15 +1550,23 @@ router.get(
           }
         }
       }
-      const latestByMember = new Map<string, typeof logs[number]>();
+      const latestByMemberCategory = new Map<string, typeof logs[number]>();
       for (const l of logs) {
         if (l.action === 'MEMBER_CELEBRATION_SUBMISSION' && !reviewedSubmissionIds.has(l.id)) {
-          if (l.entityId && !latestByMember.has(l.entityId)) {
-            latestByMember.set(l.entityId, l);
+          let cat = 'BIRTHDAY';
+          try {
+            const p = l.details ? (JSON.parse(l.details) as { category?: string; weddingAnniversary?: string }) : {};
+            cat = p.category || (p.weddingAnniversary ? 'ANNIVERSARY' : 'BIRTHDAY');
+          } catch {
+            cat = 'BIRTHDAY';
+          }
+          const key = `${l.entityId}:${cat}`;
+          if (l.entityId && !latestByMemberCategory.has(key)) {
+            latestByMemberCategory.set(key, l);
           }
         }
       }
-      const submissions = Array.from(latestByMember.values()).map((l) => {
+      const submissions = Array.from(latestByMemberCategory.values()).map((l) => {
         const m = l.entityId ? memberMap.get(l.entityId) : undefined;
         let parsed: Record<string, unknown> = {};
         try {
@@ -1525,6 +1576,7 @@ router.get(
         }
         return {
           id: l.id,
+          category: (parsed.category as string) || (parsed.weddingAnniversary ? 'ANNIVERSARY' : 'BIRTHDAY'),
           memberId: m?.id || Number(l.entityId),
           memberName: m?.fullName || 'Member',
           phone: m?.phone || '',
@@ -1533,6 +1585,7 @@ router.get(
           isMarried: Boolean(parsed.isMarried),
           spouseName: (parsed.spouseName as string) || null,
           weddingAnniversary: (parsed.weddingAnniversary as string) || null,
+          couplePhoto: (parsed.couplePhoto as string) || m?.anniversary?.couplePhoto || null,
           member: {
             id: m?.id || Number(l.entityId),
             fullName: m?.fullName || 'Member',
@@ -1593,6 +1646,7 @@ router.post(
         isMarried?: boolean;
         spouseName?: string | null;
         weddingAnniversary?: string | null;
+        couplePhoto?: string | null;
       };
       if (decision === 'APPROVE') {
         if (payload.dob) {
@@ -1611,8 +1665,21 @@ router.post(
           if (!Number.isNaN(a.getTime())) {
             await prisma.anniversary.upsert({
               where: { memberId: member.id },
-              update: { anniversaryDate: a, annivMonth: a.getUTCMonth() + 1, annivDay: a.getUTCDate(), spouseName: payload.spouseName || null },
-              create: { memberId: member.id, anniversaryDate: a, annivMonth: a.getUTCMonth() + 1, annivDay: a.getUTCDate(), spouseName: payload.spouseName || null },
+              update: {
+                anniversaryDate: a,
+                annivMonth: a.getUTCMonth() + 1,
+                annivDay: a.getUTCDate(),
+                spouseName: payload.spouseName || null,
+                ...(payload.couplePhoto ? { couplePhoto: payload.couplePhoto } : {}),
+              },
+              create: {
+                memberId: member.id,
+                anniversaryDate: a,
+                annivMonth: a.getUTCMonth() + 1,
+                annivDay: a.getUTCDate(),
+                spouseName: payload.spouseName || null,
+                couplePhoto: payload.couplePhoto || null,
+              },
             });
           }
         }
