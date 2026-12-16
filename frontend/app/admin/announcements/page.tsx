@@ -191,7 +191,19 @@ export default function AdminAnnouncementsPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || data.message || 'Failed to create announcement');
-      setMessage(`Saved draft announcement: ${form.title}. Click "Publish & Notify" below to send to members.`);
+      let notifiedCount = 0;
+      const createdId = data?.id || data?.announcement?.id;
+      if (createdId) {
+        const pubRes = await fetch(`${API_URL}/api/announcements/${createdId}/publish`, {
+          method: 'POST',
+          headers: getHeaders(),
+        });
+        if (pubRes.ok) {
+          const pubData = await pubRes.json();
+          notifiedCount = pubData?.notified ?? 0;
+        }
+      }
+      setMessage(`Published announcement: ${form.title} (${notifiedCount} member(s) notified).`);
       setCompressedInfo('');
       setForm({
         title: '',
@@ -453,7 +465,7 @@ export default function AdminAnnouncementsPage() {
           disabled={uploadingPhoto}
           className="px-4 py-2 bg-[#0B1F3A] text-white rounded text-sm font-semibold disabled:opacity-60"
         >
-          Save Draft Announcement
+          Publish &amp; Notify Members
         </button>
       </form>
 
