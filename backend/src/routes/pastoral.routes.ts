@@ -828,6 +828,13 @@ router.post(
       });
 
       if (visit.churchId) {
+        const visitMsg = [
+          `Purpose: ${visit.purpose}`,
+          `Date: ${visit.visitDate.toLocaleDateString('en-IN')}`,
+          visit.visitTime ? `Time: ${visit.visitTime}` : '',
+          `Assigned To: ${visit.assignedTo}`,
+          visit.notes ? `Notes: ${visit.notes}` : '',
+        ].filter(Boolean).join(' • ');
         if (visit.memberId) {
           const mem = await prisma.member.findUnique({ where: { id: visit.memberId }, select: { userId: true } });
           if (mem?.userId) {
@@ -836,7 +843,7 @@ router.post(
               userId: mem.userId,
               category: 'PASTORAL',
               title: 'Pastoral Visit Scheduled',
-              message: `A pastoral visit (${visit.purpose}) is scheduled for ${visit.visitDate.toLocaleDateString()}.`,
+              message: visitMsg,
               dedupKey: `PASTORAL_VISIT_SCHEDULED:${visit.id}`,
             });
           }
@@ -852,7 +859,7 @@ router.post(
                 userId: fm.userId,
                 category: 'PASTORAL',
                 title: 'Pastoral Visit Scheduled',
-                message: `A pastoral visit (${visit.purpose}) is scheduled for ${visit.visitDate.toLocaleDateString()}.`,
+                message: visitMsg,
                 dedupKey: `PASTORAL_VISIT_SCHEDULED:${visit.id}:${fm.userId}`,
               });
             }

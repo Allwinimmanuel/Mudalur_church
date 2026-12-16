@@ -9,6 +9,7 @@ interface DirectoryMember {
   id: number;
   fullName: string;
   memberCode?: string;
+  phone?: string;
   status?: string;
 }
 
@@ -69,7 +70,9 @@ export default function DirectoryScreen() {
           renderItem={({ item }) => (
             <AppCard style={styles.card}>
               <Text style={styles.name}>{item.fullName}</Text>
-              {item.memberCode ? <Text style={styles.code}>{item.memberCode}</Text> : null}
+              <Text style={styles.code}>
+                {[item.memberCode, item.phone].filter(Boolean).join(' • ') || `ID: ${item.id}`}
+              </Text>
             </AppCard>
           )}
         />

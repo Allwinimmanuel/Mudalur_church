@@ -223,6 +223,22 @@ export default function VolunteersScreen() {
                   <>
                     <Text style={{ fontSize: 13, color: '#334155' }}>Schedule: {m.schedule || 'Weekly schedule TBD'}</Text>
                     <Text style={{ fontSize: 13, color: '#334155' }}>Leaders: {m.leaders || 'Leader TBD'}</Text>
+                    {(m.messages || []).length > 0 ? (
+                      <>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.navy, marginTop: 6 }}>
+                          Group Messages ({m.messages.length})
+                        </Text>
+                        {m.messages.map((msg: { title: string; body: string; sentAt?: string }, idx: number) => (
+                          <View key={idx} style={{ backgroundColor: '#EFF6FF', padding: 10, borderRadius: 10, gap: 2 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }}>{msg.title}</Text>
+                            <Text style={{ fontSize: 12, color: '#334155' }}>{msg.body}</Text>
+                            {msg.sentAt ? (
+                              <Text style={{ fontSize: 11, color: '#64748B' }}>{String(msg.sentAt).slice(0, 10)}</Text>
+                            ) : null}
+                          </View>
+                        ))}
+                      </>
+                    ) : null}
                     <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.navy, marginTop: 6 }}>
                       Past Event Reports ({m.reports?.length || 0})
                     </Text>

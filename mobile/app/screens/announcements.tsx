@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, FlatList, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, FlatList, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
 import { useChurch } from '../../src/context/ChurchContext';
@@ -143,7 +143,25 @@ export default function AnnouncementsScreen() {
             {item.createdAt && (
               <Text style={styles.date}>{new Date(item.createdAt).toLocaleDateString('en-IN')}</Text>
             )}
-            {item.content ? <Text style={styles.body}>{item.content}</Text> : null}
+            {item.content ? (() => {
+              const photoMatch = /Photo:\s*(https?:\/\/\S+|\/uploads\/\S+)/i.exec(item.content);
+              const photoUrl = photoMatch?.[1]
+                ? (photoMatch[1].startsWith('http') ? photoMatch[1] : `https://mudalur-church.onrender.com${photoMatch[1]}`)
+                : null;
+              const cleanBody = item.content.replace(/\n?Photo:\s*\S+/gi, '').trim();
+              return (
+                <>
+                  {cleanBody ? <Text style={styles.body}>{cleanBody}</Text> : null}
+                  {photoUrl ? (
+                    <Image
+                      source={{ uri: photoUrl }}
+                      style={{ width: '100%', height: 180, borderRadius: 10, marginTop: 10, backgroundColor: '#F1F5F9' }}
+                      resizeMode="cover"
+                    />
+                  ) : null}
+                </>
+              );
+            })() : null}
           </AppCard>
         );
       }}

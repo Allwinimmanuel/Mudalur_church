@@ -513,7 +513,13 @@ router.post(
           churchId: event.churchId,
           category: 'EVENT',
           title: `New Event: ${event.name}`,
-          message: `${event.name} on ${event.startDate.toLocaleDateString()}${event.venue ? ` at ${event.venue}` : ''}.`,
+          message: [
+            `${event.name} on ${event.startDate.toLocaleDateString('en-IN')}`,
+            event.eventTime ? `Time: ${event.eventTime}` : '',
+            event.venue ? `Venue: ${event.venue}` : '',
+            event.coordinator ? `Coordinator: ${event.coordinator}` : '',
+            event.description ? event.description.slice(0, 120) : '',
+          ].filter(Boolean).join(' • '),
           dedupKey: `EVENT_CREATED:${event.id}`,
         });
       }
@@ -617,7 +623,12 @@ router.put(
           churchId: event.churchId,
           category: 'EVENT',
           title: `Event Updated: ${event.name}`,
-          message: `${event.name} details have been updated.`,
+          message: [
+            `${event.name} on ${event.startDate.toLocaleDateString('en-IN')}`,
+            event.eventTime ? `Time: ${event.eventTime}` : '',
+            event.venue ? `Venue: ${event.venue}` : '',
+            event.coordinator ? `Coordinator: ${event.coordinator}` : '',
+          ].filter(Boolean).join(' • '),
           dedupKey: `EVENT_UPDATED:${event.id}:${Date.now()}`,
         });
       }

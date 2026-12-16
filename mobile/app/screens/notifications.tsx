@@ -123,11 +123,15 @@ export default function NotificationsScreen() {
           {visits.slice(0, 3).map((v) => (
             <AppCard key={v.id} style={{ gap: 6, padding: 12 }}>
               <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }}>
-                {v.purpose || 'Pastoral Home Visit'} · {String(v.visitDate).slice(0, 10)}
+                {v.purpose || 'Pastoral Home Visit'}
               </Text>
               <Text style={{ fontSize: 12, color: '#475569' }}>
-                {v.assignedTo || 'Parish Pastor'} · Status: {v.status}
+                Date: {String(v.visitDate).slice(0, 10)}{v.visitTime ? ` • Time: ${v.visitTime}` : ''}
               </Text>
+              <Text style={{ fontSize: 12, color: '#475569' }}>
+                Pastor/Elder: {v.assignedTo || 'Parish Pastor'} · Status: {v.status}
+              </Text>
+              {v.notes ? <Text style={{ fontSize: 12, color: '#334155' }}>Notes: {v.notes}</Text> : null}
               {v.status === 'SCHEDULED' ? (
                 <TouchableOpacity
                   style={{ backgroundColor: '#15803D', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, alignSelf: 'flex-start' }}
