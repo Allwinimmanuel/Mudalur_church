@@ -908,6 +908,75 @@ router.patch(
   }
 );
 
+// Member: list my pastoral home visits
+router.get(
+  '/my-visits',
+  requireAuth,
+  enforceTenantScope,
+  async (req: Request, res: Response) => {
+    try {
+      const userId = req.user?.userId;
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      if (!userId) {
+        res.status(401).json({ error: 'Authentication required.' });
+        return;
+      }
+      const member = await prisma.member.findFirst({
+        where: { userId, ...(authChurchId ? { churchId: authChurchId } : {}) },
+        select: { id: true },
+      });
+      if (!member) {
+        res.json([]);
+        return;
+      }
+      const visits = await prisma.pastoralVisit.findMany({
+        where: { memberId: member.id, ...(authChurchId ? { churchId: authChurchId } : {}) },
+        orderBy: { visitDate: 'desc' },
+        take: 20,
+      });
+      res.json(visits);
+    } catch (err) {
+      console.error('pastoral/my-visits GET error:', err);
+      res.status(500).json({ error: 'Failed to load your pastoral visits.' });
+    }
+  }
+);
+
+// Member: confirm pastoral visit was completed / prayed
+router.post(
+  '/visits/:id/member-confirm',
+  requireAuth,
+  enforceTenantScope,
+  async (req: Request, res: Response) => {
+    try {
+      const userId = req.user?.userId;
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const id = Number(req.params.id);
+      if (!userId || !Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: 'Invalid visit ID.' });
+        return;
+      }
+      const member = await prisma.member.findFirst({
+        where: { userId, ...(authChurchId ? { churchId: authChurchId } : {}) },
+        select: { id: true },
+      });
+      const visit = await prisma.pastoralVisit.findUnique({ where: { id } });
+      if (!member || !visit || visit.memberId !== member.id) {
+        res.status(403).json({ error: 'Access denied.' });
+        return;
+      }
+      const updated = await prisma.pastoralVisit.update({
+        where: { id },
+        data: { status: 'COMPLETED' },
+      });
+      res.json(updated);
+    } catch (err) {
+      console.error('pastoral/visits member-confirm error:', err);
+      res.status(500).json({ error: 'Failed to confirm pastoral visit.' });
+    }
+  }
+);
+
 router.post(
   '/qa/test-greeting',
   requireAuth,

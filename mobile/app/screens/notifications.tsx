@@ -22,9 +22,18 @@ interface NotifItem {
   createdAt: string;
 }
 
+interface VisitItem {
+  id: number;
+  visitDate: string;
+  assignedTo?: string | null;
+  purpose?: string | null;
+  status: string;
+}
+
 export default function NotificationsScreen() {
   const { activeChurch } = useChurch();
   const [items, setItems] = useState<NotifItem[]>([]);
+  const [visits, setVisits] = useState<VisitItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -43,12 +52,14 @@ export default function NotificationsScreen() {
       return;
     }
     try {
-      const [nRes, pRes] = await Promise.all([
+      const [nRes, pRes, vRes] = await Promise.all([
         apiFetch<{ notifications?: NotifItem[]; unreadCount?: number }>('/api/notifications?limit=30'),
         apiFetch<{ preferences?: Array<{ category: string; enabled: boolean }> }>('/api/notifications/preferences'),
+        apiFetch<VisitItem[]>('/api/pastoral/my-visits').catch(() => [] as VisitItem[]),
       ]);
       if (!isCancelled?.()) {
         setItems(nRes.notifications || []);
+        setVisits(Array.isArray(vRes) ? vRes : []);
         setUnreadCount(nRes.unreadCount || 0);
         const ev = (pRes.preferences || []).find((p) => p.category === 'EVENT');
         if (ev) setEventPref(ev.enabled);

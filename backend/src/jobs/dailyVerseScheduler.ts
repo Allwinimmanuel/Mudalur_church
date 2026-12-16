@@ -143,7 +143,25 @@ export function assignUniqueVersesForDate<T extends { userId: number; churchId: 
 
 export async function selectOrGetDailyVerse(verseDate: string) {
   const existing = await prisma.dailyVerse.findUnique({ where: { verseDate } });
-  if (existing) return existing;
+  const hasGarbledChars = existing && /[^\u0B80-\u0BFF\s.,;:!?'"()\-\u2013\u2014\u2018\u2019\u201C\u201D]/.test(existing.verseText || '');
+  if (existing && !hasGarbledChars) return existing;
+  if (existing && hasGarbledChars) {
+    const cleanPool = getTamilVersePool();
+    if (cleanPool.length > 0) {
+      const pick = cleanPool[Math.floor(Math.random() * cleanPool.length)];
+      return prisma.dailyVerse.update({
+        where: { verseDate },
+        data: {
+          bookIndex: pick.bookIndex,
+          bookName: pick.bookName,
+          chapter: pick.chapter,
+          verse: pick.verse,
+          reference: pick.reference,
+          verseText: pick.verseText,
+        },
+      });
+    }
+  }
 
   const books = loadTamilBibleBooks();
   if (books.length === 0) {
