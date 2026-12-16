@@ -365,7 +365,7 @@ export default function AdminAnnouncementsPage() {
               {uploadingPhoto && <p className="text-xs text-black font-medium">Compressing & uploading photo...</p>}
               {compressedInfo && <p className="text-xs text-emerald-800 font-semibold">{compressedInfo}</p>}
               {form.photoUrl && (
-                <img src={form.photoUrl} alt="Couple preview" className="h-24 w-24 object-cover rounded border border-slate-300 mt-1" />
+                <img src={form.photoUrl.startsWith('http') || form.photoUrl.startsWith('data:') ? form.photoUrl : `${API_URL}${form.photoUrl}`} alt="Couple preview" className="h-24 w-24 object-cover rounded border border-slate-300 mt-1" />
               )}
             </div>
           </div>
@@ -428,7 +428,7 @@ export default function AdminAnnouncementsPage() {
               {uploadingPhoto && <p className="text-xs text-black font-medium">Compressing & uploading photo...</p>}
               {compressedInfo && <p className="text-xs text-emerald-800 font-semibold">{compressedInfo}</p>}
               {form.photoUrl && (
-                <img src={form.photoUrl} alt="Person preview" className="h-24 w-24 object-cover rounded border border-slate-300 mt-1" />
+                <img src={form.photoUrl.startsWith('http') || form.photoUrl.startsWith('data:') ? form.photoUrl : `${API_URL}${form.photoUrl}`} alt="Person preview" className="h-24 w-24 object-cover rounded border border-slate-300 mt-1" />
               )}
             </div>
           </div>
