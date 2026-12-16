@@ -312,6 +312,7 @@ router.get('/announcements', async (req: Request, res: Response) => {
       where: {
         churchId,
         targetAudience: 'ALL',
+        NOT: { category: { startsWith: 'MINISTRY' } },
         publishedAt: { lte: now },
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
