@@ -30,7 +30,7 @@ async function uploadCelebrationPhoto(localUri: string): Promise<string> {
     xhr.send(form);
   });
 }
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../src/theme/colors';
 import { useAuth } from '../../src/context/AuthContext';
@@ -68,24 +68,26 @@ export default function ProfileScreen() {
   };
   const [submissionStatus, setSubmissionStatus] = useState<{ status?: string; reason?: string | null } | null>(null);
 
-  useEffect(() => {
-    if (!user) return;
-    apiFetch<{ submission?: { action: string; details?: string } | null }>('/api/members/me/celebrations')
-      .then((res) => {
-        if (!res.submission) return;
-        const parsed = JSON.parse(res.submission.details || '{}') as { status?: string; reason?: string | null };
-        setSubmissionStatus({ status: parsed.status || 'PENDING_APPROVAL', reason: parsed.reason || null });
-        if (parsed.status === 'CORRECTION_REQUESTED') {
-          Alert.alert(
-            'Correction Requested (திருத்தம் தேவை)',
-            parsed.reason
-              ? `Admin Feedback: ${parsed.reason}\n\nதயவுசெய்து சரிசெய்து மீண்டும் Submit செய்யவும்.`
-              : 'Admin has requested a correction. Please update and re-submit.'
-          );
-        }
-      })
-      .catch(() => {});
-  }, [user]);
+  useFocusEffect(
+    React.useCallback(() => {
+      if (!user) return;
+      apiFetch<{ submission?: { action: string; details?: string } | null }>('/api/members/me/celebrations')
+        .then((res) => {
+          if (!res.submission) return;
+          const parsed = JSON.parse(res.submission.details || '{}') as { status?: string; reason?: string | null };
+          setSubmissionStatus({ status: parsed.status || 'PENDING_APPROVAL', reason: parsed.reason || null });
+          if (parsed.status === 'CORRECTION_REQUESTED') {
+            Alert.alert(
+              'Correction Requested (திருத்தம் தேவை)',
+              parsed.reason
+                ? `Admin Feedback: ${parsed.reason}\n\nதயவுசெய்து சரிசெய்து மீண்டும் Submit செய்யவும்.`
+                : 'Admin has requested a correction. Please update and re-submit.'
+            );
+          }
+        })
+        .catch(() => {});
+    }, [user])
+  );
 
   useEffect(() => {
     if (!user) return;
