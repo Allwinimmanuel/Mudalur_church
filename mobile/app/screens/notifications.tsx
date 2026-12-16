@@ -117,6 +117,35 @@ export default function NotificationsScreen() {
         </View>
       </View>
 
+      {visits.length > 0 ? (
+        <View style={{ paddingHorizontal: 14, paddingTop: 10, gap: 8 }}>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }}>Pastoral Home Visits</Text>
+          {visits.slice(0, 3).map((v) => (
+            <AppCard key={v.id} style={{ gap: 6, padding: 12 }}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }}>
+                {v.purpose || 'Pastoral Home Visit'} · {String(v.visitDate).slice(0, 10)}
+              </Text>
+              <Text style={{ fontSize: 12, color: '#475569' }}>
+                {v.assignedTo || 'Parish Pastor'} · Status: {v.status}
+              </Text>
+              {v.status === 'SCHEDULED' ? (
+                <TouchableOpacity
+                  style={{ backgroundColor: '#15803D', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, alignSelf: 'flex-start' }}
+                  onPress={async () => {
+                    try {
+                      await apiFetch(`/api/pastoral/visits/${v.id}/member-confirm`, { method: 'POST' });
+                      setVisits((prev) => prev.map((x) => (x.id === v.id ? { ...x, status: 'COMPLETED' } : x)));
+                    } catch {}
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>✓ Visited &amp; Prayed</Text>
+                </TouchableOpacity>
+              ) : null}
+            </AppCard>
+          ))}
+        </View>
+      ) : null}
+
       {loading ? (
         <View style={styles.list}>
           <SkeletonCard />
