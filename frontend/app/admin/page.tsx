@@ -211,8 +211,10 @@ export default function AdminDashboard() {
       .catch(() => { });
   }, [activeTab]);
   const [visits, setVisits] = useState<{ id: number; assignedTo: string; visitDate: string; purpose: string; status: string }[]>([]);
-  const [newVisit, setNewVisit] = useState({ memberId: '', assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
+  const [visitTargetType, setVisitTargetType] = useState<'member' | 'family'>('member');
+  const [newVisit, setNewVisit] = useState({ memberId: '', familyId: '', assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
   const [visitMembers, setVisitMembers] = useState<Array<{ id: number; fullName: string }>>([]);
+  const [visitFamilies, setVisitFamilies] = useState<Array<{ id: number; familyName: string }>>([]);
   const [visitMemberSearch, setVisitMemberSearch] = useState('');
 
   const [galleryItems, setGalleryItems] = useState<Array<{ id: number; title: string; category: string; imageUrl: string; description?: string; albumYear?: number }>>([]);
@@ -266,13 +268,21 @@ export default function AdminDashboard() {
   }, [activeTab]);
 
   useEffect(() => {
-    if (activeTab === 'PASTORAL VISITS' && visitMembers.length === 0) {
-      api.get('/members?limit=200').then((res) => {
-        const list = Array.isArray(res.data) ? res.data : res.data?.members || [];
-        setVisitMembers(list);
-      }).catch(() => { });
+    if (activeTab === 'PASTORAL VISITS') {
+      if (visitMembers.length === 0) {
+        api.get('/members?limit=200').then((res) => {
+          const list = Array.isArray(res.data) ? res.data : res.data?.members || [];
+          setVisitMembers(list);
+        }).catch(() => { });
+      }
+      if (visitFamilies.length === 0) {
+        api.get('/families?limit=200').then((res) => {
+          const list = Array.isArray(res.data) ? res.data : res.data?.families || [];
+          setVisitFamilies(list);
+        }).catch(() => { });
+      }
     }
-  }, [activeTab, visitMembers.length]);
+  }, [activeTab, visitMembers.length, visitFamilies.length]);
   const [newAnnouncement, setNewAnnouncement] = useState({ title: '', content: '', category: 'General' });
   const [newFestival, setNewFestival] = useState({ name: '', startDate: '', venue: 'Main Sanctuary' });
 
@@ -551,9 +561,10 @@ export default function AdminDashboard() {
                 e.preventDefault();
                 await api.post('/pastoral/visits', {
                   ...newVisit,
-                  memberId: newVisit.memberId ? Number(newVisit.memberId) : undefined,
+                  memberId: visitTargetType === 'member' && newVisit.memberId ? Number(newVisit.memberId) : undefined,
+                  familyId: visitTargetType === 'family' && newVisit.familyId ? Number(newVisit.familyId) : undefined,
                 });
-                setNewVisit({ memberId: '', assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
+                setNewVisit({ memberId: '', familyId: '', assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
                 const res = await api.get('/pastoral/visits');
                 setVisits(res.data);
               }}
@@ -577,24 +588,55 @@ export default function AdminDashboard() {
                   Load Template
                 </button>
               </div>
+              <div className="inline-flex w-full rounded-lg border border-slate-200 p-0.5 bg-[#F8F5EE] text-xs">
+                <button
+                  type="button"
+                  onClick={() => setVisitTargetType('member')}
+                  className={`flex-1 py-1.5 rounded-md font-semibold ${visitTargetType === 'member' ? 'bg-[#0B1F3A] text-white' : 'text-[#0B1F3A]'}`}
+                >
+                  Individual Member
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisitTargetType('family')}
+                  className={`flex-1 py-1.5 rounded-md font-semibold ${visitTargetType === 'family' ? 'bg-[#0B1F3A] text-white' : 'text-[#0B1F3A]'}`}
+                >
+                  Family
+                </button>
+              </div>
               <input
-                placeholder="Search member by name..."
+                placeholder={visitTargetType === 'family' ? 'Search family by name...' : 'Search member by name...'}
                 value={visitMemberSearch}
                 onChange={(e) => setVisitMemberSearch(e.target.value)}
                 className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
               />
-              <select
-                value={newVisit.memberId}
-                onChange={(e) => setNewVisit({ ...newVisit, memberId: e.target.value })}
-                className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
-              >
-                <option value="">Select Member (notifies mobile app)</option>
-                {visitMembers
-                  .filter((m) => !visitMemberSearch.trim() || m.fullName.toLowerCase().includes(visitMemberSearch.trim().toLowerCase()))
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>{m.fullName}</option>
-                  ))}
-              </select>
+              {visitTargetType === 'family' ? (
+                <select
+                  value={newVisit.familyId}
+                  onChange={(e) => setNewVisit({ ...newVisit, familyId: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
+                >
+                  <option value="">Select Family (notifies family members)</option>
+                  {visitFamilies
+                    .filter((f) => !visitMemberSearch.trim() || f.familyName.toLowerCase().includes(visitMemberSearch.trim().toLowerCase()))
+                    .map((f) => (
+                      <option key={f.id} value={f.id}>{f.familyName}</option>
+                    ))}
+                </select>
+              ) : (
+                <select
+                  value={newVisit.memberId}
+                  onChange={(e) => setNewVisit({ ...newVisit, memberId: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]"
+                >
+                  <option value="">Select Member (notifies mobile app)</option>
+                  {visitMembers
+                    .filter((m) => !visitMemberSearch.trim() || m.fullName.toLowerCase().includes(visitMemberSearch.trim().toLowerCase()))
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>{m.fullName}</option>
+                    ))}
+                </select>
+              )}
               <input required placeholder="Assigned Pastor / Elder" value={newVisit.assignedTo} onChange={(e) => setNewVisit({ ...newVisit, assignedTo: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input required type="date" value={newVisit.visitDate} onChange={(e) => setNewVisit({ ...newVisit, visitDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input required placeholder="Visit Purpose (e.g., Birthday Prayer)" value={newVisit.purpose} onChange={(e) => setNewVisit({ ...newVisit, purpose: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
