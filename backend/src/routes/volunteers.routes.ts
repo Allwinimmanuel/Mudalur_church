@@ -57,11 +57,17 @@ router.get('/memberships', requireAuth, enforceTenantScope, requireRole(...ADMIN
     const memberIds = Array.from(new Set(memberships.map((m) => m.memberId)));
     const memberRows = memberIds.length
       ? await prisma.member.findMany({
-          where: { id: { in: memberIds } },
-          select: { id: true, fullName: true, phone: true },
+          where: { OR: [{ id: { in: memberIds } }, { userId: { in: memberIds } }] },
+          select: { id: true, userId: true, fullName: true, phone: true },
         })
       : [];
-    const memberMap = new Map(memberRows.map((m) => [m.id, m]));
+    const memberMap = new Map<number, { id: number; fullName: string; phone: string | null }>();
+    for (const m of memberRows) {
+      memberMap.set(m.id, { id: m.id, fullName: m.fullName, phone: m.phone });
+      if (m.userId != null && !memberMap.has(m.userId)) {
+        memberMap.set(m.userId, { id: m.id, fullName: m.fullName, phone: m.phone });
+      }
+    }
     res.json({
       memberships: memberships.map((m) => ({
         ...m,
