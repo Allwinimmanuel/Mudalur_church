@@ -502,12 +502,14 @@ export default function AdminVolunteersPage() {
                   <option key={m.id} value={m.id}>{m.fullName} {m.phone ? `(${m.phone})` : ''}</option>
                 ))}
               </select>
-              <input
+              <select
                 value={assignRole}
                 onChange={(e) => setAssignRole(e.target.value)}
-                placeholder="Role (e.g. Leader, Member)"
-                className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600"
-              />
+                className="border border-slate-300 rounded px-3 py-2 text-sm text-black bg-white"
+              >
+                <option value="Volunteer">Volunteer</option>
+                <option value="Leader">Leader</option>
+              </select>
               <button type="submit" className="px-4 py-2 bg-emerald-700 text-white rounded text-sm font-semibold">Assign Volunteer</button>
             </div>
           </form>
