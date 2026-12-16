@@ -33,22 +33,25 @@ function getHeaders(): Record<string, string> {
 export default function AdminPastoralCarePage() {
   const [visits, setVisits] = useState<PastoralVisit[]>([]);
   const [members, setMembers] = useState<MemberOption[]>([]);
+  const [families, setFamilies] = useState<{ id: number; familyName: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
 
-  const [form, setForm] = useState({ memberId: '', visitDate: '', purpose: '', assignedTo: '', notes: '' });
+  const [targetType, setTargetType] = useState<'member' | 'family'>('member');
+  const [form, setForm] = useState({ memberId: '', familyId: '', visitDate: '', purpose: '', assignedTo: '', notes: '' });
   const [viewing, setViewing] = useState<PastoralVisit | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [vRes, mRes] = await Promise.all([
+      const [vRes, mRes, fRes] = await Promise.all([
         fetch(`${API_URL}/api/pastoral/visits`, { headers: getHeaders() }),
         fetch(`${API_URL}/api/members?limit=200`, { headers: getHeaders() }),
+        fetch(`${API_URL}/api/families?limit=200`, { headers: getHeaders() }),
       ]);
       const vData = await vRes.json();
       if (!vRes.ok) throw new Error(vData.error || vData.message || 'Failed to load pastoral visits');
@@ -57,6 +60,10 @@ export default function AdminPastoralCarePage() {
       if (mRes.ok) {
         const mData = await mRes.json();
         setMembers(Array.isArray(mData) ? mData : mData.members || mData.items || []);
+      }
+      if (fRes.ok) {
+        const fData = await fRes.json();
+        setFamilies(Array.isArray(fData) ? fData : fData.families || fData.items || []);
       }
     } catch (e: any) {
       setError(e.message || 'Failed to load pastoral visits');
@@ -78,7 +85,7 @@ export default function AdminPastoralCarePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getHeaders() },
         body: JSON.stringify({
-          memberId: Number(form.memberId),
+          ...(targetType === 'family' ? { familyId: Number(form.familyId) } : { memberId: Number(form.memberId) }),
           visitDate: form.visitDate,
           purpose: form.purpose,
           assignedTo: form.assignedTo,
@@ -88,7 +95,7 @@ export default function AdminPastoralCarePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || data.message || 'Failed to schedule visit');
       setMessage('Pastoral visit scheduled.');
-      setForm({ memberId: '', visitDate: '', purpose: '', assignedTo: '', notes: '' });
+      setForm({ memberId: '', familyId: '', visitDate: '', purpose: '', assignedTo: '', notes: '' });
       loadData();
     } catch (e: any) {
       setError(e.message);
@@ -140,12 +147,37 @@ export default function AdminPastoralCarePage() {
       </div>
 
       <form onSubmit={handleCreate} className="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
-        <h2 className="font-semibold text-sm text-[#0B1F3A]">Schedule Visit</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-sm text-[#0B1F3A]">Schedule Visit</h2>
+          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs">
+            <button
+              type="button"
+              onClick={() => setTargetType('member')}
+              className={`px-3 py-1 rounded-md font-medium ${targetType === 'member' ? 'bg-[#0B1F3A] text-white' : 'text-slate-600'}`}
+            >
+              Individual Member
+            </button>
+            <button
+              type="button"
+              onClick={() => setTargetType('family')}
+              className={`px-3 py-1 rounded-md font-medium ${targetType === 'family' ? 'bg-[#0B1F3A] text-white' : 'text-slate-600'}`}
+            >
+              Family
+            </button>
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-          <select required value={form.memberId} onChange={(e) => setForm({ ...form, memberId: e.target.value })} className="border rounded px-3 py-1.5 text-sm">
-            <option value="">Select Member *</option>
-            {members.map((m) => <option key={m.id} value={m.id}>{m.fullName}</option>)}
-          </select>
+          {targetType === 'family' ? (
+            <select required value={form.familyId} onChange={(e) => setForm({ ...form, familyId: e.target.value })} className="border rounded px-3 py-1.5 text-sm">
+              <option value="">Select Family *</option>
+              {families.map((f) => <option key={f.id} value={f.id}>{f.familyName}</option>)}
+            </select>
+          ) : (
+            <select required value={form.memberId} onChange={(e) => setForm({ ...form, memberId: e.target.value })} className="border rounded px-3 py-1.5 text-sm">
+              <option value="">Select Member *</option>
+              {members.map((m) => <option key={m.id} value={m.id}>{m.fullName}</option>)}
+            </select>
+          )}
           <input required type="date" value={form.visitDate} onChange={(e) => setForm({ ...form, visitDate: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
           <input required placeholder="Purpose *" value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
           <input required placeholder="Assigned To *" value={form.assignedTo} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
