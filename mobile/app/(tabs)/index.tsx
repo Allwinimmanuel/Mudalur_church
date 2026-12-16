@@ -43,6 +43,7 @@ const QUICK_LINKS = [
   { label: 'Donate', icon: 'heart-outline' as const, route: '/screens/donations' as const },
   { label: 'Daily Verse', icon: 'sunny-outline' as const, route: '/screens/daily-verse' as const },
   { label: 'Ministries', icon: 'people-circle-outline' as const, route: '/screens/volunteers' as const },
+  { label: 'Notifications', icon: 'notifications-outline' as const, route: '/screens/notifications' as const },
 ];
 
 export default function HomeScreen() {
