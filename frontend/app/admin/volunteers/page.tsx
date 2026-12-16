@@ -137,6 +137,7 @@ export default function AdminVolunteersPage() {
   const [groupMsgTitle, setGroupMsgTitle] = useState('');
   const [groupMsgBody, setGroupMsgBody] = useState('');
   const [sendingGroupMsg, setSendingGroupMsg] = useState(false);
+  const [joinRequests, setJoinRequests] = useState<Array<{ id: number; memberName: string; phone: string; departmentName: string }>>([]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -154,6 +155,10 @@ export default function AdminVolunteersPage() {
       if (deptRes.ok) setDepartments(deptData.departments || []);
       if (memShipRes.ok) setMemberships(memShipData.memberships || []);
       if (memRes.ok) setMembers(Array.isArray(memData) ? memData : memData.members || memData.items || []);
+      fetch(`${API_URL}/api/volunteers/join-requests`, { headers: getHeaders() })
+        .then((r) => (r.ok ? r.json() : { requests: [] }))
+        .then((d) => setJoinRequests(d.requests || []))
+        .catch(() => setJoinRequests([]));
     } catch (e: any) {
       setError(e.message || 'Failed to load ministry data');
     } finally {
@@ -425,6 +430,51 @@ export default function AdminVolunteersPage() {
       </div>
 
       {/* Ministry Groups Grid */}
+      {joinRequests.length > 0 && (
+        <div className="bg-white p-4 rounded-xl border border-amber-300 space-y-2 text-black">
+          <div className="font-semibold text-sm text-black">Pending Ministry Join Requests ({joinRequests.length})</div>
+          <div className="space-y-2">
+            {joinRequests.map((jr) => (
+              <div key={jr.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-amber-50 rounded-lg border border-amber-200 text-xs">
+                <div>
+                  <span className="font-semibold">{jr.memberName}</span> {jr.phone ? `(${jr.phone})` : ''} → <span className="font-semibold">{jr.departmentName}</span>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch(`${API_URL}/api/volunteers/join-requests/${jr.id}/review`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+                        body: JSON.stringify({ decision: 'APPROVE' }),
+                      });
+                      setJoinRequests((prev) => prev.filter((x) => x.id !== jr.id));
+                      loadAll();
+                    }}
+                    className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch(`${API_URL}/api/volunteers/join-requests/${jr.id}/review`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+                        body: JSON.stringify({ decision: 'REJECT' }),
+                      });
+                      setJoinRequests((prev) => prev.filter((x) => x.id !== jr.id));
+                    }}
+                    className="px-2.5 py-1 rounded bg-red-600 text-white font-semibold hover:bg-red-700"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {departments.map((d) => {
           const meta = parseMeta(d.description);

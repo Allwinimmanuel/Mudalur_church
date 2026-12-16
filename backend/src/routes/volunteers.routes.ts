@@ -260,26 +260,125 @@ router.post('/join', requireAuth, enforceTenantScope, async (req: Request, res: 
       return;
     }
     const existing = await prisma.volunteerMembership.findFirst({
-      where: { churchId, memberId: member.id, departmentId },
+      where: { churchId, memberId: member.id, departmentId, isActive: true },
     });
-    const membership = existing
-      ? await prisma.volunteerMembership.update({
-          where: { id: existing.id },
-          data: { isActive: true },
-        })
-      : await prisma.volunteerMembership.create({
-          data: {
-            churchId,
-            memberId: member.id,
-            departmentId,
-            role: 'Volunteer',
-            isActive: true,
-          },
-        });
-    res.status(201).json({ membership });
+    if (existing) {
+      res.status(200).json({ membership: existing, status: 'APPROVED' });
+      return;
+    }
+    await prisma.activityLog.create({
+      data: {
+        userId: req.user!.userId,
+        action: 'MINISTRY_JOIN_REQUEST',
+        entity: 'VolunteerDepartment',
+        entityId: String(departmentId),
+        details: JSON.stringify({ churchId, memberId: member.id, memberName: member.fullName, phone: member.phone || '', departmentId, departmentName: dept.name, status: 'PENDING' }),
+      },
+    });
+    res.status(201).json({ pending: true, status: 'PENDING', message: 'Join request submitted for Admin approval.' });
   } catch (err) {
     console.error('join ministry error:', err);
     res.status(500).json({ error: 'Failed to join ministry group' });
+  }
+});
+
+// Admin: list pending ministry join requests
+router.get('/join-requests', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'), async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const logs = await prisma.activityLog.findMany({
+      where: { action: { in: ['MINISTRY_JOIN_REQUEST', 'MINISTRY_JOIN_REVIEW'] } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    const reviewedIds = new Set<number>();
+    for (const l of logs) {
+      if (l.action === 'MINISTRY_JOIN_REVIEW' && l.details) {
+        try {
+          const p = JSON.parse(l.details) as { requestId?: number };
+          if (p.requestId) reviewedIds.add(p.requestId);
+        } catch {}
+      }
+    }
+    const pending: Array<{ id: number; memberId: number; memberName: string; phone: string; departmentId: number; departmentName: string; createdAt: Date }> = [];
+    const seen = new Set<string>();
+    for (const l of logs) {
+      if (l.action !== 'MINISTRY_JOIN_REQUEST' || reviewedIds.has(l.id) || !l.details) continue;
+      try {
+        const p = JSON.parse(l.details) as { churchId?: number; memberId?: number; memberName?: string; phone?: string; departmentId?: number; departmentName?: string };
+        if (churchId && p.churchId !== churchId) continue;
+        const key = `${p.memberId}:${p.departmentId}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        pending.push({
+          id: l.id,
+          memberId: Number(p.memberId),
+          memberName: p.memberName || 'Member',
+          phone: p.phone || '',
+          departmentId: Number(p.departmentId),
+          departmentName: p.departmentName || 'Ministry Group',
+          createdAt: l.createdAt,
+        });
+      } catch {}
+    }
+    res.json({ requests: pending });
+  } catch (err) {
+    console.error('volunteers/join-requests error:', err);
+    res.status(500).json({ error: 'Failed to load ministry join requests' });
+  }
+});
+
+// Admin: approve or reject ministry join request
+router.post('/join-requests/:logId/review', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'), async (req: Request, res: Response) => {
+  try {
+    const logId = Number(req.params.logId);
+    const { decision } = req.body as { decision?: 'APPROVE' | 'REJECT' };
+    if (!Number.isInteger(logId) || logId <= 0 || !decision || !['APPROVE', 'REJECT'].includes(decision)) {
+      res.status(400).json({ error: 'Valid logId and decision are required' });
+      return;
+    }
+    const reqLog = await prisma.activityLog.findUnique({ where: { id: logId } });
+    if (!reqLog || reqLog.action !== 'MINISTRY_JOIN_REQUEST' || !reqLog.details) {
+      res.status(404).json({ error: 'Join request not found' });
+      return;
+    }
+    const p = JSON.parse(reqLog.details) as { churchId: number; memberId: number; departmentId: number; departmentName?: string };
+    if (decision === 'APPROVE') {
+      const existing = await prisma.volunteerMembership.findFirst({
+        where: { churchId: p.churchId, memberId: p.memberId, departmentId: p.departmentId },
+      });
+      if (existing) {
+        await prisma.volunteerMembership.update({ where: { id: existing.id }, data: { isActive: true } });
+      } else {
+        await prisma.volunteerMembership.create({
+          data: { churchId: p.churchId, memberId: p.memberId, departmentId: p.departmentId, role: 'Volunteer', isActive: true },
+        });
+      }
+      if (reqLog.userId) {
+        await prisma.notification.create({
+          data: {
+            churchId: p.churchId,
+            userId: reqLog.userId,
+            title: 'Ministry Join Approved',
+            message: `Your request to join ${p.departmentName || 'Ministry Group'} has been approved!`,
+            category: 'GENERAL',
+          },
+        }).catch(() => {});
+      }
+    }
+    await prisma.activityLog.create({
+      data: {
+        userId: req.user!.userId,
+        action: 'MINISTRY_JOIN_REVIEW',
+        entity: 'VolunteerDepartment',
+        entityId: String(p.departmentId),
+        details: JSON.stringify({ requestId: logId, decision }),
+      },
+    });
+    res.json({ reviewed: true, decision });
+  } catch (err) {
+    console.error('volunteers/join-requests/review error:', err);
+    res.status(500).json({ error: 'Failed to review ministry join request' });
   }
 });
 
