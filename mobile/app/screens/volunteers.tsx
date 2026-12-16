@@ -52,7 +52,7 @@ function parseMeta(description?: string | null): DepartmentMeta {
 export default function VolunteersScreen() {
   const { activeChurch } = useChurch();
   const [departments, setDepartments] = useState<Department[]>([]);
-  const [joinedIds, setJoinedIds] = useState<Set<number>>(new Set());
+  const [statusMap, setStatusMap] = useState<Map<number, 'PENDING' | 'APPROVED'>>(new Map());
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -61,7 +61,7 @@ export default function VolunteersScreen() {
   const loadAll = useCallback(async () => {
     if (!activeChurch?.id) {
       setDepartments([]);
-      setJoinedIds(new Set());
+      setStatusMap(new Map());
       setAssignments([]);
       setLoading(false);
       return;
@@ -70,15 +70,19 @@ export default function VolunteersScreen() {
     try {
       const [dRes, mRes, aRes] = await Promise.all([
         apiFetch<{ departments: Department[] }>(`/api/volunteers/departments?churchId=${activeChurch.id}`),
-        apiFetch<{ memberships: Membership[] }>(`/api/volunteers/my-memberships?churchId=${activeChurch.id}`),
+        apiFetch<{ memberships: Array<Membership & { status?: 'PENDING' | 'APPROVED' }> }>(`/api/volunteers/my-memberships?churchId=${activeChurch.id}`),
         apiFetch<{ assignments: Assignment[] }>(`/api/volunteers/my-assignments?churchId=${activeChurch.id}`),
       ]);
       setDepartments(dRes.departments || []);
-      setJoinedIds(new Set((mRes.memberships || []).map((m) => m.departmentId)));
+      const nextMap = new Map<number, 'PENDING' | 'APPROVED'>();
+      for (const m of mRes.memberships || []) {
+        nextMap.set(m.departmentId, m.status === 'PENDING' ? 'PENDING' : 'APPROVED');
+      }
+      setStatusMap(nextMap);
       setAssignments(aRes.assignments || []);
     } catch {
       setDepartments([]);
-      setJoinedIds(new Set());
+      setStatusMap(new Map());
       setAssignments([]);
     } finally {
       setLoading(false);
@@ -89,24 +93,34 @@ export default function VolunteersScreen() {
     loadAll();
   }, [loadAll]);
 
-  const handleToggleJoin = async (deptId: number, isJoined: boolean) => {
+  const handleToggleJoin = async (deptId: number, currentStatus?: 'PENDING' | 'APPROVED') => {
     if (!activeChurch?.id) return;
+    if (currentStatus === 'PENDING') {
+      Alert.alert('Pending Approval', 'Your join request is waiting for Admin approval.');
+      return;
+    }
     setBusyId(deptId);
     try {
-      if (isJoined) {
+      if (currentStatus === 'APPROVED') {
         await apiFetch(`/api/volunteers/leave/${deptId}?churchId=${activeChurch.id}`, { method: 'DELETE' });
-        setJoinedIds((prev) => {
-          const next = new Set(prev);
+        setStatusMap((prev) => {
+          const next = new Map(prev);
           next.delete(deptId);
           return next;
         });
       } else {
-        await apiFetch(`/api/volunteers/join?churchId=${activeChurch.id}`, {
+        const res = await apiFetch<{ pending?: boolean; status?: 'PENDING' | 'APPROVED' }>(`/api/volunteers/join?churchId=${activeChurch.id}`, {
           method: 'POST',
           body: JSON.stringify({ departmentId: deptId }),
         });
-        setJoinedIds((prev) => new Set(prev).add(deptId));
-        Alert.alert('Joined', 'You have joined this ministry group.');
+        const newStatus = res?.pending || res?.status === 'PENDING' ? 'PENDING' : 'APPROVED';
+        setStatusMap((prev) => new Map(prev).set(deptId, newStatus));
+        Alert.alert(
+          newStatus === 'PENDING' ? 'Request Sent' : 'Joined',
+          newStatus === 'PENDING'
+            ? 'Your join request has been sent for Admin approval.'
+            : 'You have joined this ministry group.'
+        );
       }
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Unable to update ministry membership.');
@@ -132,18 +146,42 @@ export default function VolunteersScreen() {
       ) : (
         departments.map((d) => {
           const meta = parseMeta(d.description);
-          const isJoined = joinedIds.has(d.id);
+          const status = statusMap.get(d.id);
           return (
-            <TouchableOpacity key={d.id} style={styles.card} activeOpacity={0.85} onPress={() => setSelectedDept(d)}>
+            <TouchableOpacity
+              key={d.id}
+              style={styles.card}
+              activeOpacity={0.85}
+              onPress={() => {
+                if (status !== 'APPROVED') {
+                  Alert.alert('Approval Required', 'You can view full ministry details once Admin approves your join request.');
+                  return;
+                }
+                setSelectedDept(d);
+              }}
+            >
               <View style={styles.cardHeader}>
                 <Text style={styles.title}>{d.name}</Text>
                 <TouchableOpacity
-                  style={[styles.joinBtn, isJoined ? styles.joinedBtn : styles.notJoinedBtn]}
+                  style={[
+                    styles.joinBtn,
+                    status === 'APPROVED'
+                      ? styles.joinedBtn
+                      : status === 'PENDING'
+                        ? { backgroundColor: '#D97706' }
+                        : styles.notJoinedBtn,
+                  ]}
                   disabled={busyId === d.id}
-                  onPress={() => handleToggleJoin(d.id, isJoined)}
+                  onPress={() => handleToggleJoin(d.id, status)}
                 >
                   <Text style={styles.joinBtnText}>
-                    {busyId === d.id ? '...' : isJoined ? 'Joined ✓' : 'Join / Volunteer'}
+                    {busyId === d.id
+                      ? '...'
+                      : status === 'APPROVED'
+                        ? 'Approved ✓'
+                        : status === 'PENDING'
+                          ? 'Pending Approval'
+                          : 'Join / Volunteer'}
                   </Text>
                 </TouchableOpacity>
               </View>

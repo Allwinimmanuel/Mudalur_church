@@ -240,7 +240,29 @@ router.get('/my-memberships', requireAuth, enforceTenantScope, async (req: Reque
       include: { department: true },
       orderBy: { createdAt: 'desc' },
     });
-    res.json({ memberships });
+    const approvedDeptIds = new Set(memberships.map((m) => m.departmentId));
+    const pendingLogs = await prisma.activityLog.findMany({
+      where: { userId: req.user!.userId, action: 'MINISTRY_JOIN_REQUEST' },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    const pendingMemberships: Array<{ id: number; departmentId: number; status: 'PENDING' }> = [];
+    const seenPending = new Set<number>();
+    for (const log of pendingLogs) {
+      try {
+        const parsed = JSON.parse(log.details || '{}') as { churchId?: number; departmentId?: number; status?: string };
+        if (parsed.churchId === churchId && parsed.status === 'PENDING' && parsed.departmentId && !approvedDeptIds.has(parsed.departmentId) && !seenPending.has(parsed.departmentId)) {
+          seenPending.add(parsed.departmentId);
+          pendingMemberships.push({ id: log.id, departmentId: parsed.departmentId, status: 'PENDING' });
+        }
+      } catch {}
+    }
+    res.json({
+      memberships: [
+        ...memberships.map((m) => ({ ...m, status: 'APPROVED' as const })),
+        ...pendingMemberships,
+      ],
+    });
   } catch {
     res.status(500).json({ error: 'Failed to load my ministry groups' });
   }
