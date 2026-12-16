@@ -15,6 +15,7 @@ interface DepartmentMeta {
   schedule: string;
   leaders: string;
   reports: Array<{ title: string; date: string; summary: string; photoUrl?: string }>;
+  messages: Array<{ title: string; body: string; sentAt?: string }>;
 }
 
 interface Membership {
@@ -187,6 +188,11 @@ export default function VolunteersScreen() {
               </View>
               {meta.schedule ? <Text style={styles.meta}>Schedule: {meta.schedule}</Text> : null}
               {meta.leaders ? <Text style={styles.meta}>Leaders: {meta.leaders}</Text> : null}
+              {meta.messages.length > 0 ? (
+                <Text style={[styles.meta, { color: '#0369A1', fontWeight: '700' }]}>
+                  Messages ({meta.messages.length}) · Tap to view
+                </Text>
+              ) : null}
               {meta.reports.length > 0 && (
                 <View style={styles.reportsBox}>
                   <Text style={styles.reportsHeading}>Past Events ({meta.reports.length})</Text>
