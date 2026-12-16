@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image, Alert } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image, Alert, Modal } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
 import { useChurch } from '../../src/context/ChurchContext';
@@ -56,6 +56,7 @@ export default function VolunteersScreen() {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [selectedDept, setSelectedDept] = useState<Department | null>(null);
 
   const loadAll = useCallback(async () => {
     if (!activeChurch?.id) {
@@ -133,7 +134,7 @@ export default function VolunteersScreen() {
           const meta = parseMeta(d.description);
           const isJoined = joinedIds.has(d.id);
           return (
-            <View key={d.id} style={styles.card}>
+            <TouchableOpacity key={d.id} style={styles.card} activeOpacity={0.85} onPress={() => setSelectedDept(d)}>
               <View style={styles.cardHeader}>
                 <Text style={styles.title}>{d.name}</Text>
                 <TouchableOpacity
@@ -162,10 +163,49 @@ export default function VolunteersScreen() {
                   ))}
                 </View>
               )}
-            </View>
+            </TouchableOpacity>
           );
         })
       )}
+
+      <Modal visible={Boolean(selectedDept)} animationType="slide" transparent onRequestClose={() => setSelectedDept(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 16 }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, maxHeight: '85%' }}>
+            <ScrollView contentContainerStyle={{ gap: 10 }}>
+              <Text style={{ fontSize: 17, fontWeight: '700', color: COLORS.navy }}>{selectedDept?.name}</Text>
+              {selectedDept ? (() => {
+                const m = parseMeta(selectedDept.description);
+                return (
+                  <>
+                    <Text style={{ fontSize: 13, color: '#334155' }}>Schedule: {m.schedule || 'Weekly schedule TBD'}</Text>
+                    <Text style={{ fontSize: 13, color: '#334155' }}>Leaders: {m.leaders || 'Leader TBD'}</Text>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.navy, marginTop: 6 }}>
+                      Past Event Reports ({m.reports?.length || 0})
+                    </Text>
+                    {(m.reports || []).length === 0 ? (
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>No past event reports yet.</Text>
+                    ) : (
+                      (m.reports || []).map((r: any, idx: number) => (
+                        <View key={idx} style={{ backgroundColor: '#F8FAFC', padding: 10, borderRadius: 10, gap: 4 }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }}>{r.title} ({r.date})</Text>
+                          {r.summary ? <Text style={{ fontSize: 12, color: '#334155' }}>{r.summary}</Text> : null}
+                          {r.photoUrl ? <Image source={{ uri: r.photoUrl }} style={{ width: '100%', height: 150, borderRadius: 8, marginTop: 4 }} resizeMode="contain" /> : null}
+                        </View>
+                      ))
+                    )}
+                  </>
+                );
+              })() : null}
+              <TouchableOpacity
+                style={{ backgroundColor: COLORS.navy, paddingVertical: 10, borderRadius: 8, alignItems: 'center', marginTop: 8 }}
+                onPress={() => setSelectedDept(null)}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>Close</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       <Text style={styles.heading}>My Upcoming Assignments ({assignments.length})</Text>
       {assignments.length === 0 ? (
