@@ -264,10 +264,12 @@ router.get(
   async (req: Request, res: Response) => {
     try {
       const churchId = Number(req.query.churchId);
+      const startOfToday = new Date();
+      startOfToday.setUTCHours(0, 0, 0, 0);
       const orders = await prisma.orderOfService.findMany({
-        where: { churchId, status: 'PUBLISHED' },
+        where: { churchId, status: 'PUBLISHED', serviceDate: { gte: startOfToday } },
         include: { items: { orderBy: { sortOrder: 'asc' } } },
-        orderBy: { serviceDate: 'desc' },
+        orderBy: { serviceDate: 'asc' },
         take: 10,
       });
       res.json({ orders });
