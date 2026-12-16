@@ -827,17 +827,36 @@ router.post(
         ipAddress: req.ip,
       });
 
-      if (visit.memberId && visit.churchId) {
-        const mem = await prisma.member.findUnique({ where: { id: visit.memberId }, select: { userId: true } });
-        if (mem?.userId) {
-          await notifyUserInChurch({
-            churchId: visit.churchId,
-            userId: mem.userId,
-            category: 'PASTORAL',
-            title: 'Pastoral Visit Scheduled',
-            message: `A pastoral visit (${visit.purpose}) is scheduled for ${visit.visitDate.toLocaleDateString()}.`,
-            dedupKey: `PASTORAL_VISIT_SCHEDULED:${visit.id}`,
+      if (visit.churchId) {
+        if (visit.memberId) {
+          const mem = await prisma.member.findUnique({ where: { id: visit.memberId }, select: { userId: true } });
+          if (mem?.userId) {
+            await notifyUserInChurch({
+              churchId: visit.churchId,
+              userId: mem.userId,
+              category: 'PASTORAL',
+              title: 'Pastoral Visit Scheduled',
+              message: `A pastoral visit (${visit.purpose}) is scheduled for ${visit.visitDate.toLocaleDateString()}.`,
+              dedupKey: `PASTORAL_VISIT_SCHEDULED:${visit.id}`,
+            });
+          }
+        } else if (visit.familyId) {
+          const famMembers = await prisma.member.findMany({
+            where: { familyId: visit.familyId, userId: { not: null } },
+            select: { userId: true },
           });
+          for (const fm of famMembers) {
+            if (fm.userId) {
+              await notifyUserInChurch({
+                churchId: visit.churchId,
+                userId: fm.userId,
+                category: 'PASTORAL',
+                title: 'Pastoral Visit Scheduled',
+                message: `A pastoral visit (${visit.purpose}) is scheduled for ${visit.visitDate.toLocaleDateString()}.`,
+                dedupKey: `PASTORAL_VISIT_SCHEDULED:${visit.id}:${fm.userId}`,
+              });
+            }
+          }
         }
       }
 
@@ -923,14 +942,20 @@ router.get(
       }
       const member = await prisma.member.findFirst({
         where: { userId, ...(authChurchId ? { churchId: authChurchId } : {}) },
-        select: { id: true },
+        select: { id: true, familyId: true },
       });
       if (!member) {
         res.json([]);
         return;
       }
       const visits = await prisma.pastoralVisit.findMany({
-        where: { memberId: member.id, ...(authChurchId ? { churchId: authChurchId } : {}) },
+        where: {
+          ...(authChurchId ? { churchId: authChurchId } : {}),
+          OR: [
+            { memberId: member.id },
+            ...(member.familyId ? [{ familyId: member.familyId }] : []),
+          ],
+        },
         orderBy: { visitDate: 'desc' },
         take: 20,
       });
