@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   TouchableOpacity,
+  Modal,
 } from 'react-native';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
@@ -20,7 +21,10 @@ interface EventItem {
   description?: string;
   eventDate?: string;
   startDate?: string;
+  eventTime?: string;
   location?: string;
+  coordinator?: string;
+  category?: string;
 }
 
 export default function EventsScreen() {
@@ -29,6 +33,7 @@ export default function EventsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
 
   const loadEvents = useCallback(async (isCancelled?: () => boolean) => {
     const churchId = activeChurch?.id;
@@ -117,6 +122,7 @@ export default function EventsScreen() {
   }
 
   return (
+    <>
     <FlatList
       style={styles.container}
       contentContainerStyle={styles.list}
@@ -135,23 +141,74 @@ export default function EventsScreen() {
         <EmptyState icon="calendar-outline" title="No Upcoming Events" subtitle="Church events and festivals will appear here." />
       }
       renderItem={({ item }) => (
-        <AppCard style={{ marginBottom: 12 }}>
-          <Text style={styles.title}>{item.title || item.name}</Text>
-          {(item.eventDate || item.startDate) && (
-            <Text style={styles.meta}>
-              {new Date((item.eventDate || item.startDate)!).toLocaleDateString('en-IN', {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              })}
-              {item.location ? ` • ${item.location}` : ''}
-            </Text>
-          )}
-          {item.description ? <Text style={styles.desc}>{item.description}</Text> : null}
-        </AppCard>
+        <TouchableOpacity activeOpacity={0.85} onPress={() => setSelectedEvent(item)}>
+          <AppCard style={{ marginBottom: 12 }}>
+            <Text style={styles.title}>{item.title || item.name}</Text>
+            {(item.eventDate || item.startDate) && (
+              <Text style={styles.meta}>
+                {new Date((item.eventDate || item.startDate)!).toLocaleDateString('en-IN', {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                })}
+                {item.eventTime ? ` • ${item.eventTime}` : ''}
+                {item.location ? ` • ${item.location}` : ''}
+              </Text>
+            )}
+            {item.coordinator ? (
+              <Text style={{ fontSize: 12, color: COLORS.textMuted, marginTop: 4 }}>
+                Coordinator: {item.coordinator}
+              </Text>
+            ) : null}
+            {item.description ? <Text style={styles.desc} numberOfLines={2}>{item.description}</Text> : null}
+          </AppCard>
+        </TouchableOpacity>
       )}
     />
+    <Modal visible={Boolean(selectedEvent)} animationType="slide" transparent onRequestClose={() => setSelectedEvent(null)}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 16 }}>
+        <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 18, gap: 8 }}>
+          <Text style={{ fontSize: 18, fontWeight: '700', color: COLORS.navy }}>
+            {selectedEvent?.title || selectedEvent?.name}
+          </Text>
+          {selectedEvent?.category ? (
+            <Text style={{ fontSize: 12, fontWeight: '600', color: COLORS.gold }}>{selectedEvent.category}</Text>
+          ) : null}
+          {(selectedEvent?.eventDate || selectedEvent?.startDate) ? (
+            <Text style={{ fontSize: 13, color: COLORS.navy }}>
+              Date: {new Date((selectedEvent.eventDate || selectedEvent.startDate)!).toLocaleDateString('en-IN', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              })}
+            </Text>
+          ) : null}
+          {selectedEvent?.eventTime ? (
+            <Text style={{ fontSize: 13, color: COLORS.navy }}>Time: {selectedEvent.eventTime}</Text>
+          ) : null}
+          {selectedEvent?.location ? (
+            <Text style={{ fontSize: 13, color: COLORS.navy }}>Location: {selectedEvent.location}</Text>
+          ) : null}
+          {selectedEvent?.coordinator ? (
+            <Text style={{ fontSize: 13, color: COLORS.navy }}>Coordinator: {selectedEvent.coordinator}</Text>
+          ) : null}
+          {selectedEvent?.description ? (
+            <Text style={{ fontSize: 14, color: COLORS.text, marginTop: 4, lineHeight: 20 }}>
+              {selectedEvent.description}
+            </Text>
+          ) : null}
+          <TouchableOpacity
+            style={{ backgroundColor: COLORS.navy, paddingVertical: 10, borderRadius: 8, alignItems: 'center', marginTop: 8 }}
+            onPress={() => setSelectedEvent(null)}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Close</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+    </>
   );
 }
 
