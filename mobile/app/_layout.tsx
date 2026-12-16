@@ -1,18 +1,68 @@
 import React, { useEffect, useRef } from 'react';
-import { View, ActivityIndicator, Linking } from 'react-native';
+import { View, ActivityIndicator, Linking, Platform } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
+import { apiFetch } from '../src/api/client';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { ChurchProvider } from '../src/context/ChurchContext';
 import { LanguageProvider } from '../src/context/LanguageContext';
 import { COLORS } from '../src/theme/colors';
+
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+}
 
 function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
   const { user, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
   const handledUrlRef = useRef<string | null>(null);
+  const seenNotifIdsRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !user) return;
+    let cancelled = false;
+    void Notifications.requestPermissionsAsync().catch(() => {});
+
+    const checkNewNotifications = async () => {
+      try {
+        const res = await apiFetch<{ notifications?: Array<{ id: number; title: string; message: string; isRead: boolean }> }>('/api/notifications?limit=10');
+        if (cancelled) return;
+        const list = res.notifications || [];
+        const isFirstRun = seenNotifIdsRef.current.size === 0;
+        for (const n of list) {
+          if (!seenNotifIdsRef.current.has(n.id)) {
+            seenNotifIdsRef.current.add(n.id);
+            if (!isFirstRun && !n.isRead) {
+              void Notifications.scheduleNotificationAsync({
+                content: { title: n.title, body: n.message, sound: true },
+                trigger: null,
+              });
+            }
+          }
+        }
+      } catch {}
+    };
+
+    void checkNewNotifications();
+    const timer = setInterval(() => {
+      void checkNewNotifications();
+    }, 20000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [user]);
 
   useEffect(() => {
     if (loading) return;
