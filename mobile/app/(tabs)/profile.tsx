@@ -199,12 +199,15 @@ export default function ProfileScreen() {
 
       <View style={styles.selfCard}>
         <Text style={styles.selfTitle}>Birthday &amp; Anniversary Self-Service</Text>
-        {submissionStatus?.status ? (
-          <View style={{ backgroundColor: '#FEF9E7', padding: 8, borderRadius: 8 }}>
+        {(submissionStatus?.status || m?.dateOfBirth || weddingVal) ? (
+          <View style={{ backgroundColor: '#FEF9E7', padding: 8, borderRadius: 8, gap: 4 }}>
             <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.navy }}>
-              Status: {submissionStatus.status}
+              Birthday Status: {m?.dateOfBirth ? 'APPROVED' : (submissionStatus?.status || 'NOT_SUBMITTED')}
             </Text>
-            {submissionStatus.reason ? (
+            <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.navy }}>
+              Anniversary Status: {weddingVal ? 'APPROVED' : (submissionStatus?.status || 'NOT_SUBMITTED')}
+            </Text>
+            {submissionStatus?.reason ? (
               <Text style={{ fontSize: 12, color: '#B91C1C', marginTop: 2 }}>
                 Feedback: {submissionStatus.reason}
               </Text>

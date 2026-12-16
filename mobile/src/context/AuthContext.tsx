@@ -55,9 +55,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error('Invalid profile response');
       }
       setUser(profile);
-    } catch {
-      await clearStoredToken();
-      setUser(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('401') || msg.toLowerCase().includes('unauthorized') || msg.toLowerCase().includes('invalid token')) {
+        await clearStoredToken();
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
