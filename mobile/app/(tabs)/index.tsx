@@ -102,19 +102,43 @@ export default function HomeScreen() {
     };
 
     const isBirthday = matchesMonthDay(user?.member?.dateOfBirth);
-    const isAnniversary = matchesMonthDay(user?.member?.weddingAnniversary || user?.member?.weddingDate);
+    const annivObj = (user?.member as { anniversary?: { anniversaryDate?: string | null; spouseName?: string | null; couplePhoto?: string | null } } | undefined)?.anniversary;
+    const isAnniversary = matchesMonthDay(annivObj?.anniversaryDate || user?.member?.weddingAnniversary || user?.member?.weddingDate);
     const isChristmas = todayMonth === 12 && todayDay === 25;
     const isNewYear = todayMonth === 1 && todayDay === 1;
 
-    const greetingTitle = isBirthday
-      ? `Happy Birthday, ${user?.member?.fullName || user?.fullName || 'Member'}!`
-      : isAnniversary
-        ? `Happy Wedding Anniversary, ${user?.member?.fullName || user?.fullName || 'Member'}!`
-        : isChristmas
-          ? 'Merry Christmas!'
-          : isNewYear
-            ? 'Happy New Year!'
-            : null;
+    const memberName = user?.member?.fullName || user?.fullName || 'Member';
+    const profilePhotoUrl = (user?.member as { profilePhoto?: string | null } | undefined)?.profilePhoto || null;
+    const couplePhotoUrl = annivObj?.couplePhoto || (user?.member as { couplePhoto?: string | null } | undefined)?.couplePhoto || null;
+    const spouseName = annivObj?.spouseName || '';
+
+    const greetings: Array<{ title: string; verse: string; photo?: string | null }> = [];
+    if (isBirthday) {
+      greetings.push({
+        title: `Happy Birthday, ${memberName}!`,
+        verse: '"The LORD bless you and keep you; the LORD make His face shine upon you." — Numbers 6:24-25',
+        photo: profilePhotoUrl,
+      });
+    }
+    if (isAnniversary) {
+      greetings.push({
+        title: `Happy Wedding Anniversary, ${memberName}${spouseName ? ` & ${spouseName}` : ''}!`,
+        verse: '"Therefore what God has joined together, let no one separate." — Mark 10:9',
+        photo: couplePhotoUrl || profilePhotoUrl,
+      });
+    }
+    if (isChristmas) {
+      greetings.push({
+        title: 'Merry Christmas!',
+        verse: '"For unto us a Child is born, unto us a Son is given." — Isaiah 9:6',
+      });
+    }
+    if (isNewYear) {
+      greetings.push({
+        title: 'Happy New Year!',
+        verse: '"I know the plans I have for you, declares the LORD, plans to prosper you." — Jeremiah 29:11',
+      });
+    }
 
     const todayStr = today.toLocaleDateString('en-IN', {
       weekday: 'long',
@@ -204,14 +228,24 @@ tintColor = { COLORS.gold }
       </View>
 
       <View style={styles.section}>
-        {greetingTitle && (
-          <AppCard style={{ backgroundColor: '#FFFBEB', borderColor: '#FCD34D', borderWidth: 1, marginBottom: 14 }}>
-            <Text style={{ fontSize: 16, fontWeight: '800', color: COLORS.navy }}>{greetingTitle}</Text>
-            <Text style={{ fontSize: 13, color: '#92400E', marginTop: 4 }}>
-              Warm wishes from {activeChurch?.name || 'Church Connect'}
+        {greetings.map((g, idx) => (
+          <AppCard key={idx} style={{ backgroundColor: '#FFFBEB', borderColor: '#FCD34D', borderWidth: 1, marginBottom: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              {g.photo ? (
+                <Image source={{ uri: g.photo }} style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: '#D4AF37' }} />
+              ) : null}
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: COLORS.navy }}>{g.title}</Text>
+                <Text style={{ fontSize: 12, color: '#92400E', marginTop: 3 }}>
+                  Warm wishes from {activeChurch?.name || 'Church Connect'}
+                </Text>
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, fontStyle: 'italic', color: '#78350F', marginTop: 8, lineHeight: 18 }}>
+              {g.verse}
             </Text>
           </AppCard>
-        )}
+        ))}
         <Text style={styles.sectionTitle}>Quick Access</Text>
         <View style={styles.grid}>
           {QUICK_LINKS.map((item) => (
