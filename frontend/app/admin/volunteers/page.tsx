@@ -452,9 +452,10 @@ export default function AdminVolunteersPage() {
         })}
       </div>
 
-      {/* Selected Ministry Group Editor */}
+      {/* Selected Ministry Group Editor Modal */}
       {selectedDept && (
-        <div className="bg-white p-5 rounded-xl border-2 border-[#0B1F3A] space-y-5 text-black">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto" onClick={() => setSelectedDept(null)}>
+          <div className="bg-white p-5 rounded-xl border-2 border-[#0B1F3A] space-y-5 text-black max-w-3xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-black">Manage: {selectedDept.name}</h2>
             <button type="button" onClick={() => setSelectedDept(null)} className="px-3 py-1 border border-slate-400 rounded text-xs text-black font-semibold">Close</button>
@@ -592,6 +593,7 @@ export default function AdminVolunteersPage() {
               </div>
             </div>
           )}
+        </div>
         </div>
       )}
 
