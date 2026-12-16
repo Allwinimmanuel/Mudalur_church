@@ -51,7 +51,7 @@ export default function AdminPastoralCarePage() {
       const [vRes, mRes, fRes] = await Promise.all([
         fetch(`${API_URL}/api/pastoral/visits`, { headers: getHeaders() }),
         fetch(`${API_URL}/api/members?limit=200`, { headers: getHeaders() }),
-        fetch(`${API_URL}/api/families?limit=200`, { headers: getHeaders() }),
+        fetch(`${API_URL}/api/members/families/all`, { headers: getHeaders() }),
       ]);
       const vData = await vRes.json();
       if (!vRes.ok) throw new Error(vData.error || vData.message || 'Failed to load pastoral visits');

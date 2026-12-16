@@ -276,7 +276,7 @@ export default function AdminDashboard() {
         }).catch(() => { });
       }
       if (visitFamilies.length === 0) {
-        api.get('/families?limit=200').then((res) => {
+        api.get('/members/families/all').then((res) => {
           const list = Array.isArray(res.data) ? res.data : res.data?.families || [];
           setVisitFamilies(list);
         }).catch(() => { });
