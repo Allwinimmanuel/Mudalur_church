@@ -39,7 +39,7 @@ import { AppButton } from '../../src/components/UI';
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, refreshMe, logout } = useAuth();
   const { allMemberships, activeChurch, switchChurch, refreshMemberships } = useChurch();
   const [dobInput, setDobInput] = useState('');
   const [isMarried, setIsMarried] = useState(false);
@@ -71,6 +71,7 @@ export default function ProfileScreen() {
   useFocusEffect(
     React.useCallback(() => {
       if (!user) return;
+      refreshMe().catch(() => {});
       apiFetch<{ submission?: { action: string; details?: string } | null }>('/api/members/me/celebrations')
         .then((res) => {
           if (!res.submission) return;
