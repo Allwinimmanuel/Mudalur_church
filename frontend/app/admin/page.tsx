@@ -754,102 +754,32 @@ export default function AdminDashboard() {
                 className="w-full px-3 py-2 border rounded-lg text-xs bg-white text-[#0B1F3A]"
               />
               <textarea rows={3} placeholder="Enter church greeting message..." value={bulkMessage} onChange={(e) => setBulkMessage(e.target.value)} className="w-full p-3 border rounded-lg text-xs bg-white text-[#0B1F3A]" />
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setPreviewLoading(true);
-                    try {
-                      const res = await api.get('/pastoral/greetings/bulk/preview', { params: { occasion: bulkOccasion } });
-                      const list = res.data.recipients || [];
-                      setPreviewRecipients(list);
-                      setSelectedRecipientIds(list.map((r: { id: number }) => r.id));
-                      setPreviewLoaded(true);
-                    } finally {
-                      setPreviewLoading(false);
-                    }
-                  }}
-                  className="border border-[#0B1F3A] text-[#0B1F3A] px-3 py-2 rounded-lg text-xs font-semibold"
-                >
-                  {previewLoading ? 'Loading Preview...' : 'Preview Eligible Recipients'}
-                </button>
-                {previewLoaded && (
-                  <span className="text-xs font-medium text-[#0B1F3A]/80">
-                    {selectedRecipientIds.length === 0
-                      ? 'No recipients selected'
-                      : selectedRecipientIds.length === previewRecipients.length
-                        ? `All eligible recipients selected (${previewRecipients.length})`
-                        : `Selected recipients: ${selectedRecipientIds.length} of ${previewRecipients.length}`}
-                  </span>
-                )}
-              </div>
-              {previewLoaded && (
-                <div className="border rounded-lg p-3 bg-[#F8F5EE]/60 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#0B1F3A]">
-                      Eligible Recipients ({previewRecipients.length})
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRecipientIds(previewRecipients.map((r) => r.id))}
-                        className="underline text-[#0B1F3A]"
-                      >
-                        Select All
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRecipientIds([])}
-                        className="underline text-[#0B1F3A]"
-                      >
-                        Deselect All
-                      </button>
-                    </div>
-                  </div>
-                  {previewRecipients.length === 0 ? (
-                    <p className="text-xs text-[#0B1F3A]/70">No eligible recipients for this occasion.</p>
-                  ) : (
-                    <div className="max-h-44 overflow-y-auto divide-y bg-white rounded border">
-                      {previewRecipients.map((r) => (
-                        <label key={r.id} className="flex items-center gap-2 px-3 py-1.5 text-xs text-[#0B1F3A] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={selectedRecipientIds.includes(r.id)}
-                            onChange={(e) =>
-                              setSelectedRecipientIds((prev) =>
-                                e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id)
-                              )
-                            }
-                          />
-                          <span className="font-mono text-[11px] text-[#0B1F3A]/70">{r.memberCode}</span>
-                          <span className="font-medium">{r.fullName}</span>
-                          <span className="ml-auto text-[#0B1F3A]/60">{r.maskedEmail}</span>
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
               <button
                 type="button"
-                disabled={!bulkMessage.trim() || !previewLoaded || selectedRecipientIds.length === 0}
+                disabled={!bulkMessage.trim() || previewLoading}
                 onClick={async () => {
-                  if (!bulkMessage.trim() || selectedRecipientIds.length === 0) return;
-                  if (!confirm(`Send ${bulkOccasion} greeting to ${selectedRecipientIds.length} selected recipient(s)?`)) return;
-                  const res = await api.post('/pastoral/greetings/bulk', {
-                    occasion: bulkOccasion === 'Custom' ? customOccasion.trim() : bulkOccasion,
-                    language: bulkLang,
-                    message: bulkMessage,
-                    posterUrl: bulkPosterUrl.trim() || undefined,
-                    confirm: true,
-                    recipientMemberIds: selectedRecipientIds,
-                  });
-                  setBulkResult(`Sent: ${res.data.sentCount}, Failed: ${res.data.failedCount}, Skipped: ${res.data.skippedCount ?? 0}`);
-                  setBulkMessage('');
+                  if (!bulkMessage.trim()) return;
+                  setPreviewLoading(true);
+                  try {
+                    const prevRes = await api.get('/pastoral/greetings/bulk/preview', { params: { occasion: bulkOccasion } });
+                    const ids = (prevRes.data.recipients || []).map((r: { id: number }) => r.id);
+                    const res = await api.post('/pastoral/greetings/bulk', {
+                      occasion: bulkOccasion === 'Custom' ? customOccasion.trim() : bulkOccasion,
+                      language: bulkLang,
+                      message: bulkMessage,
+                      posterUrl: bulkPosterUrl.trim() || undefined,
+                      confirm: true,
+                      ...(ids.length > 0 ? { recipientMemberIds: ids } : {}),
+                    });
+                    setBulkResult(`Sent to ${res.data.sentCount} church member(s)!`);
+                    setBulkMessage('');
+                  } finally {
+                    setPreviewLoading(false);
+                  }
                 }}
-                className="bg-[#0B1F3A] text-white px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50"
+                className="bg-[#0B1F3A] text-white px-5 py-2.5 rounded-lg text-xs font-semibold disabled:opacity-50"
               >
-                Send Bulk Greeting
+                {previewLoading ? 'Sending...' : 'Send to All Church Members'}
               </button>
             </div>
           </div>
@@ -1268,6 +1198,22 @@ export default function AdminDashboard() {
                           <td className="py-2.5 text-xs">{f.categoryGroup || 'Annual Church'}</td>
                           <td className="py-2.5 text-xs font-semibold">{f.isPublished ? 'Published' : 'Draft'}</td>
                           <td className="py-2.5 flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNewFestival({
+                                  name: f.name || '',
+                                  startDate: String(f.startDate).split('T')[0],
+                                  eventTime: (f as { eventTime?: string }).eventTime || '',
+                                  venue: (f as { venue?: string }).venue || 'Main Sanctuary',
+                                  coordinator: (f as { coordinator?: string }).coordinator || '',
+                                  description: (f as { description?: string }).description || '',
+                                });
+                              }}
+                              className="text-xs border border-[#0B1F3A] text-[#0B1F3A] px-2 py-1 rounded font-semibold"
+                            >
+                              Edit
+                            </button>
                             <button
                               type="button"
                               onClick={async () => {
