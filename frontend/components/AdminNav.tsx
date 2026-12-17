@@ -22,7 +22,6 @@ import { resolveLogoApiOrigin, resolveLogoSrc } from '@/lib/logoApi';
 
 const ADMIN_LINKS = [
   { label: 'Dashboard', href: '/admin', icon: LayoutDashboard, exact: true },
-  { label: 'Members', href: '/admin?tab=members', icon: Users },
   { label: 'Events', href: '/admin?tab=events', icon: Calendar },
   { label: 'Announcements', href: '/admin/announcements', icon: Megaphone, exact: true },
   { label: 'Ministries', href: '/admin/volunteers', icon: Users, exact: true },
