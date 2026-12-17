@@ -384,7 +384,7 @@ export default function AdminDashboard() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'FESTIVALS', 'YOUTUBE LIVE', 'PRAYER POINTS', 'ANNOUNCEMENTS', 'GALLERY', 'DONATIONS', 'DAILY VERSE'] as const).map((tab) => (
+          {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'FESTIVALS', 'YOUTUBE LIVE', 'PRAYER POINTS', 'ANNOUNCEMENTS', 'GALLERY', 'DONATIONS'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => {

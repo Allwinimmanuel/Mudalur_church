@@ -299,7 +299,11 @@ export async function runDailyVerseDelivery(verseDate: string): Promise<{ proces
 
       const key = `${church.id}:${m.userId}`;
       const assignedRef = existingDelivery?.reference || existingRefMap.get(key);
-      const memberVerse = daily;
+      const memberVerse =
+        (assignedRef ? poolByRef.get(assignedRef) : undefined) ||
+        newAssignments.get(key) ||
+        selectVerseForMember(verseDate, m.userId, church.id) ||
+        daily;
       const record =
         existingDelivery ||
         (await prisma.dailyVerseDelivery.create({
