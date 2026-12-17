@@ -392,8 +392,6 @@ export default function AdminDashboard() {
                   ANNOUNCEMENTS: '/admin/announcements',
                   DONATIONS: '/admin/finance',
                   'YOUTUBE LIVE': '/admin/youtube',
-                  MEMBERS: '/admin/members',
-                  EVENTS: '/admin/events',
                 };
                 if (routeMap[tab]) router.push(routeMap[tab]);
                 else setActiveTab(tab);
