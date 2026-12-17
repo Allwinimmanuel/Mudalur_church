@@ -36,7 +36,7 @@ function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
 
     const checkNewNotifications = async () => {
       try {
-        const res = await apiFetch<{ notifications?: Array<{ id: number; title: string; message: string; isRead: boolean }> }>('/api/notifications?limit=10');
+        const res = await apiFetch<{ notifications?: Array<{ id: number; title: string; message: string; category?: string; isRead: boolean }> }>('/api/notifications?limit=10');
         if (cancelled) return;
         const list = res.notifications || [];
         const isFirstRun = seenNotifIdsRef.current.size === 0;
@@ -45,7 +45,12 @@ function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
             seenNotifIdsRef.current.add(n.id);
             if (!isFirstRun && !n.isRead) {
               void Notifications.scheduleNotificationAsync({
-                content: { title: n.title, body: n.message, sound: true },
+                content: {
+                  title: n.title,
+                  body: n.message,
+                  sound: true,
+                  data: { category: n.category || '', title: n.title, message: n.message },
+                },
                 trigger: null,
               });
             }
@@ -58,9 +63,40 @@ function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
     const timer = setInterval(() => {
       void checkNewNotifications();
     }, 20000);
+
+    const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = (response.notification.request.content.data || {}) as {
+        category?: string;
+        title?: string;
+        message?: string;
+      };
+      const cat = String(data.category || '').toUpperCase();
+      const text = `${data.title || ''} ${data.message || ''}`.toLowerCase();
+      if (cat === 'ANNOUNCEMENT' || text.includes('announcement') || text.includes('marriage') || text.includes('death')) {
+        router.push('/screens/announcements');
+      } else if (cat === 'EVENT' || cat === 'FESTIVAL' || text.includes('event') || text.includes('festival')) {
+        router.push('/(tabs)/events');
+      } else if (cat === 'PRAYER' || text.includes('prayer')) {
+        router.push('/screens/prayer');
+      } else if (cat === 'PASTORAL' || text.includes('visit')) {
+        router.push('/screens/pastoral-visits');
+      } else if (cat === 'WORSHIP' || text.includes('worship') || text.includes('stream') || text.includes('live')) {
+        router.push('/screens/worship');
+      } else if (cat === 'SERMON' || text.includes('sermon')) {
+        router.push('/screens/sermons');
+      } else if (cat === 'WISH' || text.includes('wish') || text.includes('birthday') || text.includes('anniversary')) {
+        router.push('/screens/wishes');
+      } else if (cat === 'MINISTRY' || text.includes('ministry') || text.includes('fellowship') || text.includes('volunteer')) {
+        router.push('/screens/volunteers');
+      } else {
+        router.push('/screens/notifications');
+      }
+    });
+
     return () => {
       cancelled = true;
       clearInterval(timer);
+      responseSub.remove();
     };
   }, [user]);
 

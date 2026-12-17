@@ -30,15 +30,31 @@ export default function SermonsScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [liveRes, mediaRes] = await Promise.allSettled([
+      const [liveRes, mediaRes, liveCfgRes] = await Promise.allSettled([
         apiFetch<LiveConfig>('/api/youtube/config'),
         apiFetch<{ media?: MediaItem[] } | MediaItem[]>('/api/media'),
+        apiFetch<{ recordings?: Array<{ id: string; title: string; date: string; youtubeUrl: string; isPublished?: boolean }> }>('/api/live-config'),
       ]);
       if (liveRes.status === 'fulfilled') setLive(liveRes.value);
-      if (mediaRes.status === 'fulfilled') {
-        const list = Array.isArray(mediaRes.value) ? mediaRes.value : mediaRes.value.media || [];
-        setSermons(list);
-      }
+      const mediaList: MediaItem[] =
+        mediaRes.status === 'fulfilled'
+          ? Array.isArray(mediaRes.value)
+            ? mediaRes.value
+            : mediaRes.value.media || []
+          : [];
+      const recList: MediaItem[] =
+        liveCfgRes.status === 'fulfilled' && Array.isArray(liveCfgRes.value.recordings)
+          ? liveCfgRes.value.recordings
+              .filter((r) => r.isPublished !== false && r.youtubeUrl)
+              .map((r) => ({
+                id: r.id,
+                title: r.title,
+                mediaType: 'video',
+                mediaUrl: r.youtubeUrl,
+                createdAt: r.date,
+              }))
+          : [];
+      setSermons([...recList, ...mediaList]);
     } finally {
       setLoading(false);
       setRefreshing(false);

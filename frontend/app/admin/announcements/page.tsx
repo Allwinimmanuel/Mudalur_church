@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 
 import { API_ORIGIN } from '@/lib/apiConfig';
+import { validateFutureDateTime } from '@/lib/dateValidation';
 
 const API_URL = API_ORIGIN;
 
@@ -152,6 +153,14 @@ export default function AdminAnnouncementsPage() {
     e.preventDefault();
     setError('');
     setMessage('');
+    if (form.category === 'MARRIAGE' && form.marriageDate) {
+      const dtErr = validateFutureDateTime(form.marriageDate, form.marriageTime);
+      if (dtErr) { setError(dtErr); return; }
+    }
+    if (form.category === 'DEATH' && form.funeralDateTime) {
+      const dtErr = validateFutureDateTime(form.funeralDateTime);
+      if (dtErr) { setError(dtErr); return; }
+    }
     try {
       let computedContent = form.content;
       if (form.category === 'GENERAL') {

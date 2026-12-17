@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 
 import { API_ORIGIN } from '@/lib/apiConfig';
+import { getTodayDateStr, validateFutureDateTime } from '@/lib/dateValidation';
 
 const API_URL = API_ORIGIN;
 
@@ -78,6 +79,8 @@ export default function AdminPastoralCarePage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const dtErr = validateFutureDateTime(form.visitDate);
+    if (dtErr) { setError(dtErr); return; }
     setError('');
     setMessage('');
     try {
@@ -178,7 +181,7 @@ export default function AdminPastoralCarePage() {
               {members.map((m) => <option key={m.id} value={m.id}>{m.fullName}</option>)}
             </select>
           )}
-          <input required type="date" value={form.visitDate} onChange={(e) => setForm({ ...form, visitDate: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
+          <input required type="date" min={getTodayDateStr()} value={form.visitDate} onChange={(e) => setForm({ ...form, visitDate: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
           <input required placeholder="Purpose *" value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
           <input required placeholder="Assigned To *" value={form.assignedTo} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
         </div>

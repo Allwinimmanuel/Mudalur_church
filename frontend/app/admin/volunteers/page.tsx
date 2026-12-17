@@ -538,58 +538,6 @@ export default function AdminVolunteersPage() {
               {sendingGroupMsg ? 'Sending...' : 'Send Notification to This Group Only'}
             </button>
           </form>
-
-          <hr className="border-slate-200" />
-
-          {/* Past Event Reports & Photos */}
-          <form onSubmit={handleAddReport} className="space-y-3">
-            <h3 className="font-bold text-sm text-black">Add Past Event Report &amp; Photo</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              <input
-                required
-                placeholder="Event Title *"
-                value={reportTitle}
-                onChange={(e) => setReportTitle(e.target.value)}
-                className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600"
-              />
-              <input
-                type="date"
-                value={reportDate}
-                onChange={(e) => setReportDate(e.target.value)}
-                className="border border-slate-300 rounded px-3 py-2 text-sm text-black"
-              />
-              <textarea
-                placeholder="Event Report / Summary..."
-                value={reportSummary}
-                onChange={(e) => setReportSummary(e.target.value)}
-                rows={2}
-                className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 md:col-span-2"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <input type="file" accept="image/*" onChange={handleReportPhotoSelect} disabled={uploadingPhoto} className="text-sm text-black" />
-              {uploadingPhoto && <span className="text-xs text-black">Compressing &amp; uploading...</span>}
-              {reportPhotoUrl && <img src={reportPhotoUrl} alt="Report" className="h-16 w-16 object-cover rounded border border-slate-300" />}
-              <button type="submit" disabled={uploadingPhoto} className="px-4 py-2 bg-indigo-700 text-white rounded text-sm font-semibold">Add Report</button>
-            </div>
-          </form>
-
-          {parseMeta(selectedDept.description).reports.length > 0 && (
-            <div className="space-y-2">
-              <h4 className="font-bold text-xs text-black uppercase">Past Event Reports</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {parseMeta(selectedDept.description).reports.map((r, idx) => (
-                  <div key={idx} className="p-3 rounded border border-slate-300 bg-slate-50 flex gap-3">
-                    {r.photoUrl && <img src={r.photoUrl} alt={r.title} className="h-16 w-16 object-cover rounded border border-slate-300 shrink-0" />}
-                    <div className="text-xs text-black space-y-1">
-                      <div className="font-bold">{r.title} ({r.date})</div>
-                      <div>{r.summary}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
         </div>
       )}

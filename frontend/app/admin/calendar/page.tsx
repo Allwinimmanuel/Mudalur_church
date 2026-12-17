@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 
 import { API_ORIGIN } from '@/lib/apiConfig';
+import { getTodayDateStr, validateFutureDateTime } from '@/lib/dateValidation';
 
 const API_URL = API_ORIGIN;
 
@@ -60,6 +61,8 @@ export default function AdminCalendarPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const dtErr = validateFutureDateTime(form.startDate);
+    if (dtErr) { setError(dtErr); return; }
     setError('');
     setMessage('');
     try {
@@ -93,6 +96,8 @@ export default function AdminCalendarPage() {
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const dtErr = validateFutureDateTime(editForm.startDate);
+    if (dtErr) { setError(dtErr); return; }
     if (!editingEvent) return;
     setError('');
     setMessage('');
@@ -157,7 +162,7 @@ export default function AdminCalendarPage() {
         <h2 className="font-semibold text-sm text-[#0B1F3A]">Create Calendar Event</h2>
         <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
           <input required placeholder="Event Name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
-          <input required type="datetime-local" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
+          <input required type="datetime-local" min={`${getTodayDateStr()}T00:00`} value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
           <input placeholder="Venue" value={form.venue} onChange={(e) => setForm({ ...form, venue: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
           <input placeholder="Category (e.g. WORSHIP)" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
           <input placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
@@ -173,7 +178,7 @@ export default function AdminCalendarPage() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-6 gap-2">
             <input required placeholder="Event Name *" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="border rounded px-3 py-1.5 text-sm bg-white" />
-            <input required type="datetime-local" value={editForm.startDate} onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })} className="border rounded px-3 py-1.5 text-sm bg-white" />
+            <input required type="datetime-local" min={`${getTodayDateStr()}T00:00`} value={editForm.startDate} onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })} className="border rounded px-3 py-1.5 text-sm bg-white" />
             <input placeholder="Venue" value={editForm.venue} onChange={(e) => setEditForm({ ...editForm, venue: e.target.value })} className="border rounded px-3 py-1.5 text-sm bg-white" />
             <input placeholder="Category" value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })} className="border rounded px-3 py-1.5 text-sm bg-white" />
             <select value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })} className="border rounded px-3 py-1.5 text-sm bg-white">

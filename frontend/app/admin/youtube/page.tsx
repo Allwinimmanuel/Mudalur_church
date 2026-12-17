@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 
 import { API_ORIGIN } from '@/lib/apiConfig';
+import { getTodayDateStr, validateFutureDateTime } from '@/lib/dateValidation';
 
 const API_URL = API_ORIGIN;
 
@@ -44,9 +45,12 @@ export default function AdminYoutubePage() {
   const [streamDate, setStreamDate] = useState('');
   const [streamTime, setStreamTime] = useState('');
   const [streamUrl, setStreamUrl] = useState('');
+  const [editingStreamId, setEditingStreamId] = useState<string | null>(null);
   const [recTitle, setRecTitle] = useState('');
   const [recDate, setRecDate] = useState('');
+  const [recTime, setRecTime] = useState('');
   const [recUrl, setRecUrl] = useState('');
+  const [editingRecId, setEditingRecId] = useState<string | null>(null);
 
   const loadConfig = useCallback(async () => {
     setLoading(true);
@@ -107,10 +111,22 @@ export default function AdminYoutubePage() {
         <>
           <form onSubmit={handleSave} className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <input required placeholder="Channel Name" value={config.channelName} onChange={(e) => setConfig({ ...config, channelName: e.target.value })} className="border rounded px-3 py-2 text-sm text-black" />
-              <input required placeholder="Channel URL" value={config.channelUrl} onChange={(e) => setConfig({ ...config, channelUrl: e.target.value })} className="border rounded px-3 py-2 text-sm text-black" />
-              <input placeholder="Channel ID" value={config.channelId} onChange={(e) => setConfig({ ...config, channelId: e.target.value })} className="border rounded px-3 py-2 text-sm text-black" />
-              <input placeholder="Scheduled Text" value={config.scheduledText || ''} onChange={(e) => setConfig({ ...config, scheduledText: e.target.value })} className="border rounded px-3 py-2 text-sm text-black" />
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Church Name *</label>
+                <input required placeholder="Church Name" value={config.channelName} onChange={(e) => setConfig({ ...config, channelName: e.target.value })} className="w-full border rounded px-3 py-2 text-sm text-black" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">YouTube Channel Link *</label>
+                <input required placeholder="https://www.youtube.com/@..." value={config.channelUrl} onChange={(e) => setConfig({ ...config, channelUrl: e.target.value })} className="w-full border rounded px-3 py-2 text-sm text-black" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Channel ID (Optional)</label>
+                <input placeholder="Channel ID" value={config.channelId} onChange={(e) => setConfig({ ...config, channelId: e.target.value })} className="w-full border rounded px-3 py-2 text-sm text-black" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Worship Schedule Text</label>
+                <input placeholder="Sunday Worship: 10:30 AM" value={config.scheduledText || ''} onChange={(e) => setConfig({ ...config, scheduledText: e.target.value })} className="w-full border rounded px-3 py-2 text-sm text-black" />
+              </div>
             </div>
             <label className="flex items-center gap-2 text-sm text-black">
               <input type="checkbox" checked={config.isLive} onChange={(e) => setConfig({ ...config, isLive: e.target.checked })} />
@@ -124,34 +140,79 @@ export default function AdminYoutubePage() {
               <h2 className="font-bold text-base text-black">Upcoming Livestreams (Worship)</h2>
               <input placeholder="Stream Title *" value={streamTitle} onChange={(e) => setStreamTitle(e.target.value)} className="w-full border rounded px-3 py-2 text-sm text-black" />
               <div className="grid grid-cols-2 gap-2">
-                <input type="date" value={streamDate} onChange={(e) => setStreamDate(e.target.value)} className="border rounded px-3 py-2 text-sm text-black" />
-                <input placeholder="Time (e.g. 10:30 AM)" value={streamTime} onChange={(e) => setStreamTime(e.target.value)} className="border rounded px-3 py-2 text-sm text-black" />
+                <input type="date" min={getTodayDateStr()} value={streamDate} onChange={(e) => setStreamDate(e.target.value)} className="border rounded px-3 py-2 text-sm text-black" />
+                <input type="time" value={streamTime} onChange={(e) => setStreamTime(e.target.value)} className="border rounded px-3 py-2 text-sm text-black" />
               </div>
               <input placeholder="YouTube URL *" value={streamUrl} onChange={(e) => setStreamUrl(e.target.value)} className="w-full border rounded px-3 py-2 text-sm text-black" />
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!streamTitle.trim() || !streamUrl.trim()) return;
-                  const next = {
-                    ...config,
-                    upcomingStreams: [
-                      { id: String(Date.now()), title: streamTitle.trim(), date: streamDate, time: streamTime, youtubeUrl: streamUrl.trim(), isPublished: true },
-                      ...(config.upcomingStreams || []),
-                    ],
-                  };
-                  setConfig(next);
-                  await fetch(`${API_URL}/api/live-config`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getHeaders() }, body: JSON.stringify(next) });
-                  setStreamTitle(''); setStreamDate(''); setStreamTime(''); setStreamUrl('');
-                  setMessage('Upcoming Worship stream published.');
-                }}
-                className="px-4 py-2 bg-[#0B1F3A] text-white rounded text-sm font-medium"
-              >
-                Add &amp; Publish Worship Stream
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!streamTitle.trim() || !streamUrl.trim()) return;
+                    const dtErr = validateFutureDateTime(streamDate, streamTime);
+                    if (dtErr) { setError(dtErr); return; }
+                    setError('');
+                    const updatedList = editingStreamId
+                      ? (config.upcomingStreams || []).map((s) =>
+                          s.id === editingStreamId
+                            ? { ...s, title: streamTitle.trim(), date: streamDate, time: streamTime, youtubeUrl: streamUrl.trim(), isPublished: true }
+                            : s
+                        )
+                      : [
+                          { id: String(Date.now()), title: streamTitle.trim(), date: streamDate, time: streamTime, youtubeUrl: streamUrl.trim(), isPublished: true },
+                          ...(config.upcomingStreams || []),
+                        ];
+                    const next = { ...config, upcomingStreams: updatedList };
+                    setConfig(next);
+                    await fetch(`${API_URL}/api/live-config`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getHeaders() }, body: JSON.stringify(next) });
+                    setStreamTitle(''); setStreamDate(''); setStreamTime(''); setStreamUrl(''); setEditingStreamId(null);
+                    setMessage(editingStreamId ? 'Upcoming Worship stream updated.' : 'Upcoming Worship stream published.');
+                  }}
+                  className="px-4 py-2 bg-[#0B1F3A] text-white rounded text-sm font-medium"
+                >
+                  {editingStreamId ? 'Update Worship Stream' : 'Add & Publish Worship Stream'}
+                </button>
+                {editingStreamId && (
+                  <button
+                    type="button"
+                    onClick={() => { setEditingStreamId(null); setStreamTitle(''); setStreamDate(''); setStreamTime(''); setStreamUrl(''); }}
+                    className="px-3 py-2 border border-slate-300 rounded text-sm text-black"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
               <div className="space-y-1.5 pt-2">
                 {(config.upcomingStreams || []).map((s) => (
-                  <div key={s.id} className="text-xs border rounded p-2 text-black flex justify-between items-center">
-                    <span><strong>{s.title}</strong> ({s.date} {s.time})</span>
+                  <div key={s.id} className="text-xs border rounded p-2 text-black flex justify-between items-center gap-2">
+                    <span className="truncate"><strong>{s.title}</strong> ({s.date} {s.time})</span>
+                    <div className="flex gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingStreamId(s.id);
+                          setStreamTitle(s.title);
+                          setStreamDate(s.date);
+                          setStreamTime(s.time || '');
+                          setStreamUrl(s.youtubeUrl);
+                        }}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs font-medium"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const next = { ...config, upcomingStreams: (config.upcomingStreams || []).filter((x) => x.id !== s.id) };
+                          setConfig(next);
+                          await fetch(`${API_URL}/api/live-config`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getHeaders() }, body: JSON.stringify(next) });
+                          setMessage('Upcoming Worship stream deleted.');
+                        }}
+                        className="px-2 py-1 bg-red-50 text-red-700 hover:bg-red-100 rounded text-xs font-medium"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -160,32 +221,76 @@ export default function AdminYoutubePage() {
             <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
               <h2 className="font-bold text-base text-black">Previous Recordings (Sermons)</h2>
               <input placeholder="Sermon Title *" value={recTitle} onChange={(e) => setRecTitle(e.target.value)} className="w-full border rounded px-3 py-2 text-sm text-black" />
-              <input type="date" value={recDate} onChange={(e) => setRecDate(e.target.value)} className="w-full border rounded px-3 py-2 text-sm text-black" />
+              <div className="grid grid-cols-2 gap-2">
+                <input type="date" value={recDate} onChange={(e) => setRecDate(e.target.value)} className="border rounded px-3 py-2 text-sm text-black" />
+                <input type="time" value={recTime} onChange={(e) => setRecTime(e.target.value)} className="border rounded px-3 py-2 text-sm text-black" />
+              </div>
               <input placeholder="YouTube Video / Audio URL *" value={recUrl} onChange={(e) => setRecUrl(e.target.value)} className="w-full border rounded px-3 py-2 text-sm text-black" />
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!recTitle.trim() || !recUrl.trim()) return;
-                  const next = {
-                    ...config,
-                    recordings: [
-                      { id: String(Date.now()), title: recTitle.trim(), date: recDate, youtubeUrl: recUrl.trim(), isPublished: true },
-                      ...(config.recordings || []),
-                    ],
-                  };
-                  setConfig(next);
-                  await fetch(`${API_URL}/api/live-config`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getHeaders() }, body: JSON.stringify(next) });
-                  setRecTitle(''); setRecDate(''); setRecUrl('');
-                  setMessage('Sermon recording published.');
-                }}
-                className="px-4 py-2 bg-[#0B1F3A] text-white rounded text-sm font-medium"
-              >
-                Add &amp; Publish Sermon
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!recTitle.trim() || !recUrl.trim()) return;
+                    const updatedList = editingRecId
+                      ? (config.recordings || []).map((r) =>
+                          r.id === editingRecId
+                            ? { ...r, title: recTitle.trim(), date: recDate, time: recTime, youtubeUrl: recUrl.trim(), isPublished: true }
+                            : r
+                        )
+                      : [
+                          { id: String(Date.now()), title: recTitle.trim(), date: recDate, time: recTime, youtubeUrl: recUrl.trim(), isPublished: true },
+                          ...(config.recordings || []),
+                        ];
+                    const next = { ...config, recordings: updatedList };
+                    setConfig(next);
+                    await fetch(`${API_URL}/api/live-config`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getHeaders() }, body: JSON.stringify(next) });
+                    setRecTitle(''); setRecDate(''); setRecTime(''); setRecUrl(''); setEditingRecId(null);
+                    setMessage(editingRecId ? 'Sermon recording updated.' : 'Sermon recording published.');
+                  }}
+                  className="px-4 py-2 bg-[#0B1F3A] text-white rounded text-sm font-medium"
+                >
+                  {editingRecId ? 'Update Sermon' : 'Add & Publish Sermon'}
+                </button>
+                {editingRecId && (
+                  <button
+                    type="button"
+                    onClick={() => { setEditingRecId(null); setRecTitle(''); setRecDate(''); setRecUrl(''); }}
+                    className="px-3 py-2 border border-slate-300 rounded text-sm text-black"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
               <div className="space-y-1.5 pt-2">
                 {(config.recordings || []).map((r) => (
-                  <div key={r.id} className="text-xs border rounded p-2 text-black flex justify-between items-center">
-                    <span><strong>{r.title}</strong> ({r.date})</span>
+                  <div key={r.id} className="text-xs border rounded p-2 text-black flex justify-between items-center gap-2">
+                    <span className="truncate"><strong>{r.title}</strong> ({r.date})</span>
+                    <div className="flex gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingRecId(r.id);
+                          setRecTitle(r.title);
+                          setRecDate(r.date);
+                          setRecUrl(r.youtubeUrl);
+                        }}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded text-xs font-medium"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const next = { ...config, recordings: (config.recordings || []).filter((x) => x.id !== r.id) };
+                          setConfig(next);
+                          await fetch(`${API_URL}/api/live-config`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getHeaders() }, body: JSON.stringify(next) });
+                          setMessage('Sermon recording deleted.');
+                        }}
+                        className="px-2 py-1 bg-red-50 text-red-700 hover:bg-red-100 rounded text-xs font-medium"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 
 import { API_ORIGIN } from '@/lib/apiConfig';
+import { getTodayDateStr, validateFutureDateTime } from '@/lib/dateValidation';
 
 const API_URL = API_ORIGIN;
 
@@ -71,6 +72,10 @@ export default function AdminNotificationsPage() {
 
   const handleBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (form.scheduledFor) {
+      const dtErr = validateFutureDateTime(form.scheduledFor);
+      if (dtErr) { setError(dtErr); return; }
+    }
     setError('');
     setMessage('');
     try {
@@ -130,7 +135,7 @@ export default function AdminNotificationsPage() {
           <select aria-label="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="border rounded px-3 py-1.5 text-sm">
             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-          <input type="datetime-local" aria-label="Schedule For" value={form.scheduledFor} onChange={(e) => setForm({ ...form, scheduledFor: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
+          <input type="datetime-local" min={`${getTodayDateStr()}T00:00`} aria-label="Schedule For" value={form.scheduledFor} onChange={(e) => setForm({ ...form, scheduledFor: e.target.value })} className="border rounded px-3 py-1.5 text-sm" />
           <input required placeholder="Message *" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="border rounded px-3 py-1.5 text-sm md:col-span-3" />
         </div>
         <button type="submit" className="px-4 py-1.5 bg-[#0B1F3A] text-white rounded text-sm font-medium">

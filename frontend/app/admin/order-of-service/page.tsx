@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ListOrdered, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 
 import { API_ORIGIN } from '@/lib/apiConfig';
+import { getTodayDateStr } from '@/lib/dateValidation';
 
 const API_URL = API_ORIGIN;
 
@@ -122,7 +123,7 @@ export default function AdminOrderOfServicePage() {
         <div className="bg-white rounded-2xl p-6 border border-slate-200 space-y-4">
           <div className="grid sm:grid-cols-2 gap-3">
             <input className="border rounded-xl px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Service Title" />
-            <input className="border rounded-xl px-3 py-2 text-sm text-slate-900" type="date" value={serviceDate} onChange={(e) => setServiceDate(e.target.value)} />
+            <input className="border rounded-xl px-3 py-2 text-sm text-slate-900" type="date" min={getTodayDateStr()} value={serviceDate} onChange={(e) => setServiceDate(e.target.value)} />
           </div>
 
           <div className="space-y-2">

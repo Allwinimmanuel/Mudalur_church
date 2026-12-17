@@ -8,10 +8,10 @@ import { generateLiturgicalObservances } from '../utils/liturgicalCalendar';
 const router = Router();
 
 const DEFAULT_LIVE_CONFIG = {
-  channelName: 'Mudalur St Michaels church',
+  channelName: '',
   channelUrl: '',
   channelId: '',
-  channelHandle: '@தாய்மிகாவேல்ஆலயம்முதலூர்',
+  channelHandle: '',
   videoId: '',
   isLive: false,
   scheduledText: 'Sunday Worship: 10:30 AM',
@@ -75,8 +75,12 @@ export function isValidYouTubeChannelUrl(url: string): boolean {
   }
 }
 
-async function readLiveConfig() {
-  const setting = await prisma.appSetting.findUnique({ where: { key: 'youtube_live_config' } });
+function liveConfigKey(churchId?: number) {
+  return churchId ? `youtube_live_config_${churchId}` : 'youtube_live_config';
+}
+
+async function readLiveConfig(churchId?: number) {
+  const setting = await prisma.appSetting.findUnique({ where: { key: liveConfigKey(churchId) } });
   if (!setting) return { ...DEFAULT_LIVE_CONFIG, upcomingStreams: [], recordings: [] };
   try {
     const parsed = JSON.parse(setting.value);
@@ -91,19 +95,21 @@ async function readLiveConfig() {
   }
 }
 
-async function saveLiveConfig(config: typeof DEFAULT_LIVE_CONFIG) {
+async function saveLiveConfig(config: typeof DEFAULT_LIVE_CONFIG, churchId?: number) {
+  const key = liveConfigKey(churchId);
   const value = JSON.stringify(config);
   await prisma.appSetting.upsert({
-    where: { key: 'youtube_live_config' },
+    where: { key },
     update: { value },
-    create: { key: 'youtube_live_config', value },
+    create: { key, value },
   });
 }
 
 // Public: YouTube Live configuration (published streams & recordings only)
-router.get('/live-config', async (_req: Request, res: Response) => {
+router.get('/live-config', async (req: Request, res: Response) => {
   try {
-    const cfg = await readLiveConfig();
+    const churchId = await resolvePublicChurchIdFromRequest(req);
+    const cfg = await readLiveConfig(churchId || undefined);
     const safeVideoId = cfg.videoId ? extractYouTubeVideoId(cfg.videoId) : null;
     const upcomingStreams = cfg.upcomingStreams
       .filter((s: any) => s.isPublished)
@@ -133,9 +139,9 @@ router.get('/live-config', async (_req: Request, res: Response) => {
 router.get(
   '/live-config/admin',
   requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
-  async (_req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     try {
-      res.json(await readLiveConfig());
+      res.json(await readLiveConfig((req as any).scopedChurchId));
     } catch (err) {
       console.error('get admin live-config error:', err);
       res.status(500).json({ error: 'Failed to load admin live configuration' });
@@ -175,7 +181,7 @@ router.put(
         res.status(400).json({ error: 'A valid YouTube video URL or 11-character video ID is required when marking the stream LIVE.' });
         return;
       }
-      const existing = await readLiveConfig();
+      const existing = await readLiveConfig((req as any).scopedChurchId);
       const updated = {
         ...existing,
         channelName: channelName?.trim() || existing.channelName,
@@ -185,7 +191,7 @@ router.put(
         isLive: Boolean(isLive),
         scheduledText: String(scheduledText || ''),
       };
-      await saveLiveConfig(updated);
+      await saveLiveConfig(updated, (req as any).scopedChurchId);
       const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const bodyStreams = Array.isArray((req.body as { upcomingStreams?: Array<{ title?: string; date?: string; time?: string }> }).upcomingStreams)
         ? (req.body as { upcomingStreams: Array<{ title?: string; date?: string; time?: string }> }).upcomingStreams
@@ -229,12 +235,17 @@ router.post('/live-config/streams', requireAuth, enforceTenantScope, requireRole
       res.status(400).json({ error: 'Valid stream title and date are required.' });
       return;
     }
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (String(date).slice(0, 10) < todayStr) {
+      res.status(400).json({ error: 'Cannot publish an upcoming stream for a past date.' });
+      return;
+    }
     const videoId = extractYouTubeVideoId(youtubeUrl);
     if (!videoId) {
       res.status(400).json({ error: 'Valid YouTube video URL is required.' });
       return;
     }
-    const cfg = await readLiveConfig();
+    const cfg = await readLiveConfig((req as any).scopedChurchId);
     const item = {
       id: `stream-${Date.now()}`,
       title: String(title).trim(),
@@ -247,7 +258,7 @@ router.post('/live-config/streams', requireAuth, enforceTenantScope, requireRole
       isPublished: Boolean(isPublished),
     };
     cfg.upcomingStreams.push(item);
-    await saveLiveConfig(cfg);
+    await saveLiveConfig(cfg, (req as any).scopedChurchId);
     res.status(201).json(item);
   } catch (err) {
     console.error('add stream error:', err);
@@ -257,7 +268,7 @@ router.post('/live-config/streams', requireAuth, enforceTenantScope, requireRole
 
 router.put('/live-config/streams/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
-    const cfg = await readLiveConfig();
+    const cfg = await readLiveConfig((req as any).scopedChurchId);
     const idx = cfg.upcomingStreams.findIndex((s: any) => s.id === req.params.id);
     if (idx === -1) { res.status(404).json({ error: 'Stream not found' }); return; }
     const b = req.body;
@@ -276,7 +287,7 @@ router.put('/live-config/streams/:id', requireAuth, enforceTenantScope, requireR
       ...(b.youtubeUrl !== undefined ? { youtubeUrl: String(b.youtubeUrl).trim(), videoId, embedUrl: `https://www.youtube.com/embed/${videoId}` } : {}),
       ...(b.isPublished !== undefined ? { isPublished: Boolean(b.isPublished) } : {}),
     };
-    await saveLiveConfig(cfg);
+    await saveLiveConfig(cfg, (req as any).scopedChurchId);
     res.json(cfg.upcomingStreams[idx]);
   } catch (err) {
     console.error('update stream error:', err);
@@ -286,9 +297,9 @@ router.put('/live-config/streams/:id', requireAuth, enforceTenantScope, requireR
 
 router.delete('/live-config/streams/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
-    const cfg = await readLiveConfig();
+    const cfg = await readLiveConfig((req as any).scopedChurchId);
     cfg.upcomingStreams = cfg.upcomingStreams.filter((s: any) => s.id !== req.params.id);
-    await saveLiveConfig(cfg);
+    await saveLiveConfig(cfg, (req as any).scopedChurchId);
     res.json({ message: 'Stream deleted' });
   } catch (err) {
     console.error('delete stream error:', err);
@@ -313,7 +324,7 @@ router.post('/live-config/recordings', requireAuth, enforceTenantScope, requireR
       res.status(400).json({ error: 'Valid YouTube video URL is required.' });
       return;
     }
-    const cfg = await readLiveConfig();
+    const cfg = await readLiveConfig((req as any).scopedChurchId);
     const item = {
       id: `rec-${Date.now()}`,
       title: String(title).trim(),
@@ -327,7 +338,7 @@ router.post('/live-config/recordings', requireAuth, enforceTenantScope, requireR
       isPublished: Boolean(isPublished),
     };
     cfg.recordings.push(item);
-    await saveLiveConfig(cfg);
+    await saveLiveConfig(cfg, (req as any).scopedChurchId);
     res.status(201).json(item);
   } catch (err) {
     console.error('add recording error:', err);
@@ -337,7 +348,7 @@ router.post('/live-config/recordings', requireAuth, enforceTenantScope, requireR
 
 router.put('/live-config/recordings/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
-    const cfg = await readLiveConfig();
+    const cfg = await readLiveConfig((req as any).scopedChurchId);
     const idx = cfg.recordings.findIndex((r: any) => r.id === req.params.id);
     if (idx === -1) { res.status(404).json({ error: 'Recording not found' }); return; }
     const b = req.body;
@@ -356,7 +367,7 @@ router.put('/live-config/recordings/:id', requireAuth, enforceTenantScope, requi
       ...(b.youtubeUrl !== undefined ? { youtubeUrl: String(b.youtubeUrl).trim(), videoId, embedUrl: `https://www.youtube.com/embed/${videoId}`, thumbnailUrl: `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` } : {}),
       ...(b.isPublished !== undefined ? { isPublished: Boolean(b.isPublished) } : {}),
     };
-    await saveLiveConfig(cfg);
+    await saveLiveConfig(cfg, (req as any).scopedChurchId);
     res.json(cfg.recordings[idx]);
   } catch (err) {
     console.error('update recording error:', err);
@@ -366,9 +377,9 @@ router.put('/live-config/recordings/:id', requireAuth, enforceTenantScope, requi
 
 router.delete('/live-config/recordings/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
-    const cfg = await readLiveConfig();
+    const cfg = await readLiveConfig((req as any).scopedChurchId);
     cfg.recordings = cfg.recordings.filter((r: any) => r.id !== req.params.id);
-    await saveLiveConfig(cfg);
+    await saveLiveConfig(cfg, (req as any).scopedChurchId);
     res.json({ message: 'Recording deleted' });
   } catch (err) {
     console.error('delete recording error:', err);
