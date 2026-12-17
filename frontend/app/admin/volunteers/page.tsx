@@ -511,7 +511,6 @@ export default function AdminVolunteersPage() {
             <button type="button" onClick={() => setSelectedDept(null)} className="px-3 py-1 border border-slate-400 rounded text-xs text-black font-semibold">Close</button>
           </div>
 
-          <form onSubmit={handleSaveDeptDetails} className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {/* Send Message / Notification only to this Group */}
           <form onSubmit={handleSendGroupMessage} className="space-y-2 p-3 rounded-lg bg-sky-50 border border-sky-200">
             <h3 className="font-bold text-sm text-black">Send Message / Meeting Notice to {selectedDept.name} Only</h3>
