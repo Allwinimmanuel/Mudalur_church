@@ -271,10 +271,37 @@ export function MembersFamiliesPanel({ onSwitchAdminTab }: { onSwitchAdminTab?: 
             <div className="bg-white p-5 rounded-xl border border-[#D4AF37]/30 space-y-3">
               <h3 className="font-serif font-bold text-sm">Search &amp; Filters</h3>
               <div className="flex gap-2">
-                <input placeholder="Name, Member ID, Phone..." value={search} onChange={(e) => setSearch(e.target.value)} className="flex-1 px-3 py-2 border rounded-lg text-xs bg-white text-[#0B1F3A]" />
-                <button onClick={loadAll} className="bg-[#0B1F3A] text-white px-3 py-2 rounded-lg text-xs font-semibold"><Search className="w-3.5 h-3.5" /></button>
+                <input
+                  placeholder="Name, Member ID, Phone..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      setTab('MEMBERS');
+                      loadAll();
+                    }
+                  }}
+                  className="flex-1 px-3 py-2 border rounded-lg text-xs bg-white text-[#0B1F3A]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('MEMBERS');
+                    loadAll();
+                  }}
+                  className="bg-[#0B1F3A] text-white px-3 py-2 rounded-lg text-xs font-semibold"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-xs bg-white text-[#0B1F3A]">
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setTab('MEMBERS');
+                }}
+                className="w-full px-3 py-2 border rounded-lg text-xs bg-white text-[#0B1F3A]"
+              >
                 <option value="">All Status</option>
                 <option value="ACTIVE">Active</option>
                 <option value="INACTIVE">Inactive</option>

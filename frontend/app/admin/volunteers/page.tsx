@@ -512,60 +512,6 @@ export default function AdminVolunteersPage() {
           </div>
 
           <form onSubmit={handleSaveDeptDetails} className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-black mb-1">Schedule (e.g. Every Sunday 9:00 AM)</label>
-              <input
-                value={scheduleInput}
-                onChange={(e) => setScheduleInput(e.target.value)}
-                placeholder="Enter schedule..."
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-black mb-1">Leaders</label>
-              <input
-                value={leadersInput}
-                onChange={(e) => setLeadersInput(e.target.value)}
-                placeholder="Enter leader names..."
-                className="w-full border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <button type="submit" className="px-4 py-2 bg-[#0B1F3A] text-white rounded text-sm font-semibold">Save Schedule &amp; Leaders</button>
-            </div>
-          </form>
-
-          <hr className="border-slate-200" />
-
-          {/* Volunteer Sign-up / Assignment */}
-          <form onSubmit={handleAssignVolunteer} className="space-y-2">
-            <h3 className="font-bold text-sm text-black">Assign / Sign-up Volunteer</h3>
-            <div className="flex flex-wrap gap-2">
-              <select
-                required
-                value={assignMemberId}
-                onChange={(e) => setAssignMemberId(e.target.value)}
-                className="border border-slate-300 rounded px-3 py-2 text-sm text-black bg-white flex-1 min-w-[200px]"
-              >
-                <option value="">Select Church Member *</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>{m.fullName} {m.phone ? `(${m.phone})` : ''}</option>
-                ))}
-              </select>
-              <select
-                value={assignRole}
-                onChange={(e) => setAssignRole(e.target.value)}
-                className="border border-slate-300 rounded px-3 py-2 text-sm text-black bg-white"
-              >
-                <option value="Volunteer">Volunteer</option>
-                <option value="Leader">Leader</option>
-              </select>
-              <button type="submit" className="px-4 py-2 bg-emerald-700 text-white rounded text-sm font-semibold">Assign Volunteer</button>
-            </div>
-          </form>
-
-          <hr className="border-slate-200" />
-
           {/* Send Message / Notification only to this Group */}
           <form onSubmit={handleSendGroupMessage} className="space-y-2 p-3 rounded-lg bg-sky-50 border border-sky-200">
             <h3 className="font-bold text-sm text-black">Send Message / Meeting Notice to {selectedDept.name} Only</h3>

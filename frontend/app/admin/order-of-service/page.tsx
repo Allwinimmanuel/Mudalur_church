@@ -158,6 +158,17 @@ export default function AdminOrderOfServicePage() {
                     setItems(next);
                   }}
                 />
+                <textarea
+                  rows={2}
+                  className="md:col-span-3 border rounded-xl px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
+                  placeholder="Paste Song Lyrics or Bible Verse / Reference (optional)..."
+                  value={it.songInfo || it.bibleReference || ''}
+                  onChange={(e) => {
+                    const next = [...items];
+                    next[idx] = { ...next[idx], songInfo: e.target.value, bibleReference: e.target.value };
+                    setItems(next);
+                  }}
+                />
               </div>
             ))}
           </div>

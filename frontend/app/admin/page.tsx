@@ -212,7 +212,7 @@ export default function AdminDashboard() {
   }, [activeTab]);
   const [visits, setVisits] = useState<{ id: number; assignedTo: string; visitDate: string; purpose: string; status: string }[]>([]);
   const [visitTargetType, setVisitTargetType] = useState<'member' | 'family'>('member');
-  const [newVisit, setNewVisit] = useState({ memberId: '', familyId: '', assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
+  const [newVisit, setNewVisit] = useState({ memberId: '', familyId: '', assignedTo: 'Parish Pastor', visitDate: '', visitTime: '', purpose: '', notes: '' });
   const [visitMembers, setVisitMembers] = useState<Array<{ id: number; fullName: string }>>([]);
   const [visitFamilies, setVisitFamilies] = useState<Array<{ id: number; familyName: string }>>([]);
   const [visitMemberSearch, setVisitMemberSearch] = useState('');
@@ -284,7 +284,7 @@ export default function AdminDashboard() {
     }
   }, [activeTab, visitMembers.length, visitFamilies.length]);
   const [newAnnouncement, setNewAnnouncement] = useState({ title: '', content: '', category: 'General' });
-  const [newFestival, setNewFestival] = useState({ name: '', startDate: '', venue: 'Main Sanctuary' });
+  const [newFestival, setNewFestival] = useState({ name: '', startDate: '', eventTime: '', venue: 'Main Sanctuary', coordinator: '', description: '' });
 
   useEffect(() => {
     const token = localStorage.getItem('csim_token');
@@ -330,7 +330,7 @@ export default function AdminDashboard() {
   const handleCreateFestival = async (e: React.FormEvent) => {
     e.preventDefault();
     await api.post('/festivals', newFestival);
-    setNewFestival({ name: '', startDate: '', venue: 'Main Sanctuary' });
+    setNewFestival({ name: '', startDate: '', eventTime: '', venue: 'Main Sanctuary', coordinator: '', description: '' });
     api.get('/festivals/admin/all').then((res) => setAdminFestivals(Array.isArray(res.data) ? res.data : [])).catch(() => { });
     api.get('/dashboard/stats').then((r) => setStats(r.data)).catch(() => { });
     alert('Festival saved!');
@@ -384,7 +384,7 @@ export default function AdminDashboard() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'SONGS', 'FESTIVALS', 'YOUTUBE LIVE', 'PRAYER POINTS', 'ANNOUNCEMENTS', 'GALLERY', 'ATTENDANCE', 'DONATIONS', 'DAILY VERSE'] as const).map((tab) => (
+          {(['OVERVIEW', 'MEMBERS', 'BULK IMPORT', 'PASTORAL VISITS', 'CELEBRATIONS', 'EVENTS', 'FESTIVALS', 'YOUTUBE LIVE', 'PRAYER POINTS', 'ANNOUNCEMENTS', 'GALLERY', 'DONATIONS', 'DAILY VERSE'] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => {
@@ -564,7 +564,7 @@ export default function AdminDashboard() {
                   memberId: visitTargetType === 'member' && newVisit.memberId ? Number(newVisit.memberId) : undefined,
                   familyId: visitTargetType === 'family' && newVisit.familyId ? Number(newVisit.familyId) : undefined,
                 });
-                setNewVisit({ memberId: '', familyId: '', assignedTo: 'Parish Pastor', visitDate: '', purpose: '', notes: '' });
+                setNewVisit({ memberId: '', familyId: '', assignedTo: 'Parish Pastor', visitDate: '', visitTime: '', purpose: '', notes: '' });
                 const res = await api.get('/pastoral/visits');
                 setVisits(res.data);
               }}
@@ -638,7 +638,10 @@ export default function AdminDashboard() {
                 </select>
               )}
               <input required placeholder="Assigned Pastor / Elder" value={newVisit.assignedTo} onChange={(e) => setNewVisit({ ...newVisit, assignedTo: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
-              <input required type="date" value={newVisit.visitDate} onChange={(e) => setNewVisit({ ...newVisit, visitDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+              <div className="grid grid-cols-2 gap-2">
+                <input required type="date" value={newVisit.visitDate} onChange={(e) => setNewVisit({ ...newVisit, visitDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+                <input type="time" value={newVisit.visitTime} onChange={(e) => setNewVisit({ ...newVisit, visitTime: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+              </div>
               <input required placeholder="Visit Purpose (e.g., Birthday Prayer)" value={newVisit.purpose} onChange={(e) => setNewVisit({ ...newVisit, purpose: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <textarea rows={2} placeholder="Notes" value={newVisit.notes} onChange={(e) => setNewVisit({ ...newVisit, notes: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <button type="submit" className="w-full bg-[#0B1F3A] text-white py-2.5 rounded-lg text-sm font-semibold">Schedule Visit</button>
@@ -736,22 +739,7 @@ export default function AdminDashboard() {
                           <div className="font-medium">{b.fullName}</div>
                           <div className="text-xs text-[#0B1F3A]/60">{b.daysUntil === 0 ? 'Today!' : `In ${b.daysUntil} days`}</div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await api.post('/pastoral/greetings/send', {
-                              memberId: b.id,
-                              occasionType: 'BIRTHDAY',
-                              language: 'EN',
-                              message: `Happy Birthday ${b.fullName}! May God bless you abundantly.`,
-                            });
-                            const gRes = await api.get('/pastoral/greetings/history');
-                            setGreetingLogs(gRes.data);
-                          }}
-                          className="text-xs bg-[#D4AF37] text-[#0B1F3A] px-2.5 py-1 rounded font-semibold"
-                        >
-                          Send Wish
-                        </button>
+                        <span className="text-xs text-emerald-700 font-semibold">Auto-wished on date</span>
                       </div>
                     ))
                   )}
@@ -768,22 +756,7 @@ export default function AdminDashboard() {
                           <div className="font-medium">{a.fullName}{a.spouseName ? ` & ${a.spouseName}` : ''}</div>
                           <div className="text-xs text-[#0B1F3A]/60">{a.daysUntil === 0 ? 'Today!' : `In ${a.daysUntil} days`}</div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await api.post('/pastoral/greetings/send', {
-                              memberId: a.id,
-                              occasionType: 'ANNIVERSARY',
-                              language: 'EN',
-                              message: `Happy Wedding Anniversary ${a.fullName}! Wishing you God's continued blessings.`,
-                            });
-                            const gRes = await api.get('/pastoral/greetings/history');
-                            setGreetingLogs(gRes.data);
-                          }}
-                          className="text-xs bg-[#D4AF37] text-[#0B1F3A] px-2.5 py-1 rounded font-semibold"
-                        >
-                          Send Wish
-                        </button>
+                        <span className="text-xs text-emerald-700 font-semibold">Auto-wished on date</span>
                       </div>
                     ))
                   )}
@@ -1104,7 +1077,7 @@ export default function AdminDashboard() {
                   <input required placeholder="Stream Title *" value={streamForm.title} onChange={(e) => setStreamForm({ ...streamForm, title: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
                   <div className="grid grid-cols-2 gap-2">
                     <input required type="date" value={streamForm.date} onChange={(e) => setStreamForm({ ...streamForm, date: e.target.value })} className="px-3 py-2 border rounded bg-white" />
-                    <input placeholder="Time (e.g., 10:30 AM)" value={streamForm.time} onChange={(e) => setStreamForm({ ...streamForm, time: e.target.value })} className="px-3 py-2 border rounded bg-white" />
+                    <input type="time" value={streamForm.time} onChange={(e) => setStreamForm({ ...streamForm, time: e.target.value })} className="px-3 py-2 border rounded bg-white" />
                   </div>
                   <input required placeholder="YouTube URL *" value={streamForm.youtubeUrl} onChange={(e) => setStreamForm({ ...streamForm, youtubeUrl: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
                   <input placeholder="Description" value={streamForm.description} onChange={(e) => setStreamForm({ ...streamForm, description: e.target.value })} className="w-full px-3 py-2 border rounded bg-white" />
@@ -1283,7 +1256,7 @@ export default function AdminDashboard() {
                 <option value="Special Church Events">Special Church Events</option>
               </select>
               <input required type="date" value={newEvent.startDate} onChange={(e) => setNewEvent({ ...newEvent, startDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
-              <input placeholder="Time (e.g., 10:30 AM)" value={newEvent.time} onChange={(e) => setNewEvent({ ...newEvent, time: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+              <input type="time" value={newEvent.time} onChange={(e) => setNewEvent({ ...newEvent, time: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input placeholder="Venue" value={newEvent.venue} onChange={(e) => setNewEvent({ ...newEvent, venue: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input placeholder="Google Maps Link (optional)" value={newEvent.mapUrl} onChange={(e) => setNewEvent({ ...newEvent, mapUrl: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input placeholder="Coordinator Name" value={newEvent.responsiblePerson} onChange={(e) => setNewEvent({ ...newEvent, responsiblePerson: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
@@ -1658,7 +1631,10 @@ export default function AdminDashboard() {
                       setNewFestival({
                         name: 'Church Thanksgiving & Harvest Festival',
                         startDate: new Date().toISOString().slice(0, 10),
+                        eventTime: '09:00',
                         venue: 'Main Church Sanctuary',
+                        coordinator: 'Parish Pastor',
+                        description: 'Annual Thanksgiving & Harvest Festival service with special songs and fellowship.',
                       })
                     }
                     className="px-2.5 py-1 text-xs font-semibold border border-[#D4AF37] rounded text-[#0B1F3A] bg-[#F8F5EE]"
@@ -1666,8 +1642,14 @@ export default function AdminDashboard() {
                     Load Template
                   </button>
                 </div>
-                <input required placeholder="Festival Name" value={newFestival.name} onChange={(e) => setNewFestival({ ...newFestival, name: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
-                <input required type="date" value={newFestival.startDate} onChange={(e) => setNewFestival({ ...newFestival, startDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+                <input required placeholder="Festival Name *" value={newFestival.name} onChange={(e) => setNewFestival({ ...newFestival, name: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+                <div className="grid grid-cols-2 gap-2">
+                  <input required type="date" value={newFestival.startDate} onChange={(e) => setNewFestival({ ...newFestival, startDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+                  <input type="time" value={newFestival.eventTime} onChange={(e) => setNewFestival({ ...newFestival, eventTime: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+                </div>
+                <input placeholder="Location / Venue" value={newFestival.venue} onChange={(e) => setNewFestival({ ...newFestival, venue: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+                <input placeholder="Host / Coordinator Name" value={newFestival.coordinator} onChange={(e) => setNewFestival({ ...newFestival, coordinator: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+                <textarea rows={2} placeholder="Festival Details / Purpose" value={newFestival.description} onChange={(e) => setNewFestival({ ...newFestival, description: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
                 <button type="submit" className="w-full bg-[#0B1F3A] text-white px-5 py-2.5 rounded-lg text-sm font-semibold">Save Festival</button>
               </form>
 
@@ -1944,18 +1926,8 @@ export default function AdminDashboard() {
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
-              <div className="grid grid-cols-2 gap-2">
-                <input type="date" value={ppForm.startDate} onChange={(e) => setPpForm({ ...ppForm, startDate: e.target.value })} className="px-3 py-2 border rounded bg-white text-slate-900" />
-                <input type="date" value={ppForm.expiryDate} onChange={(e) => setPpForm({ ...ppForm, expiryDate: e.target.value })} className="px-3 py-2 border rounded bg-white text-slate-900" />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <input type="number" min={1} max={10} value={ppForm.priority} onChange={(e) => setPpForm({ ...ppForm, priority: Number(e.target.value) })} placeholder="Priority" className="px-3 py-2 border rounded bg-white text-slate-900" />
-                <select value={ppForm.status} onChange={(e) => setPpForm({ ...ppForm, status: e.target.value })} className="px-3 py-2 border rounded bg-white text-slate-900">
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="ANSWERED">ANSWERED</option>
-                </select>
-              </div>
-              <textarea required rows={3} placeholder="Description *" value={ppForm.description} onChange={(e) => setPpForm({ ...ppForm, description: e.target.value })} className="w-full p-3 border rounded bg-white text-slate-900 placeholder:text-slate-400" />
+              <input type="date" value={ppForm.startDate} onChange={(e) => setPpForm({ ...ppForm, startDate: e.target.value })} className="w-full px-3 py-2 border rounded bg-white text-slate-900" />
+              <textarea required rows={4} placeholder="List Prayer Points (one per line) *" value={ppForm.description} onChange={(e) => setPpForm({ ...ppForm, description: e.target.value })} className="w-full p-3 border rounded bg-white text-slate-900 placeholder:text-slate-400" />
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={ppForm.isPublished} onChange={(e) => setPpForm({ ...ppForm, isPublished: e.target.checked })} />
                 Published
