@@ -108,7 +108,7 @@ export default function HomeScreen() {
     const isChristmas = todayMonth === 12 && todayDay === 25;
     const isNewYear = todayMonth === 1 && todayDay === 1;
 
-    const memberName = user?.member?.fullName || user?.fullName || 'Member';
+    const wishMemberName = user?.member?.fullName || user?.fullName || 'Member';
     const profilePhotoUrl = (user?.member as { profilePhoto?: string | null } | undefined)?.profilePhoto || null;
     const couplePhotoUrl = annivObj?.couplePhoto || (user?.member as { couplePhoto?: string | null } | undefined)?.couplePhoto || null;
     const spouseName = annivObj?.spouseName || '';
@@ -116,14 +116,14 @@ export default function HomeScreen() {
     const greetings: Array<{ title: string; verse: string; photo?: string | null }> = [];
     if (isBirthday) {
       greetings.push({
-        title: `Happy Birthday, ${memberName}!`,
+        title: `Happy Birthday, ${wishMemberName}!`,
         verse: '"The LORD bless you and keep you; the LORD make His face shine upon you." — Numbers 6:24-25',
         photo: profilePhotoUrl,
       });
     }
     if (isAnniversary) {
       greetings.push({
-        title: `Happy Wedding Anniversary, ${memberName}${spouseName ? ` & ${spouseName}` : ''}!`,
+        title: `Happy Wedding Anniversary, ${wishMemberName}${spouseName ? ` & ${spouseName}` : ''}!`,
         verse: '"Therefore what God has joined together, let no one separate." — Mark 10:9',
         photo: couplePhotoUrl || profilePhotoUrl,
       });
