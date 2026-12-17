@@ -114,6 +114,17 @@ app.use(
     },
   })
 );
+app.use(
+  '/uploads/announcements',
+  express.static(path.resolve(__dirname, '../uploads/announcements'), {
+    dotfiles: 'deny',
+    index: false,
+    redirect: false,
+    setHeaders: (res) => {
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    },
+  })
+);
 app.use('/api', apiLimiter);
 
 // Health check
