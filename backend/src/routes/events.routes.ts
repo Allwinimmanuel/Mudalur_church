@@ -1050,9 +1050,10 @@ router.patch(
         where: { id },
         data: { isPublished: Boolean(req.body.isPublished) },
       });
-      if (festival.isPublished && festival.churchId) {
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      if (festival.isPublished && authChurchId) {
         await notifyApprovedChurchMembers({
-          churchId: festival.churchId,
+          churchId: authChurchId,
           category: 'EVENT',
           title: `Festival: ${festival.name}`,
           message: [
