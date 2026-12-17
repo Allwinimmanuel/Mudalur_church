@@ -1175,6 +1175,20 @@ export default function AdminDashboard() {
                     <button type="button" onClick={async () => { const res = await api.get('/festivals/admin/all'); setAdminFestivals(res.data); }} className="text-xs font-semibold underline">
                       Load / Refresh
                     </button>
+                    {adminFestivals.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!confirm(`Delete all ${adminFestivals.length} festival records?`)) return;
+                          await Promise.allSettled(adminFestivals.map((f) => api.delete(`/festivals/${f.id}`)));
+                          setAdminFestivals([]);
+                          api.get('/dashboard/stats').then((r) => setStats(r.data)).catch(() => { });
+                        }}
+                        className="text-xs bg-red-600 text-white px-2.5 py-1 rounded font-semibold"
+                      >
+                        Clear All
+                      </button>
+                    )}
                   </div>
                 </div>
                 <table className="w-full text-sm text-left">
