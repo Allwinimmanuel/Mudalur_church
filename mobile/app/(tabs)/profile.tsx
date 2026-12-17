@@ -202,10 +202,10 @@ export default function ProfileScreen() {
         {(submissionStatus?.status || m?.dateOfBirth || weddingVal) ? (
           <View style={{ backgroundColor: '#FEF9E7', padding: 8, borderRadius: 8, gap: 4 }}>
             <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.navy }}>
-              Birthday Status: {m?.dateOfBirth ? 'APPROVED' : (submissionStatus?.status || 'NOT_SUBMITTED')}
+              Birthday Status: {m?.dateOfBirth ? 'APPROVED' : (submissionStatus?.status === 'APPROVED' ? 'NOT_SUBMITTED' : (submissionStatus?.status || 'NOT_SUBMITTED'))}
             </Text>
             <Text style={{ fontSize: 12, fontWeight: '700', color: COLORS.navy }}>
-              Anniversary Status: {weddingVal ? 'APPROVED' : (submissionStatus?.status || 'NOT_SUBMITTED')}
+              Anniversary Status: {weddingVal ? 'APPROVED' : (submissionStatus?.status === 'APPROVED' ? 'NOT_SUBMITTED' : (submissionStatus?.status || 'NOT_SUBMITTED'))}
             </Text>
             {submissionStatus?.reason ? (
               <Text style={{ fontSize: 12, color: '#B91C1C', marginTop: 2 }}>

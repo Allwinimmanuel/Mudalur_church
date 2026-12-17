@@ -155,8 +155,8 @@ export default function AnnouncementsScreen() {
                   {photoUrl ? (
                     <Image
                       source={{ uri: photoUrl }}
-                      style={{ width: '100%', height: 180, borderRadius: 10, marginTop: 10, backgroundColor: '#F1F5F9' }}
-                      resizeMode="cover"
+                      style={{ width: '100%', height: 220, borderRadius: 10, marginTop: 10, backgroundColor: '#F1F5F9' }}
+                      resizeMode="contain"
                     />
                   ) : null}
                 </>

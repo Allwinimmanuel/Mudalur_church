@@ -1050,6 +1050,19 @@ router.patch(
         where: { id },
         data: { isPublished: Boolean(req.body.isPublished) },
       });
+      if (festival.isPublished && festival.churchId) {
+        await notifyApprovedChurchMembers({
+          churchId: festival.churchId,
+          category: 'EVENT',
+          title: `Festival: ${festival.name}`,
+          message: [
+            `${festival.name} on ${festival.startDate.toLocaleDateString('en-IN')}`,
+            festival.venue ? `Venue: ${festival.venue}` : '',
+            festival.description ? festival.description.slice(0, 120) : '',
+          ].filter(Boolean).join(' • '),
+          dedupKey: `FESTIVAL_PUBLISHED:${festival.id}:${Date.now()}`,
+        });
+      }
       res.json(festival);
     } catch (err) {
       console.error('publish festival error:', err);

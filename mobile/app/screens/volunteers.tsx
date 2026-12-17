@@ -188,9 +188,9 @@ export default function VolunteersScreen() {
               </View>
               {meta.schedule ? <Text style={styles.meta}>Schedule: {meta.schedule}</Text> : null}
               {meta.leaders ? <Text style={styles.meta}>Leaders: {meta.leaders}</Text> : null}
-              {meta.messages.length > 0 ? (
+              {(meta.messages || []).length > 0 ? (
                 <Text style={[styles.meta, { color: '#0369A1', fontWeight: '700' }]}>
-                  Messages ({meta.messages.length}) · Tap to view
+                  Messages ({(meta.messages || []).length}) · Tap to view
                 </Text>
               ) : null}
               {meta.reports.length > 0 && (

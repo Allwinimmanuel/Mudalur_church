@@ -144,6 +144,16 @@ router.post('/prayer-points', requireAuth, enforceTenantScope, requireRole('SUPE
     items.unshift(item);
     await savePrayerPoints(items);
     await logActivity({ userId: req.user?.userId, action: 'CREATE_PRAYER_POINT', entity: 'PrayerPoint', details: item.title, ipAddress: req.ip });
+    const churchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+    if (item.isPublished && churchId) {
+      await notifyApprovedChurchMembers({
+        churchId,
+        category: 'GENERAL',
+        title: `Prayer Point: ${item.title}`,
+        message: `${item.startDate} • ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} — ${item.description}`,
+        dedupKey: `PRAYER_POINT:${item.id}`,
+      });
+    }
     res.status(201).json(item);
   } catch (err) {
     console.error('create prayer-point error:', err);

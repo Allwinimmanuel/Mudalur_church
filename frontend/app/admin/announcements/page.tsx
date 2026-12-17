@@ -204,6 +204,7 @@ export default function AdminAnnouncementsPage() {
         }
       }
       setMessage(`Published announcement: ${form.title} (${notifiedCount} member(s) notified).`);
+      setTimeout(() => setMessage(''), 5000);
       setCompressedInfo('');
       setForm({
         title: '',
@@ -344,7 +345,7 @@ export default function AdminAnnouncementsPage() {
                 className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
               />
               <input
-                placeholder="Wedding Date & Time"
+                type="datetime-local"
                 value={form.weddingDateTime}
                 onChange={(e) => setForm({ ...form, weddingDateTime: e.target.value })}
                 className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
@@ -400,13 +401,13 @@ export default function AdminAnnouncementsPage() {
                 className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
               />
               <input
-                placeholder="Date of Passing"
+                type="date"
                 value={form.passingDate}
                 onChange={(e) => setForm({ ...form, passingDate: e.target.value })}
                 className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
               />
               <input
-                placeholder="Funeral Service Date & Time"
+                type="datetime-local"
                 value={form.funeralDateTime}
                 onChange={(e) => setForm({ ...form, funeralDateTime: e.target.value })}
                 className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"

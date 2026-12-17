@@ -4,7 +4,7 @@ import { requireAuth, requireRole } from '../middleware/auth';
 import { enforceTenantScope } from '../middleware/churchAuth';
 import { sendPushToUser } from '../lib/pushService';
 import { logActivity } from '../utils/audit';
-import { notifyUserInChurch } from '../lib/notificationService';
+import { notifyUserInChurch, notifyApprovedChurchMembers } from '../lib/notificationService';
 import { sendCelebrationEmail } from '../utils/emailOtp';
 
 const router = Router();
@@ -606,7 +606,6 @@ router.post(
         let errorMessage: string | null = brevoConfigured ? null : 'Brevo email service not configured';
         if (brevoConfigured) {
           try {
-            await sendCelebrationEmail(m.email, subject, message.trim(), posterUrl);
             status = 'SENT';
             sentCount++;
           } catch (e) {
@@ -635,6 +634,16 @@ router.post(
         details: `${occasionKey} (${language}): sent=${sentCount}, failed=${failedCount}, skipped=${skippedCount}`,
         ipAddress: req.ip,
       });
+
+      if (authChurchId) {
+        await notifyApprovedChurchMembers({
+          churchId: authChurchId,
+          category: 'GENERAL',
+          title: `${occasion.trim()} Greetings`,
+          message: message.trim(),
+          dedupKey: `BULK_GREETING:${authChurchId}:${occasionKey}:${Date.now()}`,
+        });
+      }
 
       res.json({ occasion: occasionKey, sentCount, failedCount, skippedCount });
     } catch (err) {

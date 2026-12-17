@@ -96,7 +96,13 @@ export default function OrderOfServiceScreen() {
                       <Text style={styles.itemMeta}>Scripture: {item.bibleReference}</Text>
                     ) : null}
                     {item.songInfo ? (
-                      <Text style={styles.itemMeta}>Song: {item.songInfo}</Text>
+                      <View style={{ marginTop: 6, gap: 8, backgroundColor: '#F8FAFC', padding: 10, borderRadius: 8 }}>
+                        {item.songInfo.split(/\n\s*\n/).map((stanza, sIdx) => (
+                          <Text key={sIdx} style={{ fontSize: 13, color: COLORS.navy, lineHeight: 21 }}>
+                            {stanza.trim()}
+                          </Text>
+                        ))}
+                      </View>
                     ) : null}
                   </View>
                 </View>

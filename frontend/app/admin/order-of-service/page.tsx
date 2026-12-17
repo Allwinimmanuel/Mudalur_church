@@ -165,10 +165,21 @@ export default function AdminOrderOfServicePage() {
                   value={it.songInfo || it.bibleReference || ''}
                   onChange={(e) => {
                     const next = [...items];
-                    next[idx] = { ...next[idx], songInfo: e.target.value, bibleReference: e.target.value };
+                    next[idx] = { ...next[idx], songInfo: e.target.value, bibleReference: '' };
                     setItems(next);
                   }}
                 />
+                {items.length > 1 && (
+                  <div className="md:col-span-3 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setItems(items.filter((_, i) => i !== idx))}
+                      className="text-xs text-red-600 font-semibold hover:underline"
+                    >
+                      Remove Item
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

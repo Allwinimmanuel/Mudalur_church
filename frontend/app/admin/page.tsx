@@ -636,7 +636,7 @@ export default function AdminDashboard() {
               )}
               <input required placeholder="Assigned Pastor / Elder" value={newVisit.assignedTo} onChange={(e) => setNewVisit({ ...newVisit, assignedTo: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <div className="grid grid-cols-2 gap-2">
-                <input required type="date" value={newVisit.visitDate} onChange={(e) => setNewVisit({ ...newVisit, visitDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+                <input required type="date" min={new Date().toISOString().slice(0, 10)} value={newVisit.visitDate} onChange={(e) => setNewVisit({ ...newVisit, visitDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
                 <input type="time" value={newVisit.visitTime} onChange={(e) => setNewVisit({ ...newVisit, visitTime: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               </div>
               <input required placeholder="Visit Purpose (e.g., Birthday Prayer)" value={newVisit.purpose} onChange={(e) => setNewVisit({ ...newVisit, purpose: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
@@ -1030,7 +1030,7 @@ export default function AdminDashboard() {
                 <option value="Mission and Outreach">Mission and Outreach</option>
                 <option value="Special Church Events">Special Church Events</option>
               </select>
-              <input required type="date" value={newEvent.startDate} onChange={(e) => setNewEvent({ ...newEvent, startDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+              <input required type="date" min={new Date().toISOString().slice(0, 10)} value={newEvent.startDate} onChange={(e) => setNewEvent({ ...newEvent, startDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input type="time" value={newEvent.time} onChange={(e) => setNewEvent({ ...newEvent, time: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input placeholder="Venue" value={newEvent.venue} onChange={(e) => setNewEvent({ ...newEvent, venue: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
               <input placeholder="Google Maps Link (optional)" value={newEvent.mapUrl} onChange={(e) => setNewEvent({ ...newEvent, mapUrl: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
@@ -1145,7 +1145,7 @@ export default function AdminDashboard() {
                 </div>
                 <input required placeholder="Festival Name *" value={newFestival.name} onChange={(e) => setNewFestival({ ...newFestival, name: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
                 <div className="grid grid-cols-2 gap-2">
-                  <input required type="date" value={newFestival.startDate} onChange={(e) => setNewFestival({ ...newFestival, startDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
+                  <input required type="date" min={new Date().toISOString().slice(0, 10)} value={newFestival.startDate} onChange={(e) => setNewFestival({ ...newFestival, startDate: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
                   <input type="time" value={newFestival.eventTime} onChange={(e) => setNewFestival({ ...newFestival, eventTime: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
                 </div>
                 <input placeholder="Location / Venue" value={newFestival.venue} onChange={(e) => setNewFestival({ ...newFestival, venue: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-[#0B1F3A]" />
@@ -1321,7 +1321,7 @@ export default function AdminDashboard() {
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
-              <input type="date" value={ppForm.startDate} onChange={(e) => setPpForm({ ...ppForm, startDate: e.target.value })} className="w-full px-3 py-2 border rounded bg-white text-slate-900" />
+              <input type="date" min={new Date().toISOString().slice(0, 10)} value={ppForm.startDate} onChange={(e) => setPpForm({ ...ppForm, startDate: e.target.value })} className="w-full px-3 py-2 border rounded bg-white text-slate-900" />
               <textarea required rows={4} placeholder="List Prayer Points (one per line) *" value={ppForm.description} onChange={(e) => setPpForm({ ...ppForm, description: e.target.value })} className="w-full p-3 border rounded bg-white text-slate-900 placeholder:text-slate-400" />
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={ppForm.isPublished} onChange={(e) => setPpForm({ ...ppForm, isPublished: e.target.checked })} />

@@ -214,6 +214,12 @@ export default function PrayerScreen() {
         points.map((pt) => (
           <AppCard key={pt.id} style={{ marginBottom: 12 }}>
             <Text style={styles.pointTitle}>{pt.title}</Text>
+            {(pt.startDate || pt.createdAt) ? (
+              <Text style={{ fontSize: 12, color: COLORS.gold, fontWeight: '600', marginTop: 2 }}>
+                {new Date((pt.startDate || pt.createdAt)!).toLocaleDateString('en-IN')}
+                {pt.createdAt ? ` • ${new Date(pt.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : ''}
+              </Text>
+            ) : null}
             {pt.description ? <Text style={styles.pointDesc}>{pt.description}</Text> : null}
           </AppCard>
         ))

@@ -117,39 +117,6 @@ export default function NotificationsScreen() {
         </View>
       </View>
 
-      {visits.length > 0 ? (
-        <View style={{ paddingHorizontal: 14, paddingTop: 10, gap: 8 }}>
-          <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }}>Pastoral Home Visits</Text>
-          {visits.slice(0, 3).map((v) => (
-            <AppCard key={v.id} style={{ gap: 6, padding: 12 }}>
-              <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }}>
-                {v.purpose || 'Pastoral Home Visit'}
-              </Text>
-              <Text style={{ fontSize: 12, color: '#475569' }}>
-                Date: {String(v.visitDate).slice(0, 10)}{v.visitTime ? ` • Time: ${v.visitTime}` : ''}
-              </Text>
-              <Text style={{ fontSize: 12, color: '#475569' }}>
-                Pastor/Elder: {v.assignedTo || 'Parish Pastor'} · Status: {v.status}
-              </Text>
-              {v.notes ? <Text style={{ fontSize: 12, color: '#334155' }}>Notes: {v.notes}</Text> : null}
-              {v.status === 'SCHEDULED' ? (
-                <TouchableOpacity
-                  style={{ backgroundColor: '#15803D', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, alignSelf: 'flex-start' }}
-                  onPress={async () => {
-                    try {
-                      await apiFetch(`/api/pastoral/visits/${v.id}/member-confirm`, { method: 'POST' });
-                      setVisits((prev) => prev.map((x) => (x.id === v.id ? { ...x, status: 'COMPLETED' } : x)));
-                    } catch {}
-                  }}
-                >
-                  <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>✓ Visited &amp; Prayed</Text>
-                </TouchableOpacity>
-              ) : null}
-            </AppCard>
-          ))}
-        </View>
-      ) : null}
-
       {loading ? (
         <View style={styles.list}>
           <SkeletonCard />
@@ -172,7 +139,7 @@ export default function NotificationsScreen() {
           renderItem={({ item }) => (
             <AppCard style={!item.isRead ? { ...styles.card, ...styles.unreadCard } : styles.card}>
               <Text style={styles.title}>{item.title}</Text>
-              <Text style={styles.meta}>{item.category} • {new Date(item.createdAt).toLocaleDateString()}</Text>
+              <Text style={styles.meta}>{item.category} • {new Date(item.createdAt).toLocaleDateString('en-GB')}</Text>
               <Text style={styles.desc}>{item.message}</Text>
               {!item.isRead && (
                 <TouchableOpacity style={styles.readBtn} onPress={() => markRead(item.id)}>

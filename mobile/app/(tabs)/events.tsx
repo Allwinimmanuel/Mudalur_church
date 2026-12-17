@@ -22,7 +22,9 @@ interface EventItem {
   eventDate?: string;
   startDate?: string;
   eventTime?: string;
+  time?: string;
   location?: string;
+  venue?: string;
   coordinator?: string;
   category?: string;
 }
@@ -152,8 +154,8 @@ export default function EventsScreen() {
                   month: 'short',
                   year: 'numeric',
                 })}
-                {item.eventTime ? ` • ${item.eventTime}` : ''}
-                {item.location ? ` • ${item.location}` : ''}
+                {(item.eventTime || item.time) ? ` • ${item.eventTime || item.time}` : ''}
+                {(item.location || item.venue) ? ` • ${item.location || item.venue}` : ''}
               </Text>
             )}
             {item.coordinator ? (
@@ -185,11 +187,11 @@ export default function EventsScreen() {
               })}
             </Text>
           ) : null}
-          {selectedEvent?.eventTime ? (
-            <Text style={{ fontSize: 13, color: COLORS.navy }}>Time: {selectedEvent.eventTime}</Text>
+          {(selectedEvent?.eventTime || selectedEvent?.time) ? (
+            <Text style={{ fontSize: 13, color: COLORS.navy }}>Time: {selectedEvent.eventTime || selectedEvent.time}</Text>
           ) : null}
-          {selectedEvent?.location ? (
-            <Text style={{ fontSize: 13, color: COLORS.navy }}>Location: {selectedEvent.location}</Text>
+          {(selectedEvent?.location || selectedEvent?.venue) ? (
+            <Text style={{ fontSize: 13, color: COLORS.navy }}>Location: {selectedEvent.location || selectedEvent.venue}</Text>
           ) : null}
           {selectedEvent?.coordinator ? (
             <Text style={{ fontSize: 13, color: COLORS.navy }}>Coordinator: {selectedEvent.coordinator}</Text>
