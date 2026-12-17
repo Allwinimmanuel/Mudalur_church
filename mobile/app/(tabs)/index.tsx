@@ -36,7 +36,6 @@ const QUICK_LINKS = [
   { label: 'Tamil Bible', icon: 'book-outline' as const, route: '/screens/bible' as const },
   { label: 'Announcements', icon: 'megaphone-outline' as const, route: '/screens/announcements' as const },
   { label: 'Gallery', icon: 'images-outline' as const, route: '/screens/gallery' as const },
-  { label: 'Contact', icon: 'location-outline' as const, route: '/screens/contact' as const },
   { label: 'Wishes', icon: 'gift-outline' as const, route: '/screens/wishes' as const },
   { label: 'Sermons', icon: 'videocam-outline' as const, route: '/screens/sermons' as const },
   { label: 'Directory', icon: 'people-outline' as const, route: '/screens/directory' as const },

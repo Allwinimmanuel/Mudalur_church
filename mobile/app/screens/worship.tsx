@@ -14,13 +14,14 @@ interface Schedule {
 
 export default function WorshipScreen() {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [upcomingStreams, setUpcomingStreams] = useState<Array<{ id: string; title: string; date: string; time?: string; youtubeUrl: string; isPublished?: boolean }>>([]);
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     Promise.allSettled([
       apiFetch<{ schedules?: Schedule[] } | Schedule[]>('/api/worship-schedules'),
-      apiFetch<{ youtubeUrl?: string; channelUrl?: string }>('/api/live-config'),
+      apiFetch<{ youtubeUrl?: string; channelUrl?: string; upcomingStreams?: Array<{ id: string; title: string; date: string; time?: string; youtubeUrl: string; isPublished?: boolean }> }>('/api/live-config'),
     ])
       .then(([sRes, lRes]) => {
         if (sRes.status === 'fulfilled') {
@@ -28,6 +29,7 @@ export default function WorshipScreen() {
         }
         if (lRes.status === 'fulfilled') {
           setLiveUrl(lRes.value.youtubeUrl || lRes.value.channelUrl || null);
+          setUpcomingStreams((lRes.value.upcomingStreams || []).filter((st) => st.isPublished !== false));
         }
       })
       .finally(() => setLoading(false));
@@ -52,7 +54,17 @@ export default function WorshipScreen() {
         </TouchableOpacity>
       ) : null}
 
-      {schedules.length === 0 ? (
+      {upcomingStreams.map((st) => (
+        <TouchableOpacity key={st.id} activeOpacity={0.85} onPress={() => st.youtubeUrl && Linking.openURL(st.youtubeUrl)}>
+          <AppCard style={{ marginBottom: 10 }}>
+            <Text style={styles.title}>{st.title}</Text>
+            <Text style={styles.meta}>
+              {st.date}{st.time ? ` • ${st.time}` : ''} • Tap to watch on YouTube
+            </Text>
+          </AppCard>
+        </TouchableOpacity>
+      ))}
+      {schedules.length === 0 && upcomingStreams.length === 0 ? (
         <EmptyState icon="time-outline" title="No Worship Schedules" subtitle="Weekly worship timings will appear here." />
       ) : (
         schedules.map((s) => (

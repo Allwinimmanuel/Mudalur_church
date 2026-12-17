@@ -823,8 +823,8 @@ model OrderOfServiceItem {
   itemType       String  @map("item_type") @db.VarChar(60)
   title          String  @db.VarChar(255)
   assignedPerson String? @map("assigned_person") @db.VarChar(150)
-  bibleReference String? @map("bible_reference") @db.VarChar(150)
-  songInfo       String? @map("song_info") @db.VarChar(255)
+  bibleReference String? @map("bible_reference") @db.Text
+  songInfo       String? @map("song_info") @db.Text
   notes          String? @db.Text
 
   order OrderOfService @relation(fields: [orderId], references: [id], onDelete: Cascade)

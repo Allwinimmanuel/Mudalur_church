@@ -186,6 +186,33 @@ router.put(
         scheduledText: String(scheduledText || ''),
       };
       await saveLiveConfig(updated);
+      const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
+      const bodyStreams = Array.isArray((req.body as { upcomingStreams?: Array<{ title?: string; date?: string; time?: string }> }).upcomingStreams)
+        ? (req.body as { upcomingStreams: Array<{ title?: string; date?: string; time?: string }> }).upcomingStreams
+        : [];
+      const bodySermons = Array.isArray((req.body as { sermons?: Array<{ title?: string; date?: string }> }).sermons)
+        ? (req.body as { sermons: Array<{ title?: string; date?: string }> }).sermons
+        : [];
+      if (authChurchId && bodyStreams.length > (existing.upcomingStreams?.length || 0) && bodyStreams[0]?.title) {
+        const s = bodyStreams[0];
+        await notifyApprovedChurchMembers({
+          churchId: authChurchId,
+          category: 'EVENT',
+          title: `Upcoming Worship: ${s.title}`,
+          message: [s.title, s.date || '', s.time || ''].filter(Boolean).join(' • '),
+          dedupKey: `YT_STREAM:${authChurchId}:${Date.now()}`,
+        });
+      }
+      if (authChurchId && bodySermons.length > (existing.sermons?.length || 0) && bodySermons[0]?.title) {
+        const sr = bodySermons[0];
+        await notifyApprovedChurchMembers({
+          churchId: authChurchId,
+          category: 'EVENT',
+          title: `New Sermon: ${sr.title}`,
+          message: [sr.title, sr.date || ''].filter(Boolean).join(' • '),
+          dedupKey: `YT_SERMON:${authChurchId}:${Date.now()}`,
+        });
+      }
       res.json(updated);
     } catch (err) {
       console.error('put live-config error:', err);

@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   Switch,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
 import { apiFetch } from '../../src/api/client';
 import { useChurch } from '../../src/context/ChurchContext';
@@ -31,6 +32,7 @@ interface VisitItem {
 }
 
 export default function NotificationsScreen() {
+  const router = useRouter();
   const { activeChurch } = useChurch();
   const [items, setItems] = useState<NotifItem[]>([]);
   const [visits, setVisits] = useState<VisitItem[]>([]);
@@ -137,16 +139,29 @@ export default function NotificationsScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadNotifications(); }} />}
           ListEmptyComponent={<EmptyState title="No Notifications" subtitle="You are all caught up." />}
           renderItem={({ item }) => (
-            <AppCard style={!item.isRead ? { ...styles.card, ...styles.unreadCard } : styles.card}>
-              <Text style={styles.title}>{item.title}</Text>
-              <Text style={styles.meta}>{item.category} • {new Date(item.createdAt).toLocaleDateString('en-GB')}</Text>
-              <Text style={styles.desc}>{item.message}</Text>
-              {!item.isRead && (
-                <TouchableOpacity style={styles.readBtn} onPress={() => markRead(item.id)}>
-                  <Text style={styles.readText}>Mark as Read</Text>
-                </TouchableOpacity>
-              )}
-            </AppCard>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => {
+                const t = `${item.category} ${item.title}`.toLowerCase();
+                if (t.includes('pastoral')) router.push('/screens/pastoral-visits' as never);
+                else if (t.includes('prayer')) router.push('/(tabs)/prayer' as never);
+                else if (t.includes('event') || t.includes('festival') || t.includes('worship') || t.includes('sermon')) router.push('/(tabs)/events' as never);
+                else if (t.includes('ministry')) router.push('/screens/volunteers' as never);
+                else if (t.includes('வசனம்') || t.includes('verse')) router.push('/screens/daily-verse' as never);
+                else router.push('/screens/announcements' as never);
+              }}
+            >
+              <AppCard style={!item.isRead ? { ...styles.card, ...styles.unreadCard } : styles.card}>
+                <Text style={styles.title}>{item.title}</Text>
+                <Text style={styles.meta}>{item.category} • {new Date(item.createdAt).toLocaleDateString('en-GB')}</Text>
+                <Text style={styles.desc}>{item.message}</Text>
+                {!item.isRead && (
+                  <TouchableOpacity style={styles.readBtn} onPress={() => markRead(item.id)}>
+                    <Text style={styles.readText}>Mark as Read</Text>
+                  </TouchableOpacity>
+                )}
+              </AppCard>
+            </TouchableOpacity>
           )}
         />
       )}

@@ -150,7 +150,7 @@ router.post('/prayer-points', requireAuth, enforceTenantScope, requireRole('SUPE
         churchId,
         category: 'GENERAL',
         title: `Prayer Point: ${item.title}`,
-        message: `${item.startDate} • ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} — ${item.description}`,
+        message: `${item.startDate} • ${new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} — ${item.description}`,
         dedupKey: `PRAYER_POINT:${item.id}`,
       });
     }

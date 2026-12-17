@@ -29,6 +29,16 @@ interface EventItem {
   category?: string;
 }
 
+function formatTime12h(t?: string): string {
+  if (!t) return '';
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t.trim());
+  if (!m) return t;
+  let h = Number(m[1]);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${m[2]} ${ampm}`;
+}
+
 export default function EventsScreen() {
   const { activeChurch } = useChurch();
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -66,7 +76,14 @@ export default function EventsScreen() {
             ? festRes.value
             : festRes.value.festivals || []
           : [];
-      const list = [...evList, ...festList];
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const list = [...evList, ...festList].filter((item) => {
+        const dStr = item.eventDate || item.startDate;
+        if (!dStr) return true;
+        const d = new Date(dStr);
+        return Number.isNaN(d.getTime()) || d >= startOfToday;
+      });
       if (!isCancelled?.()) {
         setEvents(list);
         setError('');
@@ -154,7 +171,7 @@ export default function EventsScreen() {
                   month: 'short',
                   year: 'numeric',
                 })}
-                {(item.eventTime || item.time) ? ` • ${item.eventTime || item.time}` : ''}
+                {(item.eventTime || item.time) ? ` • ${formatTime12h(item.eventTime || item.time)}` : ''}
                 {(item.location || item.venue) ? ` • ${item.location || item.venue}` : ''}
               </Text>
             )}
@@ -188,7 +205,7 @@ export default function EventsScreen() {
             </Text>
           ) : null}
           {(selectedEvent?.eventTime || selectedEvent?.time) ? (
-            <Text style={{ fontSize: 13, color: COLORS.navy }}>Time: {selectedEvent.eventTime || selectedEvent.time}</Text>
+            <Text style={{ fontSize: 13, color: COLORS.navy }}>Time: {formatTime12h(selectedEvent.eventTime || selectedEvent.time)}</Text>
           ) : null}
           {(selectedEvent?.location || selectedEvent?.venue) ? (
             <Text style={{ fontSize: 13, color: COLORS.navy }}>Location: {selectedEvent.location || selectedEvent.venue}</Text>

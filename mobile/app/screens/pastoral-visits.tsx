@@ -66,7 +66,14 @@ export default function PastoralVisitsScreen() {
           <AppCard key={v.id} style={styles.card}>
             <Text style={styles.title}>{v.purpose || 'Pastoral Home Visit'}</Text>
             <Text style={styles.meta}>
-              Date: {String(v.visitDate).slice(0, 10)}{v.visitTime ? ` • Time: ${v.visitTime}` : ''}
+              Date: {new Date(v.visitDate).toLocaleDateString('en-GB')}{v.visitTime ? ` • Time: ${(() => {
+                const m = /^(\d{1,2}):(\d{2})$/.exec(v.visitTime.trim());
+                if (!m) return v.visitTime;
+                let h = Number(m[1]);
+                const ap = h >= 12 ? 'PM' : 'AM';
+                h = h % 12 || 12;
+                return `${h}:${m[2]} ${ap}`;
+              })()}` : ''}
             </Text>
             <Text style={styles.meta}>Pastor/Elder: {v.assignedTo || 'Parish Pastor'}</Text>
             <Text style={styles.status}>Status: {v.status}</Text>

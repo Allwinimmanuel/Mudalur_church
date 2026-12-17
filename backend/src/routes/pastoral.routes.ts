@@ -606,6 +606,7 @@ router.post(
         let errorMessage: string | null = brevoConfigured ? null : 'Brevo email service not configured';
         if (brevoConfigured) {
           try {
+            await sendCelebrationEmail(m.email, subject, message.trim(), posterUrl);
             status = 'SENT';
             sentCount++;
           } catch (e) {

@@ -356,9 +356,9 @@ export default function AdminVolunteersPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getHeaders() },
         body: JSON.stringify({
-          title: groupMsgTitle.trim(),
+          title: `[${selectedDept.name}] ${groupMsgTitle.trim()}`,
           content: groupMsgBody.trim(),
-          category: 'GENERAL',
+          category: 'MINISTRY',
           targetAudience: `GROUP:${selectedDept.id}`,
         }),
       });

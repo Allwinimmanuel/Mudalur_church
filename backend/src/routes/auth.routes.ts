@@ -725,7 +725,7 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.userId },
-      include: { role: true, member: { include: { family: true, ministry: true } } },
+      include: { role: true, member: { include: { family: true, ministry: true, anniversary: true } } },
     });
     if (!user) { res.status(404).json({ error: 'User not found' }); return; }
     res.json({ id: user.id, phone: user.phone, fullName: user.fullName, role: user.role.name, member: user.member });

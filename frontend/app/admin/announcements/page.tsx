@@ -344,12 +344,27 @@ export default function AdminAnnouncementsPage() {
                 onChange={(e) => setForm({ ...form, brideName: e.target.value })}
                 className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
               />
-              <input
-                type="datetime-local"
-                value={form.weddingDateTime}
-                onChange={(e) => setForm({ ...form, weddingDateTime: e.target.value })}
-                className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
-              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  min={new Date().toISOString().slice(0, 10)}
+                  value={(form.weddingDateTime || '').split('T')[0] || ''}
+                  onChange={(e) => {
+                    const t = (form.weddingDateTime || '').split('T')[1] || '';
+                    setForm({ ...form, weddingDateTime: t ? `${e.target.value}T${t}` : e.target.value });
+                  }}
+                  className="border border-slate-300 rounded px-3 py-2 text-sm text-black bg-white"
+                />
+                <input
+                  type="time"
+                  value={(form.weddingDateTime || '').split('T')[1] || ''}
+                  onChange={(e) => {
+                    const d = (form.weddingDateTime || '').split('T')[0] || new Date().toISOString().slice(0, 10);
+                    setForm({ ...form, weddingDateTime: `${d}T${e.target.value}` });
+                  }}
+                  className="border border-slate-300 rounded px-3 py-2 text-sm text-black bg-white"
+                />
+              </div>
               <input
                 placeholder="Church / Location"
                 value={form.location}
@@ -408,6 +423,7 @@ export default function AdminAnnouncementsPage() {
               />
               <input
                 type="datetime-local"
+                min={new Date().toISOString().slice(0, 16)}
                 value={form.funeralDateTime}
                 onChange={(e) => setForm({ ...form, funeralDateTime: e.target.value })}
                 className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
