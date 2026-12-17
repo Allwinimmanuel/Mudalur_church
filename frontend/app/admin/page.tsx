@@ -234,7 +234,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (activeTab === 'DAILY VERSE') {
-      api.get('/daily-verse/admin').then((res) => setDailyVerseData(res.data)).catch(() => {});
+      api.get('/daily-verse/admin').then((res) => setDailyVerseData(res.data)).catch(() => { });
     }
   }, [activeTab]);
 
@@ -413,7 +413,6 @@ export default function AdminDashboard() {
             {[
               { label: 'Total Members', value: stats?.totalMembers ?? 0, icon: Users, tab: 'MEMBERS' as const },
               { label: 'Active Members', value: stats?.activeMembers ?? 0, icon: Users, tab: 'MEMBERS' as const },
-              { label: 'Total Songs', value: stats?.totalSongs ?? 0, icon: Music, tab: 'SONGS' as const },
               { label: 'Upcoming Festivals', value: stats?.upcomingFestivals ?? 0, icon: Calendar, tab: 'FESTIVALS' as const },
               { label: 'Pending Prayers', value: stats?.pendingPrayers ?? 0, icon: HeartHandshake, tab: 'PRAYER POINTS' as const },
               { label: 'Announcements', value: stats?.totalAnnouncements ?? 0, icon: Bell, tab: 'ANNOUNCEMENTS' as const },
