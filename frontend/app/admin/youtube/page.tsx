@@ -124,14 +124,6 @@ export default function AdminYoutubePage() {
                 <label className="block text-xs font-medium text-slate-700 mb-1">YouTube Channel Link *</label>
                 <input required placeholder="https://www.youtube.com/@..." value={config.channelUrl} onChange={(e) => setConfig({ ...config, channelUrl: e.target.value })} className="w-full border rounded px-3 py-2 text-sm text-black" />
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Channel ID (Optional)</label>
-                <input placeholder="Channel ID" value={config.channelId} onChange={(e) => setConfig({ ...config, channelId: e.target.value })} className="w-full border rounded px-3 py-2 text-sm text-black" />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Worship Schedule Text</label>
-                <input placeholder="Sunday Worship: 10:30 AM" value={config.scheduledText || ''} onChange={(e) => setConfig({ ...config, scheduledText: e.target.value })} className="w-full border rounded px-3 py-2 text-sm text-black" />
-              </div>
             </div>
             <label className="flex items-center gap-2 text-sm text-black">
               <input type="checkbox" checked={config.isLive} onChange={(e) => setConfig({ ...config, isLive: e.target.checked })} />
