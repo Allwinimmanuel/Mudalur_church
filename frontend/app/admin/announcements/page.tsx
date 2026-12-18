@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 
 import { API_ORIGIN } from '@/lib/apiConfig';
-import { validateFutureDateTime } from '@/lib/dateValidation';
+import { validateFutureDateTime, formatTime12h } from '@/lib/dateValidation';
 
 const API_URL = API_ORIGIN;
 
@@ -77,6 +77,11 @@ export default function AdminAnnouncementsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(''), 5000);
+    return () => clearTimeout(t);
+  }, [message]);
   const [search, setSearch] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [compressedInfo, setCompressedInfo] = useState('');
@@ -183,7 +188,7 @@ export default function AdminAnnouncementsPage() {
           'கர்த்தருக்குள் நித்திரையடைந்தவர்கள்',
           form.memberName ? `Name: ${form.memberName}${form.age ? ` (Age ${form.age})` : ''}` : '',
           form.passingDate ? `Date of Passing: ${form.passingDate}` : '',
-          form.funeralDateTime ? `Funeral: ${form.funeralDateTime}` : '',
+          form.funeralDateTime ? `Funeral: ${form.funeralDateTime.slice(0, 10)} ${formatTime12h(form.funeralDateTime)}` : '',
           form.funeralLocation ? `Location: ${form.funeralLocation}` : '',
           form.photoUrl ? `Photo: ${form.photoUrl}` : '',
           form.condolence || form.content,

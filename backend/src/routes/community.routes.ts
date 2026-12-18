@@ -293,14 +293,20 @@ router.get('/anniversaries/upcoming', requireAuth, enforceTenantScope, async (_r
 router.get('/announcements', async (req: Request, res: Response) => {
   try {
     let churchId = await resolvePublicChurchIdFromRequest(req);
-    if (churchId === null && req.headers.authorization?.startsWith('Bearer ')) {
+    let isAdminRequest = false;
+    if (req.headers.authorization?.startsWith('Bearer ')) {
       try {
         const token = req.headers.authorization.slice(7);
         const decoded = jwt.verify(token, resolveJwtSecret(), { algorithms: ['HS256'] }) as { churchId?: number; role?: string };
-        if (decoded?.role === 'SUPER_ADMIN' && req.headers['x-church-id']) {
-          churchId = Number(req.headers['x-church-id']) || null;
-        } else if (decoded?.churchId) {
-          churchId = decoded.churchId;
+        if (decoded?.role === 'CHURCH_ADMIN' || decoded?.role === 'SUPER_ADMIN') {
+          isAdminRequest = true;
+        }
+        if (churchId === null) {
+          if (decoded?.role === 'SUPER_ADMIN' && req.headers['x-church-id']) {
+            churchId = Number(req.headers['x-church-id']) || null;
+          } else if (decoded?.churchId) {
+            churchId = decoded.churchId;
+          }
         }
       } catch {
         // ignore invalid token for public fallback
@@ -323,7 +329,7 @@ router.get('/announcements', async (req: Request, res: Response) => {
         churchId,
         targetAudience: 'ALL',
         NOT: { category: { startsWith: 'MINISTRY' } },
-        publishedAt: { lte: now },
+        ...(isAdminRequest ? {} : { publishedAt: { lte: now } }),
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       orderBy: { publishedAt: 'desc' },

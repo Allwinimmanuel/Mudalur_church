@@ -117,6 +117,11 @@ export default function AdminVolunteersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(''), 5000);
+    return () => clearTimeout(t);
+  }, [message]);
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
 
@@ -538,6 +543,20 @@ export default function AdminVolunteersPage() {
               {sendingGroupMsg ? 'Sending...' : 'Send Notification to This Group Only'}
             </button>
           </form>
+
+          {parseMeta(selectedDept.description).reports.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-slate-200">
+              <h4 className="font-bold text-xs text-black uppercase">Published Messages ({parseMeta(selectedDept.description).reports.length})</h4>
+              <div className="space-y-2">
+                {parseMeta(selectedDept.description).reports.map((r, idx) => (
+                  <div key={idx} className="p-2.5 rounded border border-slate-200 bg-slate-50 text-xs text-black">
+                    <div className="font-bold">{r.title} {r.date ? `(${r.date})` : ''}</div>
+                    {r.summary ? <div className="mt-0.5 text-slate-700">{r.summary}</div> : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
         </div>
       )}

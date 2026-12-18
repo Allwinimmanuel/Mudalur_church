@@ -16,12 +16,13 @@ export default function WorshipScreen() {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [upcomingStreams, setUpcomingStreams] = useState<Array<{ id: string; title: string; date: string; time?: string; youtubeUrl: string; isPublished?: boolean }>>([]);
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
+  const [channelName, setChannelName] = useState<string>('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     Promise.allSettled([
       apiFetch<{ schedules?: Schedule[] } | Schedule[]>('/api/worship-schedules'),
-      apiFetch<{ youtubeUrl?: string; channelUrl?: string; upcomingStreams?: Array<{ id: string; title: string; date: string; time?: string; youtubeUrl: string; isPublished?: boolean }> }>('/api/live-config'),
+      apiFetch<{ channelName?: string; youtubeUrl?: string; channelUrl?: string; upcomingStreams?: Array<{ id: string; title: string; date: string; time?: string; youtubeUrl: string; isPublished?: boolean }> }>('/api/live-config'),
     ])
       .then(([sRes, lRes]) => {
         if (sRes.status === 'fulfilled') {
@@ -29,6 +30,7 @@ export default function WorshipScreen() {
         }
         if (lRes.status === 'fulfilled') {
           setLiveUrl(lRes.value.youtubeUrl || lRes.value.channelUrl || null);
+          setChannelName(lRes.value.channelName || '');
           setUpcomingStreams((lRes.value.upcomingStreams || []).filter((st) => st.isPublished !== false));
         }
       })
@@ -46,13 +48,6 @@ export default function WorshipScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {liveUrl ? (
-        <TouchableOpacity style={styles.liveCard} onPress={() => Linking.openURL(liveUrl)}>
-          <Text style={styles.liveBadge}>YOUTUBE LIVE</Text>
-          <Text style={styles.liveTitle}>Watch Church Worship Live</Text>
-          <Text style={styles.liveSub}>Tap to open YouTube stream</Text>
-        </TouchableOpacity>
-      ) : null}
 
       {upcomingStreams.map((st) => (
         <TouchableOpacity key={st.id} activeOpacity={0.85} onPress={() => st.youtubeUrl && Linking.openURL(st.youtubeUrl)}>

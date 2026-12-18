@@ -36,6 +36,11 @@ export default function AdminCalendarPage() {
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [dateFilter, setDateFilter] = useState('');
   const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(''), 5000);
+    return () => clearTimeout(t);
+  }, [message]);
   const [form, setForm] = useState({ name: '', startDate: '', venue: '', description: '', category: '' });
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [editForm, setEditForm] = useState({ name: '', startDate: '', venue: '', description: '', category: '', status: 'UPCOMING' });

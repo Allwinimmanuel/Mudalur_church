@@ -152,7 +152,14 @@ export default function VolunteersScreen() {
             <TouchableOpacity
               key={d.id}
               style={styles.card}
-              activeOpacity={1}
+              activeOpacity={0.85}
+              onPress={() => {
+                if (status !== 'APPROVED') {
+                  Alert.alert('Approval Required', 'You can view ministry messages once Admin approves your join request.');
+                  return;
+                }
+                setSelectedDept(d);
+              }}
             >
               <View style={styles.cardHeader}>
                 <Text style={styles.title}>{d.name}</Text>

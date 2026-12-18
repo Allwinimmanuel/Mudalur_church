@@ -111,11 +111,14 @@ router.get('/live-config', async (req: Request, res: Response) => {
     const churchId = await resolvePublicChurchIdFromRequest(req);
     const cfg = await readLiveConfig(churchId || undefined);
     const safeVideoId = cfg.videoId ? extractYouTubeVideoId(cfg.videoId) : null;
+    const todayStr = new Date().toISOString().slice(0, 10);
     const upcomingStreams = cfg.upcomingStreams
-      .filter((s: any) => s.isPublished)
+      .filter((s: any) => s.isPublished && String(s.date).slice(0, 10) >= todayStr)
       .sort((a: any, b: any) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
-    const recordings = cfg.recordings
-      .filter((r: any) => r.isPublished)
+    const finishedStreams = cfg.upcomingStreams.filter(
+      (s: any) => s.isPublished && String(s.date).slice(0, 10) < todayStr
+    );
+    const recordings = [...cfg.recordings.filter((r: any) => r.isPublished), ...finishedStreams]
       .sort((a: any, b: any) => String(b.date).localeCompare(String(a.date)));
     res.json({
       channelName: cfg.channelName,

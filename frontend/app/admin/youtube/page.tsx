@@ -40,6 +40,11 @@ export default function AdminYoutubePage() {
   });
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(''), 5000);
+    return () => clearTimeout(t);
+  }, [message]);
   const [error, setError] = useState('');
   const [streamTitle, setStreamTitle] = useState('');
   const [streamDate, setStreamDate] = useState('');
@@ -148,7 +153,9 @@ export default function AdminYoutubePage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    if (!streamTitle.trim() || !streamUrl.trim()) return;
+                    if (!streamTitle.trim()) { setError('Please enter Stream Title.'); return; }
+                    if (!streamDate) { setError('Please select a Date.'); return; }
+                    if (!streamUrl.trim()) { setError('Please enter YouTube URL.'); return; }
                     const dtErr = validateFutureDateTime(streamDate, streamTime);
                     if (dtErr) { setError(dtErr); return; }
                     setError('');
@@ -230,7 +237,10 @@ export default function AdminYoutubePage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    if (!recTitle.trim() || !recUrl.trim()) return;
+                    if (!recTitle.trim()) { setError('Please enter Sermon Title.'); return; }
+                    if (!recDate) { setError('Please select a Date.'); return; }
+                    if (!recUrl.trim()) { setError('Please enter YouTube Video / Audio URL.'); return; }
+                    setError('');
                     const updatedList = editingRecId
                       ? (config.recordings || []).map((r) =>
                           r.id === editingRecId
