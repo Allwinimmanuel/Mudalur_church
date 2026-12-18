@@ -377,9 +377,20 @@ export default function AdminVolunteersPage() {
       const pubData = await pubRes.json();
       if (!pubRes.ok) throw new Error(pubData.error || 'Failed to send group notification');
 
+      const newMsgItem = {
+        deptId: selectedDept.id,
+        deptName: selectedDept.name,
+        title: groupMsgTitle.trim(),
+        body: groupMsgBody.trim(),
+        sentAt: new Date().toISOString(),
+      };
+      try {
+        const prevLocal = JSON.parse(localStorage.getItem('ministry_sent_messages') || '[]');
+        localStorage.setItem('ministry_sent_messages', JSON.stringify([newMsgItem, ...prevLocal].slice(0, 50)));
+      } catch {}
       const currentMeta = parseMeta(selectedDept.description);
       const nextMessages = [
-        { title: groupMsgTitle.trim(), body: groupMsgBody.trim(), sentAt: new Date().toISOString() },
+        { title: groupMsgTitle.trim(), body: groupMsgBody.trim(), sentAt: newMsgItem.sentAt },
         ...((currentMeta as any).messages || []),
       ];
       const nextDesc = JSON.stringify({ ...currentMeta, messages: nextMessages });
@@ -577,12 +588,17 @@ export default function AdminVolunteersPage() {
 
       {/* All Published Ministry Messages */}
       {(() => {
-        const allMsgs = departments.flatMap((d) =>
+        const dbMsgs = departments.flatMap((d) =>
           (((parseMeta(d.description) as any).messages || []) as Array<{ title: string; body: string; sentAt?: string }>).map((m) => ({
             ...m,
             deptName: d.name,
           }))
         );
+        let localMsgs: Array<{ deptName: string; title: string; body: string; sentAt?: string }> = [];
+        try {
+          localMsgs = JSON.parse(localStorage.getItem('ministry_sent_messages') || '[]');
+        } catch {}
+        const allMsgs = dbMsgs.length > 0 ? dbMsgs : localMsgs;
         if (allMsgs.length === 0) return null;
         return (
           <div className="bg-white p-4 rounded-xl border border-slate-300 space-y-2">
