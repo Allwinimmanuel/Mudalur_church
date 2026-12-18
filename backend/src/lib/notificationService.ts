@@ -16,10 +16,15 @@ interface NotifyChurchInput {
 export async function notifyApprovedChurchMembers(input: NotifyChurchInput): Promise<number> {
   const { churchId, category, title, message, dedupKey, announcementId } = input;
   if (!churchId) return 0;
-  const memberships = await prisma.memberChurch.findMany({
-    where: { churchId, approvalStatus: 'APPROVED', isActive: true, user: { role: { name: 'MEMBER' } } },
+  const rawMemberships = await prisma.memberChurch.findMany({
+    where: { churchId, approvalStatus: 'APPROVED', isActive: true },
     select: { userId: true },
   });
+  const memberUsers = await prisma.user.findMany({
+    where: { id: { in: rawMemberships.map((m) => m.userId) }, role: { name: { notIn: ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'] } } },
+    select: { id: true },
+  });
+  const memberships = memberUsers.map((u) => ({ userId: u.id }));
 
   let createdCount = 0;
   for (const { userId } of memberships) {
@@ -221,10 +226,15 @@ export async function notifyChurchAdminsAndPastors(input: {
 }): Promise<number> {
   const { churchId, category, title, message, dedupKey } = input;
   if (!churchId) return 0;
-  const memberships = await prisma.memberChurch.findMany({
-    where: { churchId, approvalStatus: 'APPROVED', isActive: true, user: { role: { name: 'MEMBER' } } },
+  const rawMemberships = await prisma.memberChurch.findMany({
+    where: { churchId, approvalStatus: 'APPROVED', isActive: true },
     select: { userId: true },
   });
+  const memberUsers = await prisma.user.findMany({
+    where: { id: { in: rawMemberships.map((m) => m.userId) }, role: { name: { notIn: ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'] } } },
+    select: { id: true },
+  });
+  const memberships = memberUsers.map((u) => ({ userId: u.id }));
   const ids = memberships.map((m) => m.userId);
   if (ids.length === 0) return 0;
   const admins = await prisma.user.findMany({
