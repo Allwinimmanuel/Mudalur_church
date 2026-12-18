@@ -548,13 +548,35 @@ export default function AdminVolunteersPage() {
                 <p className="text-xs text-black"><strong>Leaders:</strong> {meta.leaders || 'Not set'}</p>
                 <p className="text-xs text-black"><strong>Past Event Reports:</strong> {meta.reports.length}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => openDeptEditor(d)}
-                className="w-full mt-2 px-3 py-1.5 bg-slate-900 text-white rounded text-xs font-semibold"
-              >
-                Manage Schedule, Leaders, Volunteers &amp; Reports
-              </button>
+              <div className="flex gap-2 mt-2">
+                <button
+                  type="button"
+                  onClick={() => openDeptEditor(d)}
+                  className="flex-1 px-3 py-1.5 bg-slate-900 text-white rounded text-xs font-semibold"
+                >
+                  Manage &amp; Send Message
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!window.confirm(`Delete "${d.name}"?`)) return;
+                    try {
+                      const res = await fetch(`${API_URL}/api/volunteers/departments/${d.id}`, {
+                        method: 'DELETE',
+                        headers: getHeaders(),
+                      });
+                      if (!res.ok) throw new Error('Failed to delete group');
+                      setMessage(`Deleted ministry group "${d.name}".`);
+                      void loadAll();
+                    } catch (err: any) {
+                      setError(err.message || 'Failed to delete group');
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-red-50 text-red-700 hover:bg-red-100 rounded text-xs font-semibold border border-red-200"
+                >
+                  Delete
+                </button>
+              </div>
             </div>
           );
         })}
