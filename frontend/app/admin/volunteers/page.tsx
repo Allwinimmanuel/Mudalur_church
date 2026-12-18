@@ -609,11 +609,26 @@ export default function AdminVolunteersPage() {
           const dept = departments.find((d) => String(d.id) === deptFilter);
           return dept ? m.deptName === dept.name : true;
         });
-        if (filteredMsgs.length === 0) return null;
+        if (allMsgs.length === 0) return null;
         return (
           <div className="bg-white p-4 rounded-xl border border-slate-300 space-y-2">
-            <h2 className="font-bold text-sm text-black">Published Ministry Messages ({filteredMsgs.length})</h2>
-            <div className="space-y-2 max-h-64 overflow-y-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold text-sm text-black">Published Ministry Messages ({filteredMsgs.length})</h2>
+              <select
+                value={deptFilter}
+                onChange={(e) => setDeptFilter(e.target.value)}
+                className="border border-slate-300 rounded px-2.5 py-1 text-xs text-black bg-white"
+              >
+                <option value="">All Ministry Groups</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={String(d.id)}>{d.name}</option>
+                ))}
+              </select>
+            </div>
+            {filteredMsgs.length === 0 ? (
+              <div className="text-xs text-slate-500 py-2">No messages published for this group yet.</div>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto">
               {filteredMsgs.map((m: any, idx: number) => (
                 <div key={idx} className="p-2.5 rounded border border-slate-200 bg-slate-50 text-xs text-black flex justify-between items-start gap-2">
                   <div>
@@ -651,6 +666,7 @@ export default function AdminVolunteersPage() {
                 </div>
               ))}
             </div>
+            )}
           </div>
         );
       })()}
