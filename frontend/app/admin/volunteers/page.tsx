@@ -575,6 +575,30 @@ export default function AdminVolunteersPage() {
         </div>
       )}
 
+      {/* All Published Ministry Messages */}
+      {(() => {
+        const allMsgs = departments.flatMap((d) =>
+          (((parseMeta(d.description) as any).messages || []) as Array<{ title: string; body: string; sentAt?: string }>).map((m) => ({
+            ...m,
+            deptName: d.name,
+          }))
+        );
+        if (allMsgs.length === 0) return null;
+        return (
+          <div className="bg-white p-4 rounded-xl border border-slate-300 space-y-2">
+            <h2 className="font-bold text-sm text-black">Published Ministry Messages ({allMsgs.length})</h2>
+            <div className="space-y-2">
+              {allMsgs.map((m, idx) => (
+                <div key={idx} className="p-2.5 rounded border border-slate-200 bg-slate-50 text-xs text-black">
+                  <div className="font-bold text-indigo-900">{m.deptName} — {m.title} {m.sentAt ? `(${String(m.sentAt).slice(0, 10)})` : ''}</div>
+                  {m.body ? <div className="mt-0.5 text-slate-700">{m.body}</div> : null}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Volunteer Assignments Table */}
       <div className="bg-white p-3 rounded-xl border border-slate-300 flex flex-wrap gap-2">
         <input
