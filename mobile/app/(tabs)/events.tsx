@@ -46,6 +46,7 @@ export default function EventsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
+  const [filterTab, setFilterTab] = useState<'ALL' | 'EVENTS' | 'FESTIVALS'>('ALL');
 
   const loadEvents = useCallback(async (isCancelled?: () => boolean) => {
     const churchId = activeChurch?.id;
@@ -145,8 +146,32 @@ export default function EventsScreen() {
     <FlatList
       style={styles.container}
       contentContainerStyle={styles.list}
-      data={events}
-      keyExtractor={(item) => String(item.id)}
+      data={events.filter((item) => {
+        if (filterTab === 'FESTIVALS') return Boolean(item.name && !item.title);
+        if (filterTab === 'EVENTS') return Boolean(item.title);
+        return true;
+      })}
+      keyExtractor={(item, idx) => `${item.id}-${idx}`}
+      ListHeaderComponent={
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+          {(['ALL', 'EVENTS', 'FESTIVALS'] as const).map((tab) => (
+            <TouchableOpacity
+              key={tab}
+              onPress={() => setFilterTab(tab)}
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 7,
+                borderRadius: 20,
+                backgroundColor: filterTab === tab ? COLORS.navy : '#E2E8F0',
+              }}
+            >
+              <Text style={{ color: filterTab === tab ? '#FFFFFF' : COLORS.navy, fontWeight: '700', fontSize: 12 }}>
+                {tab === 'ALL' ? 'All' : tab === 'EVENTS' ? 'Events' : 'Festivals'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      }
       refreshControl={
         <RefreshControl
           refreshing={refreshing}

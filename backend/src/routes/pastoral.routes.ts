@@ -636,8 +636,9 @@ router.post(
         ipAddress: req.ip,
       });
 
+      let notifiedCount = 0;
       if (authChurchId) {
-        await notifyApprovedChurchMembers({
+        notifiedCount = await notifyApprovedChurchMembers({
           churchId: authChurchId,
           category: 'GENERAL',
           title: `${occasion.trim()} Greetings`,
@@ -646,7 +647,7 @@ router.post(
         });
       }
 
-      res.json({ occasion: occasionKey, sentCount, failedCount, skippedCount });
+      res.json({ occasion: occasionKey, sentCount, notifiedCount, failedCount, skippedCount });
     } catch (err) {
       console.error('greetings/bulk error:', err);
       res.status(500).json({ error: 'Failed to send bulk greeting.' });

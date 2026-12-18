@@ -1,6 +1,7 @@
 'use client';
 
 import { API_BASE_URL } from '@/lib/apiConfig';
+import { validateFutureDateTime } from '@/lib/dateValidation';
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -329,6 +330,12 @@ export default function AdminDashboard() {
 
   const handleCreateFestival = async (e: React.FormEvent) => {
     e.preventDefault();
+    const dtErr = validateFutureDateTime(newFestival.startDate, newFestival.eventTime);
+    if (dtErr) {
+      setFestMsg(dtErr);
+      alert(dtErr);
+      return;
+    }
     await api.post('/festivals', newFestival);
     setNewFestival({ name: '', startDate: '', eventTime: '', venue: 'Main Sanctuary', coordinator: '', description: '' });
     api.get('/festivals/admin/all').then((res) => setAdminFestivals(Array.isArray(res.data) ? res.data : [])).catch(() => { });
@@ -768,7 +775,20 @@ export default function AdminDashboard() {
                       confirm: true,
                       ...(ids.length > 0 ? { recipientMemberIds: ids } : {}),
                     });
-                    setBulkResult(`Sent to ${res.data.sentCount} church member(s)!`);
+                    setBulkResult(`Sent to ${res.data.notifiedCount || res.data.sentCount} church member(s)!`);
+                    try {
+                      const prev = JSON.parse(localStorage.getItem('sent_celebrations_log') || '[]');
+                      const next = [
+                        {
+                          occasion: bulkOccasion === 'Custom' ? customOccasion.trim() : bulkOccasion,
+                          message: bulkMessage,
+                          sentAt: new Date().toLocaleString('en-IN'),
+                          count: res.data.notifiedCount || res.data.sentCount,
+                        },
+                        ...prev,
+                      ].slice(0, 20);
+                      localStorage.setItem('sent_celebrations_log', JSON.stringify(next));
+                    } catch {}
                     setBulkMessage('');
                   } finally {
                     setPreviewLoading(false);
@@ -778,6 +798,38 @@ export default function AdminDashboard() {
               >
                 {previewLoading ? 'Sending...' : 'Send to All Church Members'}
               </button>
+              {typeof window !== 'undefined' && (() => {
+                try {
+                  const logs = JSON.parse(localStorage.getItem('sent_celebrations_log') || '[]') as Array<{ occasion: string; message: string; sentAt: string; count: number }>;
+                  if (!logs.length) return null;
+                  return (
+                    <div className="pt-4 border-t border-slate-200 space-y-2">
+                      <h4 className="font-bold text-xs uppercase text-slate-700">Sent Celebrations ({logs.length})</h4>
+                      {logs.map((g, idx) => (
+                        <div key={idx} className="p-2.5 rounded border border-slate-200 bg-slate-50 text-xs text-black flex justify-between items-start gap-2">
+                          <div>
+                            <div className="font-bold">{g.occasion} • {g.count} member(s) • {g.sentAt}</div>
+                            <div className="mt-0.5 text-slate-700">{g.message}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = logs.filter((_, i) => i !== idx);
+                              localStorage.setItem('sent_celebrations_log', JSON.stringify(next));
+                              setBulkResult('Removed from sent celebrations list.');
+                            }}
+                            className="px-2 py-1 bg-red-50 text-red-700 rounded text-xs font-medium shrink-0"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                } catch {
+                  return null;
+                }
+              })()}
             </div>
           </div>
         )}
