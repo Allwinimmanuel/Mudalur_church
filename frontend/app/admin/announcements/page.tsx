@@ -435,11 +435,15 @@ export default function AdminAnnouncementsPage() {
                 onChange={(e) => setForm({ ...form, age: e.target.value })}
                 className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
               />
-              <input
-                type="date"
-                value={form.passingDate}
-                onChange={(e) => setForm({ ...form, passingDate: e.target.value })}
-                className="border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Birth / Passing Date (பிறப்பு / இறப்பு தேதி)</label>
+                <input
+                  type="date"
+                  value={form.passingDate}
+                  onChange={(e) => setForm({ ...form, passingDate: e.target.value })}
+                  className="w-full border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
+                />
+              </div>
               />
               <input
                 type="datetime-local"
