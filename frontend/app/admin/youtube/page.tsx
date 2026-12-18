@@ -45,6 +45,11 @@ export default function AdminYoutubePage() {
     const t = setTimeout(() => setMessage(''), 5000);
     return () => clearTimeout(t);
   }, [message]);
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(''), 5000);
+    return () => clearTimeout(t);
+  }, [error]);
   const [error, setError] = useState('');
   const [streamTitle, setStreamTitle] = useState('');
   const [streamDate, setStreamDate] = useState('');

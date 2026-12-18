@@ -40,6 +40,11 @@ export default function AdminNotificationsPage() {
     const t = setTimeout(() => setMessage(''), 5000);
     return () => clearTimeout(t);
   }, [message]);
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(''), 5000);
+    return () => clearTimeout(t);
+  }, [error]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');

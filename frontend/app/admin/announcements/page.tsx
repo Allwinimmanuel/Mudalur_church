@@ -82,6 +82,11 @@ export default function AdminAnnouncementsPage() {
     const t = setTimeout(() => setMessage(''), 5000);
     return () => clearTimeout(t);
   }, [message]);
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(''), 5000);
+    return () => clearTimeout(t);
+  }, [error]);
   const [search, setSearch] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [compressedInfo, setCompressedInfo] = useState('');
