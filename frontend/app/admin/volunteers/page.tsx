@@ -695,6 +695,7 @@ export default function AdminVolunteersPage() {
 
       {/* Volunteer Assignments Table */}
       {viewTab === 'MEMBERS' && (
+      <>
       <div className="bg-white p-3 rounded-xl border border-slate-300 flex flex-wrap gap-2">
         <input
           placeholder="Search volunteer name..."
@@ -745,6 +746,7 @@ export default function AdminVolunteersPage() {
           </table>
         )}
       </div>
+      </>
       )}
     </div>
   );
