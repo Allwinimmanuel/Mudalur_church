@@ -532,6 +532,7 @@ export default function AdminVolunteersPage() {
           </div>
         </div>
       )}
+      {viewTab === 'GROUPS' && (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {departments.map((d) => {
           const meta = parseMeta(d.description);
@@ -558,6 +559,7 @@ export default function AdminVolunteersPage() {
           );
         })}
       </div>
+      )}
 
       {/* Selected Ministry Group Editor Modal */}
       {selectedDept && (
