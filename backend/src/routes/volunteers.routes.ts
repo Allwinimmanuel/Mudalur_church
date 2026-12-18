@@ -45,6 +45,29 @@ router.post('/departments', requireAuth, enforceTenantScope, requireRole(...ADMI
   }
 });
 
+router.delete('/departments/:id', requireAuth, enforceTenantScope, requireRole(...ADMIN_ROLES), async (req: Request, res: Response) => {
+  try {
+    const churchId = getChurchId(req);
+    const id = Number(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Valid department ID is required' });
+      return;
+    }
+    const existing = await prisma.volunteerDepartment.findFirst({
+      where: churchId ? { id, churchId } : { id },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Department not found' });
+      return;
+    }
+    await prisma.volunteerMembership.deleteMany({ where: { departmentId: id } });
+    await prisma.volunteerDepartment.delete({ where: { id } });
+    res.json({ deleted: true, id });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete department' });
+  }
+});
+
 // Volunteer Memberships
 router.get('/memberships', requireAuth, enforceTenantScope, requireRole(...ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
