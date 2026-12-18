@@ -444,7 +444,6 @@ export default function AdminAnnouncementsPage() {
                   className="w-full border border-slate-300 rounded px-3 py-2 text-sm text-black placeholder:text-slate-600 bg-white"
                 />
               </div>
-              />
               <input
                 type="datetime-local"
                 min={new Date().toISOString().slice(0, 16)}
