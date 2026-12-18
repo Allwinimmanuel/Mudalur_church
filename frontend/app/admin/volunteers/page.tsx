@@ -115,6 +115,7 @@ export default function AdminVolunteersPage() {
   const [memberships, setMemberships] = useState<MembershipRow[]>([]);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [viewTab, setViewTab] = useState<'GROUPS' | 'MESSAGES' | 'MEMBERS'>('GROUPS');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   useEffect(() => {
@@ -442,6 +443,27 @@ export default function AdminVolunteersPage() {
       {message && <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded text-sm font-medium">{message}</div>}
       {error && <div className="p-3 bg-rose-50 border border-rose-300 text-rose-900 rounded text-sm font-medium">{error}</div>}
 
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {(
+          [
+            { key: 'GROUPS', label: 'Ministry Groups' },
+            { key: 'MESSAGES', label: 'Published Messages' },
+            { key: 'MEMBERS', label: 'Volunteer Members' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setViewTab(t.key)}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold ${
+              viewTab === t.key ? 'bg-[#0B1F3A] text-white' : 'bg-white border border-slate-300 text-black hover:bg-slate-50'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <div className="bg-white p-4 rounded-xl border border-slate-300">
           <div className="text-xs font-semibold text-black">Ministry Groups</div>
@@ -592,7 +614,7 @@ export default function AdminVolunteersPage() {
       )}
 
       {/* All Published Ministry Messages */}
-      {(() => {
+      {viewTab === 'MESSAGES' && (() => {
         const dbMsgs = departments.flatMap((d) =>
           (((parseMeta(d.description) as any).messages || []) as Array<{ title: string; body: string; sentAt?: string }>).map((m) => ({
             ...m,
@@ -672,6 +694,7 @@ export default function AdminVolunteersPage() {
       })()}
 
       {/* Volunteer Assignments Table */}
+      {viewTab === 'MEMBERS' && (
       <div className="bg-white p-3 rounded-xl border border-slate-300 flex flex-wrap gap-2">
         <input
           placeholder="Search volunteer name..."
@@ -722,6 +745,7 @@ export default function AdminVolunteersPage() {
           </table>
         )}
       </div>
+      )}
     </div>
   );
 }
