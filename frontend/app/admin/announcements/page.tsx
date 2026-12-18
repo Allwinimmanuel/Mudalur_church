@@ -158,8 +158,8 @@ export default function AdminAnnouncementsPage() {
     e.preventDefault();
     setError('');
     setMessage('');
-    if (form.category === 'MARRIAGE' && form.marriageDate) {
-      const dtErr = validateFutureDateTime(form.marriageDate, form.marriageTime);
+    if (form.category === 'MARRIAGE' && form.weddingDateTime) {
+      const dtErr = validateFutureDateTime(form.weddingDateTime);
       if (dtErr) { setError(dtErr); return; }
     }
     if (form.category === 'DEATH' && form.funeralDateTime) {
