@@ -599,15 +599,50 @@ export default function AdminVolunteersPage() {
           localMsgs = JSON.parse(localStorage.getItem('ministry_sent_messages') || '[]');
         } catch {}
         const allMsgs = dbMsgs.length > 0 ? dbMsgs : localMsgs;
-        if (allMsgs.length === 0) return null;
+        const filteredMsgs = allMsgs.filter((m: any) => {
+          if (!deptFilter) return true;
+          const dept = departments.find((d) => String(d.id) === deptFilter);
+          return dept ? m.deptName === dept.name : true;
+        });
+        if (filteredMsgs.length === 0) return null;
         return (
           <div className="bg-white p-4 rounded-xl border border-slate-300 space-y-2">
-            <h2 className="font-bold text-sm text-black">Published Ministry Messages ({allMsgs.length})</h2>
-            <div className="space-y-2">
-              {allMsgs.map((m, idx) => (
-                <div key={idx} className="p-2.5 rounded border border-slate-200 bg-slate-50 text-xs text-black">
-                  <div className="font-bold text-indigo-900">{m.deptName} — {m.title} {m.sentAt ? `(${String(m.sentAt).slice(0, 10)})` : ''}</div>
-                  {m.body ? <div className="mt-0.5 text-slate-700">{m.body}</div> : null}
+            <h2 className="font-bold text-sm text-black">Published Ministry Messages ({filteredMsgs.length})</h2>
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {filteredMsgs.map((m: any, idx: number) => (
+                <div key={idx} className="p-2.5 rounded border border-slate-200 bg-slate-50 text-xs text-black flex justify-between items-start gap-2">
+                  <div>
+                    <div className="font-bold text-indigo-900">{m.deptName} — {m.title} {m.sentAt ? `(${String(m.sentAt).slice(0, 10)})` : ''}</div>
+                    {m.body ? <div className="mt-0.5 text-slate-700">{m.body}</div> : null}
+                  </div>
+                  <div className="flex gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const newTitle = window.prompt('Edit Message Title:', m.title);
+                        if (newTitle === null) return;
+                        const newBody = window.prompt('Edit Message Details:', m.body || '');
+                        if (newBody === null) return;
+                        const updated = localMsgs.map((x) => (x.sentAt === m.sentAt && x.title === m.title ? { ...x, title: newTitle.trim(), body: newBody.trim() } : x));
+                        localStorage.setItem('ministry_sent_messages', JSON.stringify(updated));
+                        setMessage('Ministry message updated.');
+                      }}
+                      className="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded text-xs font-medium"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = localMsgs.filter((x) => !(x.sentAt === m.sentAt && x.title === m.title));
+                        localStorage.setItem('ministry_sent_messages', JSON.stringify(updated));
+                        setMessage('Ministry message deleted.');
+                      }}
+                      className="px-2 py-1 bg-red-50 text-red-700 hover:bg-red-100 rounded text-xs font-medium"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
