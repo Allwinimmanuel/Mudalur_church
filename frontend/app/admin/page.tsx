@@ -154,7 +154,8 @@ export default function AdminDashboard() {
     if (ppMsg) timers.push(setTimeout(() => setPpMsg(''), 10000));
     if (inboxMsg) timers.push(setTimeout(() => setInboxMsg(''), 10000));
     if (songMsg) timers.push(setTimeout(() => setSongMsg(''), 10000));
-    if (festMsg) timers.push(setTimeout(() => setFestMsg(''), 10000));
+    if (festMsg) timers.push(setTimeout(() => setFestMsg(''), 5000));
+    if (bulkResult) timers.push(setTimeout(() => setBulkResult(''), 5000));
     return () => timers.forEach(clearTimeout);
   }, [liveMsg, bulkMessage, editSuccess, regMsg, ppMsg, inboxMsg, songMsg, festMsg]);
   const [festLoading, setFestLoading] = useState(false);
@@ -563,6 +564,8 @@ export default function AdminDashboard() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                const dtErr = validateFutureDateTime(newVisit.visitDate, newVisit.visitTime);
+                if (dtErr) { alert(dtErr); return; }
                 await api.post('/pastoral/visits', {
                   ...newVisit,
                   memberId: visitTargetType === 'member' && newVisit.memberId ? Number(newVisit.memberId) : undefined,
@@ -1062,6 +1065,8 @@ export default function AdminDashboard() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                const dtErr = validateFutureDateTime(newEvent.startDate, newEvent.time);
+                if (dtErr) { alert(dtErr); return; }
                 await api.post('/events', newEvent);
                 setNewEvent({ name: '', categoryGroup: 'Worship Services', startDate: '', time: '', venue: 'Main Sanctuary', mapUrl: '', responsiblePerson: '', description: '', isPublished: true });
                 const res = await api.get('/events/admin/all');

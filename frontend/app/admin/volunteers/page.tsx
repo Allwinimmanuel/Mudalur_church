@@ -377,6 +377,20 @@ export default function AdminVolunteersPage() {
       const pubData = await pubRes.json();
       if (!pubRes.ok) throw new Error(pubData.error || 'Failed to send group notification');
 
+      const currentMeta = parseMeta(selectedDept.description);
+      const nextMessages = [
+        { title: groupMsgTitle.trim(), body: groupMsgBody.trim(), sentAt: new Date().toISOString() },
+        ...((currentMeta as any).messages || []),
+      ];
+      const nextDesc = JSON.stringify({ ...currentMeta, messages: nextMessages });
+      await fetch(`${API_URL}/api/volunteers/departments/${selectedDept.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getHeaders() },
+        body: JSON.stringify({ name: selectedDept.name, description: nextDesc }),
+      }).catch(() => {});
+      setSelectedDept({ ...selectedDept, description: nextDesc });
+      void loadAll();
+
       setMessage(`Sent message to ${selectedDept.name} (${pubData.notified ?? 0} member(s) notified).`);
       setGroupMsgTitle('');
       setGroupMsgBody('');
@@ -544,14 +558,14 @@ export default function AdminVolunteersPage() {
             </button>
           </form>
 
-          {parseMeta(selectedDept.description).reports.length > 0 && (
+          {(((parseMeta(selectedDept.description) as any).messages || []).length > 0) && (
             <div className="space-y-2 pt-2 border-t border-slate-200">
-              <h4 className="font-bold text-xs text-black uppercase">Published Messages ({parseMeta(selectedDept.description).reports.length})</h4>
+              <h4 className="font-bold text-xs text-black uppercase">Published Messages ({((parseMeta(selectedDept.description) as any).messages || []).length})</h4>
               <div className="space-y-2">
-                {parseMeta(selectedDept.description).reports.map((r, idx) => (
+                {((parseMeta(selectedDept.description) as any).messages || []).map((m: { title: string; body: string; sentAt?: string }, idx: number) => (
                   <div key={idx} className="p-2.5 rounded border border-slate-200 bg-slate-50 text-xs text-black">
-                    <div className="font-bold">{r.title} {r.date ? `(${r.date})` : ''}</div>
-                    {r.summary ? <div className="mt-0.5 text-slate-700">{r.summary}</div> : null}
+                    <div className="font-bold">{m.title} {m.sentAt ? `(${String(m.sentAt).slice(0, 10)})` : ''}</div>
+                    {m.body ? <div className="mt-0.5 text-slate-700">{m.body}</div> : null}
                   </div>
                 ))}
               </div>

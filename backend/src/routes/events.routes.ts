@@ -147,7 +147,7 @@ router.get(
   requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'),
   async (req: Request, res: Response) => {
     try {
-      res.json(await readLiveConfig((req as any).scopedChurchId));
+      res.json(await readLiveConfig(Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined));
     } catch (err) {
       console.error('get admin live-config error:', err);
       res.status(500).json({ error: 'Failed to load admin live configuration' });
@@ -187,7 +187,7 @@ router.put(
         res.status(400).json({ error: 'A valid YouTube video URL or 11-character video ID is required when marking the stream LIVE.' });
         return;
       }
-      const existing = await readLiveConfig((req as any).scopedChurchId);
+      const existing = await readLiveConfig(Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
       const updated = {
         ...existing,
         channelName: channelName?.trim() || existing.channelName,
@@ -197,7 +197,7 @@ router.put(
         isLive: Boolean(isLive),
         scheduledText: String(scheduledText || ''),
       };
-      await saveLiveConfig(updated, (req as any).scopedChurchId);
+      await saveLiveConfig(updated, Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
       const authChurchId = (req as Request & { authorizedChurchId?: number }).authorizedChurchId;
       const bodyStreams = Array.isArray((req.body as { upcomingStreams?: Array<{ title?: string; date?: string; time?: string }> }).upcomingStreams)
         ? (req.body as { upcomingStreams: Array<{ title?: string; date?: string; time?: string }> }).upcomingStreams
@@ -251,7 +251,7 @@ router.post('/live-config/streams', requireAuth, enforceTenantScope, requireRole
       res.status(400).json({ error: 'Valid YouTube video URL is required.' });
       return;
     }
-    const cfg = await readLiveConfig((req as any).scopedChurchId);
+    const cfg = await readLiveConfig(Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     const item = {
       id: `stream-${Date.now()}`,
       title: String(title).trim(),
@@ -264,7 +264,7 @@ router.post('/live-config/streams', requireAuth, enforceTenantScope, requireRole
       isPublished: Boolean(isPublished),
     };
     cfg.upcomingStreams.push(item);
-    await saveLiveConfig(cfg, (req as any).scopedChurchId);
+    await saveLiveConfig(cfg, Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     res.status(201).json(item);
   } catch (err) {
     console.error('add stream error:', err);
@@ -274,7 +274,7 @@ router.post('/live-config/streams', requireAuth, enforceTenantScope, requireRole
 
 router.put('/live-config/streams/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
-    const cfg = await readLiveConfig((req as any).scopedChurchId);
+    const cfg = await readLiveConfig(Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     const idx = cfg.upcomingStreams.findIndex((s: any) => s.id === req.params.id);
     if (idx === -1) { res.status(404).json({ error: 'Stream not found' }); return; }
     const b = req.body;
@@ -293,7 +293,7 @@ router.put('/live-config/streams/:id', requireAuth, enforceTenantScope, requireR
       ...(b.youtubeUrl !== undefined ? { youtubeUrl: String(b.youtubeUrl).trim(), videoId, embedUrl: `https://www.youtube.com/embed/${videoId}` } : {}),
       ...(b.isPublished !== undefined ? { isPublished: Boolean(b.isPublished) } : {}),
     };
-    await saveLiveConfig(cfg, (req as any).scopedChurchId);
+    await saveLiveConfig(cfg, Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     res.json(cfg.upcomingStreams[idx]);
   } catch (err) {
     console.error('update stream error:', err);
@@ -303,9 +303,9 @@ router.put('/live-config/streams/:id', requireAuth, enforceTenantScope, requireR
 
 router.delete('/live-config/streams/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
-    const cfg = await readLiveConfig((req as any).scopedChurchId);
+    const cfg = await readLiveConfig(Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     cfg.upcomingStreams = cfg.upcomingStreams.filter((s: any) => s.id !== req.params.id);
-    await saveLiveConfig(cfg, (req as any).scopedChurchId);
+    await saveLiveConfig(cfg, Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     res.json({ message: 'Stream deleted' });
   } catch (err) {
     console.error('delete stream error:', err);
@@ -330,7 +330,7 @@ router.post('/live-config/recordings', requireAuth, enforceTenantScope, requireR
       res.status(400).json({ error: 'Valid YouTube video URL is required.' });
       return;
     }
-    const cfg = await readLiveConfig((req as any).scopedChurchId);
+    const cfg = await readLiveConfig(Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     const item = {
       id: `rec-${Date.now()}`,
       title: String(title).trim(),
@@ -344,7 +344,7 @@ router.post('/live-config/recordings', requireAuth, enforceTenantScope, requireR
       isPublished: Boolean(isPublished),
     };
     cfg.recordings.push(item);
-    await saveLiveConfig(cfg, (req as any).scopedChurchId);
+    await saveLiveConfig(cfg, Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     res.status(201).json(item);
   } catch (err) {
     console.error('add recording error:', err);
@@ -354,7 +354,7 @@ router.post('/live-config/recordings', requireAuth, enforceTenantScope, requireR
 
 router.put('/live-config/recordings/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
-    const cfg = await readLiveConfig((req as any).scopedChurchId);
+    const cfg = await readLiveConfig(Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     const idx = cfg.recordings.findIndex((r: any) => r.id === req.params.id);
     if (idx === -1) { res.status(404).json({ error: 'Recording not found' }); return; }
     const b = req.body;
@@ -373,7 +373,7 @@ router.put('/live-config/recordings/:id', requireAuth, enforceTenantScope, requi
       ...(b.youtubeUrl !== undefined ? { youtubeUrl: String(b.youtubeUrl).trim(), videoId, embedUrl: `https://www.youtube.com/embed/${videoId}`, thumbnailUrl: `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` } : {}),
       ...(b.isPublished !== undefined ? { isPublished: Boolean(b.isPublished) } : {}),
     };
-    await saveLiveConfig(cfg, (req as any).scopedChurchId);
+    await saveLiveConfig(cfg, Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     res.json(cfg.recordings[idx]);
   } catch (err) {
     console.error('update recording error:', err);
@@ -383,9 +383,9 @@ router.put('/live-config/recordings/:id', requireAuth, enforceTenantScope, requi
 
 router.delete('/live-config/recordings/:id', requireAuth, enforceTenantScope, requireRole('SUPER_ADMIN', 'CHURCH_ADMIN'), async (req: Request, res: Response) => {
   try {
-    const cfg = await readLiveConfig((req as any).scopedChurchId);
+    const cfg = await readLiveConfig(Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     cfg.recordings = cfg.recordings.filter((r: any) => r.id !== req.params.id);
-    await saveLiveConfig(cfg, (req as any).scopedChurchId);
+    await saveLiveConfig(cfg, Number((req as any).scopedChurchId || (req as any).user?.churchId || req.headers['x-church-id']) || undefined);
     res.json({ message: 'Recording deleted' });
   } catch (err) {
     console.error('delete recording error:', err);

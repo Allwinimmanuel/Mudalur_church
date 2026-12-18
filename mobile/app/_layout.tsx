@@ -84,7 +84,7 @@ function AuthGate({ children }: Readonly<{ children: React.ReactNode }>) {
         router.push('/screens/worship');
       } else if (cat === 'SERMON' || text.includes('sermon')) {
         router.push('/screens/sermons');
-      } else if (cat === 'WISH' || text.includes('wish') || text.includes('birthday') || text.includes('anniversary')) {
+      } else if (cat === 'WISH' || text.includes('wish') || text.includes('birthday') || text.includes('anniversary') || text.includes('greeting') || text.includes('celebration')) {
         router.push('/screens/wishes');
       } else if (cat === 'MINISTRY' || text.includes('ministry') || text.includes('fellowship') || text.includes('volunteer')) {
         router.push('/screens/volunteers');
