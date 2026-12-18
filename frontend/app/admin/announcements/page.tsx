@@ -177,7 +177,8 @@ export default function AdminAnnouncementsPage() {
         computedContent = [
           'கர்த்தரால் திருமணத்தில் இணைக்கப்பட்டவர்கள்',
           form.groomName && form.brideName ? `${form.groomName} & ${form.brideName}` : '',
-          form.weddingDateTime ? `Date & Time: ${form.weddingDateTime}` : '',
+          form.weddingDateTime ? `Date: ${form.weddingDateTime.slice(0, 10).split('-').reverse().join('-')}` : '',
+          form.weddingDateTime ? `Time: ${formatTime12h(form.weddingDateTime)}` : '',
           form.location ? `Church/Location: ${form.location}` : '',
           form.reception ? `Reception: ${form.reception}` : '',
           form.photoUrl ? `Photo: ${form.photoUrl}` : '',

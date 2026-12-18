@@ -17,7 +17,7 @@ export async function notifyApprovedChurchMembers(input: NotifyChurchInput): Pro
   const { churchId, category, title, message, dedupKey, announcementId } = input;
   if (!churchId) return 0;
   const memberships = await prisma.memberChurch.findMany({
-    where: { churchId, approvalStatus: 'APPROVED', isActive: true },
+    where: { churchId, approvalStatus: 'APPROVED', isActive: true, user: { role: { name: 'MEMBER' } } },
     select: { userId: true },
   });
 
@@ -222,7 +222,7 @@ export async function notifyChurchAdminsAndPastors(input: {
   const { churchId, category, title, message, dedupKey } = input;
   if (!churchId) return 0;
   const memberships = await prisma.memberChurch.findMany({
-    where: { churchId, approvalStatus: 'APPROVED', isActive: true },
+    where: { churchId, approvalStatus: 'APPROVED', isActive: true, user: { role: { name: 'MEMBER' } } },
     select: { userId: true },
   });
   const ids = memberships.map((m) => m.userId);

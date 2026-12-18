@@ -221,35 +221,19 @@ export default function VolunteersScreen() {
                 const m = parseMeta(selectedDept.description);
                 return (
                   <>
-                    <Text style={{ fontSize: 13, color: '#334155' }}>Schedule: {m.schedule || 'Weekly schedule TBD'}</Text>
-                    <Text style={{ fontSize: 13, color: '#334155' }}>Leaders: {m.leaders || 'Leader TBD'}</Text>
-                    {(m.messages || []).length > 0 ? (
-                      <>
-                        <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.navy, marginTop: 6 }}>
-                          Group Messages ({m.messages.length})
-                        </Text>
-                        {m.messages.map((msg: { title: string; body: string; sentAt?: string }, idx: number) => (
-                          <View key={idx} style={{ backgroundColor: '#EFF6FF', padding: 10, borderRadius: 10, gap: 2 }}>
-                            <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }}>{msg.title}</Text>
-                            <Text style={{ fontSize: 12, color: '#334155' }}>{msg.body}</Text>
-                            {msg.sentAt ? (
-                              <Text style={{ fontSize: 11, color: '#64748B' }}>{String(msg.sentAt).slice(0, 10)}</Text>
-                            ) : null}
-                          </View>
-                        ))}
-                      </>
-                    ) : null}
-                    <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.navy, marginTop: 6 }}>
-                      Past Event Reports ({m.reports?.length || 0})
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.navy, marginTop: 4 }}>
+                      Messages ({(m.messages || []).length})
                     </Text>
-                    {(m.reports || []).length === 0 ? (
-                      <Text style={{ fontSize: 12, color: '#64748B' }}>No past event reports yet.</Text>
+                    {(m.messages || []).length === 0 ? (
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>No messages yet.</Text>
                     ) : (
-                      (m.reports || []).map((r: any, idx: number) => (
-                        <View key={idx} style={{ backgroundColor: '#F8FAFC', padding: 10, borderRadius: 10, gap: 4 }}>
-                          <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }}>{r.title} ({r.date})</Text>
-                          {r.summary ? <Text style={{ fontSize: 12, color: '#334155' }}>{r.summary}</Text> : null}
-                          {r.photoUrl ? <Image source={{ uri: r.photoUrl }} style={{ width: '100%', height: 150, borderRadius: 8, marginTop: 4 }} resizeMode="contain" /> : null}
+                      (m.messages || []).map((msg: { title: string; body: string; sentAt?: string }, idx: number) => (
+                        <View key={idx} style={{ backgroundColor: '#EFF6FF', padding: 10, borderRadius: 10, gap: 2 }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }}>{msg.title}</Text>
+                          <Text style={{ fontSize: 12, color: '#334155' }}>{msg.body}</Text>
+                          {msg.sentAt ? (
+                            <Text style={{ fontSize: 11, color: '#64748B' }}>{String(msg.sentAt).slice(0, 10)}</Text>
+                          ) : null}
                         </View>
                       ))
                     )}

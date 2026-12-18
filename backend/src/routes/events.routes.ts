@@ -108,7 +108,10 @@ async function saveLiveConfig(config: typeof DEFAULT_LIVE_CONFIG, churchId?: num
 // Public: YouTube Live configuration (published streams & recordings only)
 router.get('/live-config', async (req: Request, res: Response) => {
   try {
-    const churchId = await resolvePublicChurchIdFromRequest(req);
+    let churchId = await resolvePublicChurchIdFromRequest(req);
+    if (!churchId && req.headers['x-church-id']) {
+      churchId = Number(req.headers['x-church-id']) || null;
+    }
     const cfg = await readLiveConfig(churchId || undefined);
     const safeVideoId = cfg.videoId ? extractYouTubeVideoId(cfg.videoId) : null;
     const todayStr = new Date().toISOString().slice(0, 10);

@@ -48,6 +48,13 @@ export default function WorshipScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {liveUrl ? (
+        <TouchableOpacity style={styles.liveCard} onPress={() => Linking.openURL(liveUrl)}>
+          <Text style={styles.liveBadge}>YOUR OFFICIAL YOUTUBE CHANNEL LINK</Text>
+          <Text style={styles.liveTitle}>{channelName || 'Church YouTube Channel'}</Text>
+          <Text style={styles.liveSub}>{liveUrl}</Text>
+        </TouchableOpacity>
+      ) : null}
 
       {upcomingStreams.map((st) => (
         <TouchableOpacity key={st.id} activeOpacity={0.85} onPress={() => st.youtubeUrl && Linking.openURL(st.youtubeUrl)}>

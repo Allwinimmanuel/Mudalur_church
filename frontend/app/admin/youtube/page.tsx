@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 
 import { API_ORIGIN } from '@/lib/apiConfig';
-import { getTodayDateStr, validateFutureDateTime } from '@/lib/dateValidation';
+import { getTodayDateStr, validateFutureDateTime, formatTime12h } from '@/lib/dateValidation';
 
 const API_URL = API_ORIGIN;
 
@@ -184,7 +184,7 @@ export default function AdminYoutubePage() {
               <div className="space-y-1.5 pt-2">
                 {(config.upcomingStreams || []).map((s) => (
                   <div key={s.id} className="text-xs border rounded p-2 text-black flex justify-between items-center gap-2">
-                    <span className="truncate"><strong>{s.title}</strong> ({s.date} {s.time})</span>
+                    <span className="truncate"><strong>{s.title}</strong> ({s.date} {s.time ? formatTime12h(s.time) : ''})</span>
                     <div className="flex gap-1.5 shrink-0">
                       <button
                         type="button"

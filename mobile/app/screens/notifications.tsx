@@ -7,6 +7,7 @@ import {
   RefreshControl,
   TouchableOpacity,
   Switch,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
@@ -154,7 +155,22 @@ export default function NotificationsScreen() {
               <AppCard style={!item.isRead ? { ...styles.card, ...styles.unreadCard } : styles.card}>
                 <Text style={styles.title}>{item.title}</Text>
                 <Text style={styles.meta}>{item.category} • {new Date(item.createdAt).toLocaleDateString('en-GB')}</Text>
-                <Text style={styles.desc}>{item.message}</Text>
+                {(() => {
+                  const photoMatch = item.message?.match(/Photo:\s*(https?:\/\/\S+)/i);
+                  const cleanText = item.message?.replace(/Photo:\s*https?:\/\/\S+/gi, '').trim();
+                  return (
+                    <>
+                      {cleanText ? <Text style={styles.desc}>{cleanText}</Text> : null}
+                      {photoMatch?.[1] ? (
+                        <Image
+                          source={{ uri: photoMatch[1] }}
+                          style={{ width: '100%', height: 180, borderRadius: 10, marginTop: 8, backgroundColor: '#F1F5F9' }}
+                          resizeMode="contain"
+                        />
+                      ) : null}
+                    </>
+                  );
+                })()}
                 {!item.isRead && (
                   <TouchableOpacity style={styles.readBtn} onPress={() => markRead(item.id)}>
                     <Text style={styles.readText}>Mark as Read</Text>
