@@ -88,6 +88,7 @@ export default function AdminAnnouncementsPage() {
     return () => clearTimeout(t);
   }, [error]);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'GENERAL' | 'MARRIAGE' | 'DEATH' | 'SPECIAL'>('ALL');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [compressedInfo, setCompressedInfo] = useState('');
 
@@ -290,7 +291,7 @@ export default function AdminAnnouncementsPage() {
     }
   };
 
-  const filtered = items.filter((a) => !search.trim() || a.title.toLowerCase().includes(search.trim().toLowerCase()));
+  const filtered = items.filter((a) => (categoryFilter === 'ALL' || a.category === categoryFilter) && (!search.trim() || a.title.toLowerCase().includes(search.trim().toLowerCase())));
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6 text-black">
@@ -509,13 +510,24 @@ export default function AdminAnnouncementsPage() {
         </button>
       </form>
 
-      <div className="bg-white p-3 rounded-xl border border-slate-300">
+      <div className="bg-white p-3 rounded-xl border border-slate-300 flex flex-wrap gap-2 items-center">
         <input
           placeholder="Search announcements..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="border border-slate-300 rounded px-3 py-2 text-sm w-full text-black placeholder:text-slate-600"
+          className="border border-slate-300 rounded px-3 py-2 text-sm flex-1 min-w-[200px] text-black placeholder:text-slate-600"
         />
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value as any)}
+          className="border border-slate-300 rounded px-3 py-2 text-sm text-black bg-white"
+        >
+          <option value="ALL">All Categories ({items.length})</option>
+          <option value="GENERAL">General Notice ({items.filter((i) => i.category === 'GENERAL').length})</option>
+          <option value="MARRIAGE">Marriage ({items.filter((i) => i.category === 'MARRIAGE').length})</option>
+          <option value="DEATH">Death ({items.filter((i) => i.category === 'DEATH').length})</option>
+          <option value="SPECIAL">Special ({items.filter((i) => i.category === 'SPECIAL').length})</option>
+        </select>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-300 overflow-hidden">
