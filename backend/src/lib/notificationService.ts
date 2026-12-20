@@ -20,8 +20,13 @@ export async function notifyApprovedChurchMembers(input: NotifyChurchInput): Pro
     where: { churchId, approvalStatus: 'APPROVED', isActive: true },
     select: { userId: true },
   });
+  const activeMemberUsers = await prisma.member.findMany({
+    where: { churchId, status: 'ACTIVE', userId: { in: rawMemberships.map((m) => m.userId) } },
+    select: { userId: true },
+  });
+  const activeUserIds = activeMemberUsers.map((m) => m.userId).filter((id): id is number => id != null);
   const memberUsers = await prisma.user.findMany({
-    where: { id: { in: rawMemberships.map((m) => m.userId) }, role: { name: { notIn: ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'] } } },
+    where: { id: { in: activeUserIds }, role: { name: { notIn: ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'] } } },
     select: { id: true },
   });
   const memberships = memberUsers.map((u) => ({ userId: u.id }));
@@ -230,8 +235,13 @@ export async function notifyChurchAdminsAndPastors(input: {
     where: { churchId, approvalStatus: 'APPROVED', isActive: true },
     select: { userId: true },
   });
+  const activeMemberUsers = await prisma.member.findMany({
+    where: { churchId, status: 'ACTIVE', userId: { in: rawMemberships.map((m) => m.userId) } },
+    select: { userId: true },
+  });
+  const activeUserIds = activeMemberUsers.map((m) => m.userId).filter((id): id is number => id != null);
   const memberUsers = await prisma.user.findMany({
-    where: { id: { in: rawMemberships.map((m) => m.userId) }, role: { name: { notIn: ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'] } } },
+    where: { id: { in: activeUserIds }, role: { name: { notIn: ['SUPER_ADMIN', 'CHURCH_ADMIN', 'PASTOR'] } } },
     select: { id: true },
   });
   const memberships = memberUsers.map((u) => ({ userId: u.id }));

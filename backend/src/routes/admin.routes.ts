@@ -29,7 +29,13 @@ router.get(
         prisma.birthday.count({ where: { birthMonth: month, birthDay: day } }),
         prisma.festival.count({ where: { isPublished: true } }),
         prisma.song.count(),
-        prisma.announcement.count({ where: churchFilter }),
+        prisma.announcement.count({
+          where: {
+            ...churchFilter,
+            targetAudience: 'ALL',
+            NOT: { category: { startsWith: 'MINISTRY' } },
+          },
+        }),
         prisma.prayerRequest.count({
           where: {
             status: 'PENDING',
