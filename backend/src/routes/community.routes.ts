@@ -301,7 +301,10 @@ router.get('/announcements', async (req: Request, res: Response) => {
         if (decoded?.role === 'CHURCH_ADMIN' || decoded?.role === 'SUPER_ADMIN') {
           isAdminRequest = true;
         }
-        if (churchId === null) {
+        if (churchId === null && req.headers['x-church-id']) {
+      churchId = Number(req.headers['x-church-id']) || null;
+    }
+    if (churchId === null) {
           if (decoded?.role === 'SUPER_ADMIN' && req.headers['x-church-id']) {
             churchId = Number(req.headers['x-church-id']) || null;
           } else if (decoded?.churchId) {
@@ -318,6 +321,9 @@ router.get('/announcements', async (req: Request, res: Response) => {
         select: { id: true },
       });
       churchId = ch?.id ?? null;
+    }
+    if (churchId === null && req.headers['x-church-id']) {
+      churchId = Number(req.headers['x-church-id']) || null;
     }
     if (churchId === null) {
       res.json([]);
