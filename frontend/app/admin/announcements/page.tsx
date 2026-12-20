@@ -295,7 +295,7 @@ export default function AdminAnnouncementsPage() {
   const filtered = items.filter((a) => (categoryFilter === 'ALL' || a.category === categoryFilter) && (!search.trim() || a.title.toLowerCase().includes(search.trim().toLowerCase())));
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6 text-black">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 text-black">
       <header>
         <h1 className="text-2xl font-bold text-black">Announcements Management (அறிவிப்புகள்)</h1>
         <p className="text-sm text-black">Total announcements: {filtered.length}</p>
@@ -304,8 +304,8 @@ export default function AdminAnnouncementsPage() {
       {message && <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded text-sm font-medium">{message}</div>}
       {error && <div className="p-3 bg-rose-50 border border-rose-300 text-rose-900 rounded text-sm font-medium">{error}</div>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-      <form onSubmit={handleCreate} className="bg-white p-5 rounded-xl border border-slate-300 space-y-4 text-black">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <form onSubmit={handleCreate} className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-300 space-y-4 text-black">
         <h2 className="font-bold text-base text-black">Create Announcement</h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -512,7 +512,7 @@ export default function AdminAnnouncementsPage() {
         </button>
       </form>
 
-      <div className="space-y-4">
+      <div className="lg:col-span-7 space-y-4">
       <div className="bg-white p-3 rounded-xl border border-slate-300 flex flex-wrap gap-2 items-center">
         <h2 className="font-bold text-base text-black w-full">Published Announcements ({items.length})</h2>
         <input
@@ -545,31 +545,22 @@ export default function AdminAnnouncementsPage() {
               <tr>
                 <th className="text-left px-4 py-2.5 font-semibold">Title</th>
                 <th className="text-left px-4 py-2.5 font-semibold">Type</th>
-                <th className="text-left px-4 py-2.5 font-semibold">Content & Photo</th>
                 <th className="text-left px-4 py-2.5 font-semibold">Status</th>
                 <th className="text-right px-4 py-2.5 font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((a) => {
-                const photo = extractPhotoUrl(a.content);
-                return (
-                  <tr key={a.id} className="border-t border-slate-200 align-top">
-                    <td className="px-4 py-2.5 font-semibold text-black">{a.title}</td>
-                    <td className="px-4 py-2.5 text-black">{a.category || 'GENERAL'}</td>
-                    <td className="px-4 py-2.5 text-black whitespace-pre-line">
-                      {photo && (
-                        <img src={photo} alt={a.title} className="h-16 w-16 object-cover rounded border border-slate-300 mb-2" />
-                      )}
-                      {a.content}
-                    </td>
-                    <td className="px-4 py-2.5 text-black">{a.isActive ? 'Active' : 'Inactive'}</td>
-                    <td className="px-4 py-2.5 text-right space-x-2 whitespace-nowrap">
+              {filtered.map((a) => (
+                  <tr key={a.id} className="border-t border-slate-200">
+                    <td className="px-4 py-3 font-semibold text-black">{a.title}</td>
+                    <td className="px-4 py-3 text-black">{a.category || 'GENERAL'}</td>
+                    <td className="px-4 py-3 text-black">{a.isActive ? 'Published' : 'Inactive'}</td>
+                    <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
                       <button
                         onClick={() => handlePublish(a.id)}
                         className="px-2.5 py-1 text-xs bg-emerald-700 text-white rounded font-medium"
                       >
-                        Publish & Notify
+                        Publish
                       </button>
                       <button
                         onClick={() => setViewing(a)}
@@ -591,8 +582,7 @@ export default function AdminAnnouncementsPage() {
                       </button>
                     </td>
                   </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         )}
@@ -611,7 +601,14 @@ export default function AdminAnnouncementsPage() {
               Category: <strong>{viewing.category || 'GENERAL'}</strong> • Status: <strong>{viewing.isActive ? 'Published' : 'Inactive'}</strong>
               {viewing.publishedAt ? ` • Published: ${String(viewing.publishedAt).slice(0, 10)}` : ''}
             </div>
-            <div className="text-sm whitespace-pre-line border-t pt-3">{viewing.content}</div>
+            {extractPhotoUrl(viewing.content) && (
+              <img
+                src={extractPhotoUrl(viewing.content)!}
+                alt={viewing.title}
+                className="w-full max-h-64 object-contain rounded border border-slate-200 bg-slate-50"
+              />
+            )}
+            <div className="text-sm whitespace-pre-line border-t pt-3">{viewing.content.replace(/Photo:\s*https?:\/\/\S+/gi, '').trim()}</div>
           </div>
         </div>
       )}
