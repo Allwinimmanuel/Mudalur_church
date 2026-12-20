@@ -1163,6 +1163,18 @@ export default function AdminDashboard() {
                             >
                               {ev.isPublished ? 'Unpublish' : 'Publish'}
                             </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!window.confirm(`Delete event "${ev.title}"?`)) return;
+                                await api.delete(`/events/${ev.id}`);
+                                const res = await api.get('/events/admin/all');
+                                setAdminEvents(res.data);
+                              }}
+                              className="text-xs bg-red-600 text-white px-2.5 py-1 rounded"
+                            >
+                              Delete
+                            </button>
                           </div>
                         </td>
                       </tr>

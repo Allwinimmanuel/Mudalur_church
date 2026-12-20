@@ -577,7 +577,7 @@ export default function SuperAdminPage() {
                 </tr>
               </thead>
               <tbody>
-                {churches.map((c) => (
+                {[...churches].sort((a, b) => b.id - a.id).map((c) => (
                   <tr key={c.id} className="border-t border-slate-100">
                     <td className="px-4 py-3 font-mono font-bold text-indigo-700">{c.churchCode}</td>
                     <td className="px-4 py-3 font-medium text-slate-900">{c.name}</td>
