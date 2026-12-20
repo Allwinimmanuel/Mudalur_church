@@ -111,6 +111,7 @@ export default function AdminAnnouncementsPage() {
     condolence: '',
   });
   const [editing, setEditing] = useState<Announcement | null>(null);
+  const [viewing, setViewing] = useState<Announcement | null>(null);
   const [editForm, setEditForm] = useState({ title: '', content: '', isActive: true });
 
   const loadAnnouncements = useCallback(async () => {
@@ -303,6 +304,7 @@ export default function AdminAnnouncementsPage() {
       {message && <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded text-sm font-medium">{message}</div>}
       {error && <div className="p-3 bg-rose-50 border border-rose-300 text-rose-900 rounded text-sm font-medium">{error}</div>}
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
       <form onSubmit={handleCreate} className="bg-white p-5 rounded-xl border border-slate-300 space-y-4 text-black">
         <h2 className="font-bold text-base text-black">Create Announcement</h2>
 
@@ -510,7 +512,9 @@ export default function AdminAnnouncementsPage() {
         </button>
       </form>
 
+      <div className="space-y-4">
       <div className="bg-white p-3 rounded-xl border border-slate-300 flex flex-wrap gap-2 items-center">
+        <h2 className="font-bold text-base text-black w-full">Published Announcements ({items.length})</h2>
         <input
           placeholder="Search announcements..."
           value={search}
@@ -568,6 +572,12 @@ export default function AdminAnnouncementsPage() {
                         Publish & Notify
                       </button>
                       <button
+                        onClick={() => setViewing(a)}
+                        className="px-2.5 py-1 text-xs border border-slate-400 rounded text-black font-medium"
+                      >
+                        View
+                      </button>
+                      <button
                         onClick={() => { setEditing(a); setEditForm({ title: a.title, content: a.content, isActive: a.isActive }); }}
                         className="px-2.5 py-1 text-xs border border-slate-400 rounded text-black font-medium"
                       >
@@ -587,6 +597,24 @@ export default function AdminAnnouncementsPage() {
           </table>
         )}
       </div>
+      </div>
+      </div>
+
+      {viewing && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" onClick={() => setViewing(null)}>
+          <div className="bg-white rounded-xl max-w-lg w-full p-5 space-y-3 text-black" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-start gap-2">
+              <h3 className="font-bold text-lg">{viewing.title}</h3>
+              <button type="button" onClick={() => setViewing(null)} className="px-2.5 py-1 border rounded text-xs">Close</button>
+            </div>
+            <div className="text-xs text-slate-600">
+              Category: <strong>{viewing.category || 'GENERAL'}</strong> • Status: <strong>{viewing.isActive ? 'Published' : 'Inactive'}</strong>
+              {viewing.publishedAt ? ` • Published: ${String(viewing.publishedAt).slice(0, 10)}` : ''}
+            </div>
+            <div className="text-sm whitespace-pre-line border-t pt-3">{viewing.content}</div>
+          </div>
+        </div>
+      )}
 
       {editing && (
         <form onSubmit={handleEditSave} className="bg-white p-4 rounded-xl border border-indigo-300 space-y-3 text-black">
