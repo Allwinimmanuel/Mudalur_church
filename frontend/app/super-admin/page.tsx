@@ -777,7 +777,7 @@ export default function SuperAdminPage() {
                           <div className="font-mono font-semibold text-slate-900">
                             ID: {a.id} — {a.fullName}
                           </div>
-                          <div className="text-slate-500 mt-0.5">Phone: {a.phone} • Password: Stored securely (hashed)</div>
+                          <div className="text-slate-500 mt-0.5">Password: Stored securely (hashed)</div>
                         </div>
                         <div className="flex items-center gap-2">
                           <button
@@ -852,7 +852,7 @@ export default function SuperAdminPage() {
                     <li key={a.id} className="flex justify-between items-center border-b border-slate-100 py-2">
                       <span className="text-slate-900 font-medium">
                         <span className="font-mono text-xs text-indigo-700 mr-2">ID: {a.id}</span>
-                        {a.fullName} ({a.phone})
+                        {a.fullName}
                       </span>
                       <div className="flex items-center gap-3">
                         <button
