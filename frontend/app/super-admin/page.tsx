@@ -798,10 +798,12 @@ export default function SuperAdminPage() {
                           <button
                             type="button"
                             onClick={async () => {
-                              if (!window.confirm(`Reset password for ${a.fullName}? This will invalidate their current password and require a password change on next login.`)) return;
+                              const phoneInput = window.prompt(`Enter phone number for ${a.fullName} to reset password:`, a.phone || '');
+                              if (!phoneInput || !phoneInput.trim()) return;
                               const res = await fetch(`${API_URL}/api/super-admin/churches/${viewingChurch.id}/admins/${a.id}/reset-password`, {
                                 method: 'POST',
-                                headers: getAuthHeaders(),
+                                headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                                body: JSON.stringify({ phone: phoneInput.trim() }),
                               });
                               const data = await res.json();
                               if (!res.ok) {
